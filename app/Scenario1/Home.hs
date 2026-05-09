@@ -44,14 +44,17 @@ initScenario = return (s, w)
         , initPartyParamDelta = []
 
         , initInTavernMember = [
-              CharacterID 1, CharacterID 2, CharacterID 3, CharacterID 4, CharacterID 5
+              CharacterID 1, CharacterID 2, CharacterID 3, CharacterID 4, CharacterID 5, CharacterID 6
             ]
         , initInMazeMember    = []
         , initShopItems       = Map.fromList [
               (ItemID 1, 10), (ItemID 2, 5), (ItemID 3, 5)
             , (ItemID 10, 10), (ItemID 11, 10), (ItemID 12, 5), (ItemID 13, 5), (ItemID 14, 5)
-            , (ItemID 50, 10), (ItemID 51, 5), (ItemID 52, 3)
-            , (ItemID 70, 5), (ItemID 80, 5), (ItemID 90, 5)
+            , (ItemID 18, 1)  -- KATANA
+            , (ItemID 20, 1)  -- SWORD OF SLICING
+            , (ItemID 50, 10), (ItemID 51, 5), (ItemID 52, 3), (ItemID 54, 1)
+            , (ItemID 70, 5), (ItemID 71, 2)
+            , (ItemID 80, 5), (ItemID 90, 5)
             ]
         , initAllCharacters   = Map.fromList [
               (CharacterID 1, testChara1)
@@ -59,6 +62,7 @@ initScenario = return (s, w)
             , (CharacterID 3, testChara3)
             , (CharacterID 4, testChara4)
             , (CharacterID 5, testChara5)
+            , (CharacterID 6, testChara6)
             ]
         }
     option = ScenarioOption {
@@ -147,6 +151,21 @@ initScenario = return (s, w)
                                ]
         }
     testChara3 = testChara1 {
+          Character.name     = "SAM1"
+        , Character.race     = SampleRacies.human
+        , Character.hp       = 10
+        , Character.maxhp    = 10
+        , Character.lv       = 1
+        , Character.job      = SampleJobs.samurai
+        , Character.alignment= Character.N
+        , Character.items    = [ItemInf (ItemID 18) True  -- KATANA
+                               ,ItemInf (ItemID 51) True  -- LEATHER ARMOR
+                               ]
+        , Character.spells   = []
+        , Character.mp       = (replicate 7 0, replicate 7 0)
+        , Character.maxmp    = (replicate 7 0, replicate 7 0)
+        }
+    testChara4 = testChara1 {
           Character.name     = "PRI1"
         , Character.race     = SampleRacies.elf
         , Character.hp       = 8
@@ -162,7 +181,7 @@ initScenario = return (s, w)
         , Character.mp       = (replicate 7 2, replicate 7 2)
         , Character.maxmp    = (replicate 7 2, replicate 7 2)
         }
-    testChara4 = testChara1 {
+    testChara5 = testChara1 {
           Character.name     = "THI1"
         , Character.hp       = 6
         , Character.maxhp    = 6
@@ -173,7 +192,7 @@ initScenario = return (s, w)
                                ,ItemInf (ItemID 51) True  -- LEATHER ARMOR
                                ]
         }
-    testChara5 = testChara1 {
+    testChara6 = testChara1 {
           Character.name     = "MAG1"
         , Character.hp       = 4
         , Character.maxhp    = 4

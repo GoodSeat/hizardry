@@ -178,6 +178,38 @@ items = Map.fromList [
         , Item.itemLv           = 3
         , Item.itemInformation  = ("東方の異国で作られた名刀。", Null)
     })
+    , (ItemID 20, Item.Define {
+          Item.name             = "SWORD OF SLICING"
+        , Item.nameUndetermined = "SWORD?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Just $ Item.Weapon
+                                         Item.EquipBaseAttr { Item.ac = read "0", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
+                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "2d4+2", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = [], Item.targetRange = Item.ToSingle }
+        , Item.valueInShop      = 1500
+        , Item.enableToEquip    = Item.Only ["Fighter", "Samurai", "Lord", "Ninja"]
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 4
+        , Item.itemInformation  = ("鋭い切れ味を持つ上質な剣。", Null)
+    })
+    , (ItemID 30, Item.Define {
+          Item.name             = "MURAMASA BLADE!"
+        , Item.nameUndetermined = "SWORD?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Just $ Item.Weapon
+                                         Item.EquipBaseAttr { Item.ac = read "0", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
+                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "10d5+10", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = [], Item.targetRange = Item.ToSingle }
+        , Item.valueInShop      = 1000000
+        , Item.enableToEquip    = Item.Only ["Samurai"]
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 10
+        , Item.itemInformation  = ("究極の力を秘めた伝説の刀。サムライにしか扱えない。", Null)
+    })
     -- Armor
     , (ItemID 50, Item.Define {
           Item.name             = "ROBES"
@@ -238,6 +270,36 @@ items = Map.fromList [
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 3
         , Item.itemInformation  = ("金属の板を組み合わせた堅牢な鎧。", Null)
+    })
+    , (ItemID 60, Item.Define {
+          Item.name             = "PLATE MAIL +1"
+        , Item.nameUndetermined = "ARMOR?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Just $ Item.Armour
+                                         Item.EquipBaseAttr { Item.ac = read "-7", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
+        , Item.valueInShop      = 1500
+        , Item.enableToEquip    = Item.Only ["Fighter", "Lord"]
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 5
+        , Item.itemInformation  = ("魔力が込められたプレートメイル。", Null)
+    })
+    , (ItemID 65, Item.Define {
+          Item.name             = "GARB OF LORDS"
+        , Item.nameUndetermined = "ARMOR?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Just (Item.EqSpell $ SpellID 152, (0, Item.Lost)) -- MADI
+        , Item.spEffect         = Nothing
+        , Item.attributes       = [Item.Heal 1 True]
+        , Item.equipType        = Just $ Item.Armour
+                                         Item.EquipBaseAttr { Item.ac = read "-10", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
+        , Item.valueInShop      = 500000
+        , Item.enableToEquip    = Item.Only ["Lord"]
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 10
+        , Item.itemInformation  = ("君主のみが装備できる神聖な鎧。身につける者の傷を癒やす。", Null)
     })
     -- Shields
     , (ItemID 70, Item.Define {
