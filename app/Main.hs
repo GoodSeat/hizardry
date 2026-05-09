@@ -31,8 +31,7 @@ import Control.Sound (playBGM, stopBGM)
 import UI.CuiRender (cuiRender, renderWithCache)
 import UI.SoundControl
 
-import qualified SampleScenario.Home as SampleScenario
-
+import qualified Scenario1.Home as Scenario
 
 -- note
 -- * classic secret door
@@ -65,10 +64,10 @@ main = bracket_ initSound quitSound $ do
 --  let seed0 = 0
     seed0 <- randomIO
 
-    (is, iw) <- SampleScenario.initScenario
+    (is, iw) <- Scenario.initScenario
     let s' = initScenario is inCastle 
     let w0 = initWorld iw seed0 True
-        s  = SampleScenario.modScenario s' -- TODO:WIP
+        s  = Scenario.modScenario s' -- TODO:WIP
 
     let currentVersion  = versionBranch version -- if isn't match with major/minor/build version, invalid save data.
         currentVersionS = scenarioVersion s     -- if isn't match with major/minor/build version, invalid save data.
@@ -127,9 +126,9 @@ main = bracket_ initSound quitSound $ do
                  
         -- setting for CUI
         cacheSound <- newIORef (EnteringMaze, "")
-        let picOf = maybe mempty SampleScenario.pic
-            seOf  = SampleScenario.seOf
-            bgmOf = SampleScenario.bgmOf
+        let picOf = maybe mempty Scenario.pic
+            seOf  = Scenario.seOf
+            bgmOf = Scenario.bgmOf
         drawCache <- newDrawCache
         let renderMethod = renderWithCache drawCache
             display      = cuiRender renderMethod picOf s

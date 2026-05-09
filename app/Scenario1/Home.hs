@@ -48,10 +48,10 @@ initScenario = return (s, w)
             ]
         , initInMazeMember    = []
         , initShopItems       = Map.fromList [
-              (ItemID 1, 10), (ItemID 2, 2), (ItemID 3, 2)
-            , (ItemID 11, 3), (ItemID 12, 3), (ItemID 13, 3)
-            , (ItemID 14, 3), (ItemID 15, 3), (ItemID 16, 3)
-            , (ItemID 17, 3), (ItemID 104,1), (ItemID 105,1), (ItemID 106,1), (ItemID 107,100)
+              (ItemID 1, 10), (ItemID 2, 5), (ItemID 3, 5)
+            , (ItemID 10, 10), (ItemID 11, 10), (ItemID 12, 5), (ItemID 13, 5), (ItemID 14, 5)
+            , (ItemID 50, 10), (ItemID 51, 5), (ItemID 52, 3)
+            , (ItemID 70, 5), (ItemID 80, 5), (ItemID 90, 5)
             ]
         , initAllCharacters   = Map.fromList [
               (CharacterID 1, testChara1)
@@ -72,26 +72,25 @@ initScenario = return (s, w)
         , initRacies           = SampleRacies.racies
         , initJobs             = SampleJobs.jobs
         , initMazes            = [
-              ("B1F", Just ((0, 0), (20, 20)), SampleMaze.maze1F)
+              ("B1F", Just ((0, 0), (50, 50)), SampleMaze.maze1F)
 --          , ("B2F", Just ((0, 0), (26, 25)), SampleMaze.maze2F)
             , ("B2F", Just ((-1, -2), (7, 7)), SampleMaze.maze2F)
             , ("B3F", Nothing, const $ Grid (Passage, Passage, Passage, Passage) [])
             ]
         , initEncountMap       = Map.fromList [
-              ((5, 5, 0), (10, [EnemyID 1, EnemyID 2]))
-            , ((6, 6, 0), (10, [EnemyID 1, EnemyID 2]))
-            , ((7, 7, 0), (10, [EnemyID 1, EnemyID 2]))
-            , ((8, 8, 0), (10, [EnemyID 1, EnemyID 2]))
-            , ((13, 13, 0), (15, [EnemyID 1, EnemyID 2]))
+              ((2, 2, 0), (10, [EnemyID 1, EnemyID 2]))
+            , ((10, 5, 0), (10, [EnemyID 1, EnemyID 2]))
+            , ((25, 25, 0), (15, [EnemyID 1, EnemyID 2]))
+            , ((40, 25, 0), (15, [EnemyID 1, EnemyID 2]))
             ]
         , initRoomBattleMap    = Map.fromList [
-              ((13, 13, 0), (75, [EnemyID 1, EnemyID 2]))
+              ((25, 25, 0), (75, [EnemyID 1, EnemyID 2]))
             ]
         , initRoomDefine       = []
         , initMazeEvents       = SampleEvents.mazeEvents
         , initEventMap         = SampleEvents.eventMap
         , initEventMapDir      = SampleEvents.eventMapDir
-        , initEventInspect     = Map.fromList [ (Position E 0 0 0, GameEventID 02010101) ]
+        , initEventInspect     = Map.fromList [ (Position E 1 1 0, GameEventID 02010101) ]
         , initEnemies          = SampleEnemies.enemies
         , initSpells           = SampleSpells.spells
         , initItems            = SampleItems.items
@@ -113,28 +112,24 @@ initScenario = return (s, w)
         , Character.days     = 0
 
         , Character.lv       = 1
-        , Character.exp      = 40000000
+        , Character.exp      = 0
         , Character.gold     = 1000
 
         , Character.job      = SampleJobs.fighter
         , Character.alignment= Character.G
 
         , Character.hp       = 12
-        , Character.maxhp    = 20
+        , Character.maxhp    = 12
         , Character.param    = param
         , Character.marks    = 0
         , Character.rips     = 0
         , Character.statusErrors = []
         , Character.paramDelta = []
 
-        , Character.items    = [ItemInf (ItemID 1) True
-                               ,ItemInf (ItemID 1) False
-                               ,ItemInf (ItemID 4) True
-                               ,ItemInf (ItemID 5) True
-                               ,ItemInf (ItemID 11) True
-                               ,ItemInf (ItemID 12) False
-                               ,ItemInf (ItemID 13) False
-                               ,ItemInf (ItemID 103) True
+        , Character.items    = [ItemInf (ItemID 13) True  -- LONG SWORD
+                               ,ItemInf (ItemID 52) True  -- CHAIN MAIL
+                               ,ItemInf (ItemID 70) True  -- SMALL SHIELD
+                               ,ItemInf (ItemID 1) False  -- POTION OF DIOS
                                ]
         , Character.equips   = []
 
@@ -144,64 +139,53 @@ initScenario = return (s, w)
         }
     testChara2 = testChara1 {
           Character.name     = "FIG2"
-        , Character.hp       = 126
-        , Character.maxhp    = 148
-        , Character.lv       = 15
-        , Character.statusErrors = [] -- [Poison 5]
-        , Character.paramDelta = []
+        , Character.hp       = 10
+        , Character.maxhp    = 10
+        , Character.lv       = 1
+        , Character.items    = [ItemInf (ItemID 12) True  -- SHORT SWORD
+                               ,ItemInf (ItemID 51) True  -- LEATHER ARMOR
+                               ]
         }
     testChara3 = testChara1 {
           Character.name     = "PRI1"
         , Character.race     = SampleRacies.elf
-        , Character.hp       = 34
-        , Character.maxhp    = 48
+        , Character.hp       = 8
+        , Character.maxhp    = 8
         , Character.lv       = 1
-        , Character.statusErrors = []
-        , Character.paramDelta = []
-
         , Character.job      = SampleJobs.priest
         , Character.alignment= Character.N
-        , Character.spells   = [SpellID 11, SpellID 13, SpellID 14, SpellID 15, SpellID 16, 
-                                SpellID 71,
-                                SpellID 112, SpellID 114, SpellID 122 
+        , Character.items    = [ItemInf (ItemID 14) True  -- MACE
+                               ,ItemInf (ItemID 51) True  -- LEATHER ARMOR
+                               ,ItemInf (ItemID 1) False  -- POTION OF DIOS
                                ]
-        , Character.items    = [ItemInf (ItemID 2) True, ItemInf (ItemID 2) False]
-        , Character.mp       = (replicate 7 5, replicate 7 5)
-        , Character.maxmp    = (replicate 7 4, replicate 7 4)
+        , Character.spells   = [SpellID 111, SpellID 112] -- KALKI, DIOS
+        , Character.mp       = (replicate 7 2, replicate 7 2)
+        , Character.maxmp    = (replicate 7 2, replicate 7 2)
         }
     testChara4 = testChara1 {
           Character.name     = "THI1"
-        , Character.hp       = 104
-        , Character.maxhp    = 108
-        , Character.lv       = 5
-        , Character.statusErrors = []
-        , Character.paramDelta = []
-
+        , Character.hp       = 6
+        , Character.maxhp    = 6
+        , Character.lv       = 1
         , Character.job      = SampleJobs.thief
         , Character.alignment= Character.N
-        , Character.spells   = []
-        , Character.items    = [ItemInf (ItemID 2) True
-                               ,ItemInf (ItemID 2) False
-                               ,ItemInf (ItemID 103) True
-                               ,ItemInf (ItemID 104) True
+        , Character.items    = [ItemInf (ItemID 10) True  -- DAGGER
+                               ,ItemInf (ItemID 51) True  -- LEATHER ARMOR
                                ]
         }
     testChara5 = testChara1 {
-          Character.name     = "BIS1"
-        , Character.hp       = 104
-        , Character.maxhp    = 108
-        , Character.lv       = 5
-        , Character.statusErrors = []
-        , Character.paramDelta = []
-
-        , Character.job      = SampleJobs.bishop
-        , Character.alignment= Character.G
-        , Character.spells   = []
-        , Character.items    = [ItemInf (ItemID 2) True
-                               ,ItemInf (ItemID 2) False
-                               ,ItemInf (ItemID 103) False
-                               ,ItemInf (ItemID 104) True
+          Character.name     = "MAG1"
+        , Character.hp       = 4
+        , Character.maxhp    = 4
+        , Character.lv       = 1
+        , Character.job      = SampleJobs.mage
+        , Character.alignment= Character.N
+        , Character.items    = [ItemInf (ItemID 11) True  -- STAFF
+                               ,ItemInf (ItemID 50) True  -- ROBES
                                ]
+        , Character.spells   = [SpellID 11, SpellID 14] -- HALITO, KATINO
+        , Character.mp       = (replicate 7 2, replicate 7 2)
+        , Character.maxmp    = (replicate 7 2, replicate 7 2)
         }
 
 modScenario :: Scenario -> Scenario
@@ -209,7 +193,7 @@ modScenario s = let org = mazes s in s {
     mazes = \z -> do
        flg2 <- evFlag 2
        if z == 0 && flg2 == 1
-         then return $ Just ("B1F", Just ((0, 0), (20, 20)), SampleMaze.maze1F')
+         then return $ Just ("B1F", Just ((0, 0), (50, 50)), SampleMaze.maze1F')
          else org z
     }
 

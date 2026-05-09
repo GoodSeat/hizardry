@@ -176,6 +176,7 @@ topWallFromText N (c1, c2)
     | c1 == 'v' && c2 == '-' = Wall
     | c1 == '^' && c2 == '^' = Passage
     | c1 == '^' && c2 == '-' = Door
+    | c1 == 's' && c2 == 's' = SecretDoor
     | c1 == '+' && c2 == '+' = Door
     | c1 == '-' && c2 == '-' = Wall
     | otherwise              = Passage
@@ -184,6 +185,7 @@ topWallFromText S (c1, c2)
     | c1 == '^' && c2 == '-' = Wall
     | c1 == 'v' && c2 == 'v' = Passage
     | c1 == 'v' && c2 == '-' = Door
+    | c1 == 's' && c2 == 's' = SecretDoor
     | c1 == '+' && c2 == '+' = Door
     | c1 == '-' && c2 == '-' = Wall
     | otherwise              = Passage
@@ -195,6 +197,7 @@ sideWallFromText E c1
     | c1 == 'K' = Wall
     | c1 == '>' = Passage
     | c1 == 'D' = Door
+    | c1 == 'S' = SecretDoor
     | c1 == '=' = Door
     | c1 == '|' = Wall
     | otherwise = Passage
@@ -203,6 +206,7 @@ sideWallFromText W c1
     | c1 == 'D' = Wall
     | c1 == '<' = Passage
     | c1 == 'K' = Door
+    | c1 == 'S' = SecretDoor
     | c1 == '=' = Door
     | c1 == '|' = Wall
     | otherwise = Passage
