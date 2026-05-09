@@ -81,12 +81,7 @@ initScenario = return (s, w)
             , ("B2F", Just ((-1, -2), (7, 7)), SampleMaze.maze2F)
             , ("B3F", Nothing, const $ Grid (Passage, Passage, Passage, Passage) [])
             ]
-        , initEncountMap       = Map.fromList [
-              ((2, 2, 0), (10, [EnemyID 1, EnemyID 2]))
-            , ((10, 5, 0), (10, [EnemyID 1, EnemyID 2]))
-            , ((25, 25, 0), (15, [EnemyID 1, EnemyID 2]))
-            , ((40, 25, 0), (15, [EnemyID 1, EnemyID 2]))
-            ]
+        , initEncountMap       = Map.fromList []
         , initRoomBattleMap    = Map.fromList [
               ((25, 25, 0), (75, [EnemyID 1, EnemyID 2]))
             ]
@@ -208,13 +203,22 @@ initScenario = return (s, w)
         }
 
 modScenario :: Scenario -> Scenario
-modScenario s = let org = mazes s in s {
-    mazes = \z -> do
+modScenario s = s {
+      mazes = \z -> do
        flg2 <- evFlag 2
        if z == 0 && flg2 == 1
          then return $ Just ("B1F", Just ((0, 0), (50, 50)), SampleMaze.maze1F')
-         else org z
+         else orgMazes z
+    , encountMap = \c -> if thd3 c == 0 then -- B1F
+                           if      fst3 c + snd3 c < 10 then Just (3, [EnemyID x | x <- [1..4]])
+                           else if fst3 c + snd3 c < 20 then Just (3, [EnemyID x | x <- [1..8]])
+                           else                              Just (3, [EnemyID x | x <- [1..9]])
+                         else 
+                           orgEncountMap c 
     }
+  where
+    orgMazes      = mazes s
+    orgEncountMap = encountMap s
 
 
 -- ==========================================================================
