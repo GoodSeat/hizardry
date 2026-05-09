@@ -84,8 +84,8 @@ main = bracket_ initSound quitSound $ do
     -- restore from input log.
     existInputLog <- doesFileExist inputLogPath
     indx <- newIORef 0
-    let ekey = encKey s
---  let ekey = ""
+--  let ekey = encKey s
+    let ekey = ""
     
     (runOrg, canResume) <- if not existInputLog then return (runGame, True) else do
         c  <- readFile inputLogPath
