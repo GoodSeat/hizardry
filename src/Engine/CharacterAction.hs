@@ -48,27 +48,47 @@ inspectCharacter h canSpell i = GameAuto $ do
     eips <- filterM canUsePos [(Chara.ItemA)..(toEnum $ length (Chara.items c) - 1)] 
     let iCast  = askInStatus cid
         sCast  = showStatus cid
-        sItemA = const (sCast $ "Select item(" ++ textItemCandidate c ++ ").  ^L)eave")
-        sItem  = const (showStatusEquip cid eips $ "Select item(" ++ textItemCandidate c ++ ").  ^L)eave")
-        dItem  = sCast
+    sItemA <- switchL (EnJp (const (sCast $ "Select item (" ++ textItemCandidate c ++ ").  ^L)eave"))
+                          (const (sCast $ "アイテムを選択(" ++ textItemCandidate c ++ ").  ^L)離れる")))
+    sItem  <- switchL (EnJp (const (showStatusEquip cid eips $ "Select item (" ++ textItemCandidate c ++ ").  ^L)eave"))
+                          (const (showStatusEquip cid eips $ "アイテムを選択(" ++ textItemCandidate c ++ ").  ^L)離れる")))
+    let dItem  = sCast
         eItem  = showStatusEquip cid
-        msg   
+        msgENG
          | canSpell' && not canIdentify =
-                   "^U)se Item     ^D)rop Item    ^T)rade Item    ^E)qiup  \n" ++
+                   "^U)se Item     ^D)rop Item    ^T)rade Item    ^E)quip  \n" ++
                    "^R)ead Spell   ^S)pell        ^P)ool Money             \n" ++
                    "^#)Inspect     ^?)Check Item  ^L)eave `[`E`S`C`]         "
          | not canSpell' && not canIdentify =
-                   "^U)se Item     ^D)rop Item    ^T)rade Item   ^E)qiup   \n" ++
+                   "^U)se Item     ^D)rop Item    ^T)rade Item   ^E)quip   \n" ++
                    "^R)ead Spell   ^P)ool Money   ^#)Inspect               \n" ++
                    "^?)Check Item  ^L)eave `[`E`S`C`]                        "
          | canSpell' && canIdentify =
-                   "^U)se Item     ^D)rop Item    ^T)rade Item   ^E)qiup   \n" ++
+                   "^U)se Item     ^D)rop Item    ^T)rade Item   ^E)quip   \n" ++
                    "^R)ead Spell   ^S)pell        ^P)ool Money   ^I)dentify\n" ++
                    "^#)Inspect     ^?)Check Item  ^L)eave `[`E`S`C`]         "
          | otherwise =
-                   "^U)se Item     ^D)rop Item    ^T)rade Item   ^E)qiup   \n" ++
+                   "^U)se Item     ^D)rop Item    ^T)rade Item   ^E)quip   \n" ++
                    "^R)ead Spell   ^P)ool Money   ^I)dentify               \n" ++
                    "^#)Inspect     ^?)Check Item  ^L)eave `[`E`S`C`]         "
+        msgJPN
+         | canSpell' && not canIdentify =
+                   "^U)使用する     ^D)捨てる       ^T)交換する    ^E)装備する\n" ++
+                   "^R)呪文書を読む ^S)呪文を唱える ^P)集金する               \n" ++
+                   "^#)他のメンバー ^?)アイテム確認 ^L)離れる `[`E`S`C`]        "
+         | not canSpell' && not canIdentify =
+                   "^U)使用する     ^D)捨てる       ^T)交換する    ^E)装備する\n" ++
+                   "^R)呪文書を読む ^P)集金する     ^#)他のメンバー           \n" ++
+                   "^?)アイテム確認 ^L)離れる `[`E`S`C`]                        "
+         | canSpell' && canIdentify =
+                   "^U)使用する     ^D)捨てる       ^T)交換する    ^E)装備する\n" ++
+                   "^R)呪文書を読む ^S)呪文を唱える ^P)集金する    ^I)識別する\n" ++
+                   "^#)他のメンバー ^?)アイテム確認 ^L)離れる `[`E`S`C`]        "
+         | otherwise =
+                   "^U)使用する     ^D)捨てる       ^T)交換する    ^E)装備する\n" ++
+                   "^R)呪文書を読む ^I)識別する                               \n" ++
+                   "^#)他のメンバー ^?)アイテム確認 ^L)離れる `[`E`S`C`]        "
+    msg <- switchL (EnJp msgENG msgJPN)
     run $ selectWhenEsc (showStatus cid msg)
                       $ (Key "l", h, True)
                       : (Key "s", inputSpell c iCast sCast (spellInCamp i cancel) cancel, canSpell')
@@ -86,9 +106,10 @@ inspectCharacter h canSpell i = GameAuto $ do
 
 checkItem :: Chara.Character -> Chara.ItemPos -> GameMachine -> GameMachine
 checkItem c i next = GameAuto $ do
+    txt1 <- switchL (EnJp "** You must identify what it is. **" "** 識別されていません。 **")
     let known = identified $ Chara.itemInfAt c i
     if not known then
-      run $ events [Resume (changeFlash "** you must identify what it is. **")] next
+      run $ events [Resume (changeFlash txt1)] next
     else do
       def <- itemByID $ Chara.itemAt c i
       let (ifm, pic) = Item.itemInformation def
@@ -101,12 +122,14 @@ identifyItem :: (String -> Event)
              -> GameMachine
 identifyItem msgForSelect src c cancel = GameAuto $ do
     cid <- characterIDInPartyAt src
+    txt1 <- switchL (EnJp "No unidentified items." "未識別のアイテムはありません。") 
+    txt2 <- switchL (EnJp ("Select target item (" ++ textItemCandidate c ++ ").\n^L)eave `[`E`S`C`]")
+                          ("対象のアイテムを選択(" ++ textItemCandidate c ++ ").\n^L)離れる `[`E`S`C`]"))
     let unidentifiedItems = filter (not . identified) (Chara.items c)
     run $ if null unidentifiedItems then
-            events [msgForSelect "No unidentified items."] cancel
+            events [msgForSelect txt1] cancel
           else
-            selectItem (const $ msgForSelect $ "Select target item(" ++ textItemCandidate c ++ ").\n^L)eave `[`E`S`C`]")
-                       (return . not . identified) (doIdentifyItem cid cancel) c cancel
+            selectItem (const $ msgForSelect txt2) (return . not . identified) (doIdentifyItem cid cancel) c cancel
 
 doIdentifyItem :: CharacterID
                -> GameMachine
@@ -129,8 +152,13 @@ doIdentifyItem cid cancel _ i _ = GameAuto $ do
     let es' = snd <$> filter ((/= Item.equipType itemDef) . Item.equipType . fst) (zip items es)
     let forceEquip = updateCharacter cid $ c { Chara.equips = inf : es' }
 
+    txt1 <- switchL (EnJp "You cannot identify items." "あなたにアイテムの識別はできない。") 
+    txt2 <- switchL (EnJp "Identified." "識別に成功した。") 
+    txt3 <- switchL (EnJp "Identification failed." "何の手掛かりもない。") 
+    txt4 <- switchL (EnJp "Oops! You touched the item!" "おっと ! 触ってしまった !") 
+
     case Chara.identifyItemChance job of
-        Nothing -> run $ events [showStatus cid "You cannot identify items."] cancel
+        Nothing -> run $ events [showStatus cid txt1] cancel
         Just formula -> do
             m <- formulaMapSO (Left c) (Left c) -- self-targeting for formula evaluation
             successChance <- evalWith (insert "itemLv" ilv m) formula
@@ -138,15 +166,15 @@ doIdentifyItem cid cancel _ i _ = GameAuto $ do
             if roll then do
                 let newInf = inf { identified = True }
                 updateCharacter cid (c { Chara.items = replaceItemAt (Chara.items c) i newInf })
-                run $ events [showStatus cid "Identified."] cancel
+                run $ events [showStatus cid txt2] cancel
             else do
                 beFear <- happens 20
                 if not beFear then
-                    run $ events [showStatus cid "Identification failed."] cancel
+                    run $ events [showStatus cid txt3] cancel
                 else do
                     updateCharacterWith cid $ addStatusError (Fear 30)
                     when (isC && isJust etyp) forceEquip
-                    run $ events [showStatus cid "Ooops! you touch item!"] cancel
+                    run $ events [showStatus cid txt4] cancel
 
 
 replaceItemAt :: [ItemInf] -> Chara.ItemPos -> ItemInf -> [ItemInf]
@@ -162,7 +190,8 @@ readSpell cancel cid = GameAuto $ do
     ac <- msgInReadSpell cid Nothing
     let hasMageSpell   = any (\s -> Spell.kind s == Spell.M) ss
         hasPriestSpell = any (\s -> Spell.kind s == Spell.P) ss
-        msg            = "Select spell type:\n  ^M)age Spells  ^P)riest Spells  ^L)eave `[`E`S`C`]"
+    msg <- switchL (EnJp "Select spell type:\n  ^M)age Spells  ^P)riest Spells  ^L)eave `[`E`S`C`]"
+                         "呪文タイプの選択:\n  ^M)魔術呪文  ^P)僧侶呪文  ^L)離れる `[`E`S`C`]")
     run $ selectWhenEsc (showStatusAlt cid msg ac)
                         [ (Key "l", cancel, True)
                         , (Key "m", selectSpellLevel (readSpell cancel cid) cid Spell.M, hasMageSpell)
@@ -171,10 +200,11 @@ readSpell cancel cid = GameAuto $ do
 
 selectSpellLevel :: GameMachine -> CharacterID -> Spell.Kind -> GameMachine
 selectSpellLevel cancel cid kind = GameAuto $ do
-    ac <- msgInReadSpell cid Nothing
-    let msg = "Select spell level:\n  ^1~^7)Select Lv  ^L)eave `[`E`S`C`]"
+    ac  <- msgInReadSpell cid Nothing
+    msg <- switchL (EnJp "Select spell level:\n  ^1~^7)Select Lv  ^L)eave `[`E`S`C`]"
+                         "呪文レベルの選択:\n  ^1~^7)レベルの指定  ^L)離れる `[`E`S`C`]")
         -- Generate keybindings for levels 1-7
-        levelCmds = [(Key (show lv), showSpellListForInfo (selectSpellLevel cancel cid kind) cid kind lv) | lv <- [1..7]]
+    let levelCmds = [(Key (show lv), showSpellListForInfo (selectSpellLevel cancel cid kind) cid kind lv) | lv <- [1..7]]
     run $ selectEsc (showStatusAlt cid msg ac) ((Key "l", cancel) : levelCmds)
 
 showSpellListForInfo :: GameMachine -> CharacterID -> Spell.Kind -> Int -> GameMachine
@@ -187,7 +217,9 @@ showSpellListForInfo cancel cid kind level = GameAuto $ do
         filteredSpells = filter (\s -> Spell.kind s == kind && Spell.lv s == level) allLearned
 
     if null filteredSpells then run cancel else do
-        ac <- msgInReadSpell cid (Just (kind, level))
+        ac  <- msgInReadSpell cid (Just (kind, level))
+        msg <- switchL (EnJp "Select spell:\n  ^A~^Z)Show Info  ^L)eave `[`E`S`C`]"
+                             "呪文の選択:\n  ^A~^Z)説明を見る  ^L)離れる `[`E`S`C`]")
         let indexedSpells = zip ['A'..'Z'] filteredSpells
             infoCmds = flip fmap indexedSpells $ \(key, spellDef) ->
               let info = Spell.information spellDef
@@ -197,25 +229,26 @@ showSpellListForInfo cancel cid kind level = GameAuto $ do
                                   else events [showStatusAlt' cid msg ac info] (showSpellListForInfo cancel cid kind level)
               in (Key [toLower key], nextMachine)
 
-            kindName = if kind == Spell.M then "MAGE" else "PRIEST"
-            msg = "Select spell:\n  ^A~^Z)Show Info  ^L)eave `[`E`S`C`]"
         run $ selectEsc (showStatusAlt cid msg ac) ((Key "l", cancel) : infoCmds)
 
 msgInReadSpell :: CharacterID -> Maybe (Spell.Kind, Int) -> GameState String
 msgInReadSpell cid tgt = do
     c       <- characterByID cid
     spellDB <- asks spells
+    txt1    <- switchL (EnJp "\nNo spells learned." "\n何の呪文も覚えていない。")
+    txt2    <- switchL (EnJp "MAGE SPELLS" "魔術呪文")
+    txt3    <- switchL (EnJp "PRIEST SPELLS" "僧侶呪文")
     let learnedSpells = catMaybes $ flip lookup spellDB <$> Chara.spells c
         (kind, lvl) = case tgt of Nothing     -> (Spell.M, 0)
                                   Just (k, l) -> (k, l)
-    return $ if null learnedSpells then "\nNo spells learned." else let
+    return $ if null learnedSpells then txt1 else let
       -- Sort by kind (Mage/Priest) then by level
       sortedSpells = sortBy (compare `on` (\s -> (Spell.kind s, Spell.lv s))) learnedSpells
       -- Group by kind
       groupedByKind = groupBy ((==) `on` Spell.kind) sortedSpells
 
       formatGroup group =
-        let kindName = if Spell.kind (head group) == Spell.M then "MAGE SPELLS" else "PRIEST SPELLS"
+        let kindName = if Spell.kind (head group) == Spell.M then txt2 else txt3
             -- Group by level within the kind
             groupedByLv = groupBy ((==) `on` Spell.lv) group
             snames = fmap Spell.name
@@ -234,18 +267,20 @@ msgInReadSpell cid tgt = do
 
 useItemInCamp :: PartyPos -> GameMachine -> Chara.ItemPos -> SpellTarget -> GameMachine
 useItemInCamp src next i (Left dst) = GameAuto $ do
-    cid <- characterIDInPartyAt src
-    c   <- characterInPartyAt src
-    def <- itemByID $ Chara.itemAt c i
+    cid  <- characterIDInPartyAt src
+    c    <- characterInPartyAt src
+    txt1 <- switchL (EnJp "nothing happened." "何も起こらなかった。")
+    txt2 <- switchL (EnJp "Cannot use it here." "ここで使うことはできない。")
+    def  <- itemByID $ Chara.itemAt c i
     case Item.usingEffect def of
-      Nothing                     -> run $ events [showStatus cid "no happens."] next
+      Nothing                     -> run $ events [showStatus cid txt1] next
       Just (Item.EqSpell ids, bp) -> do
          sdef' <- spellByID ids
          case sdef' of
            Just sdef -> if Spell.InCamp `elem` Spell.enableIn sdef then
                           run $ spellInCampNoCost sdef src dst (with [breakItem bp cid i] next)
                         else
-                          run $ events [showStatus cid "can't use it here."] next
+                          run $ events [showStatus cid txt2] next
            Nothing   -> error "invalid spellId in useItemInCamp"
       Just (Item.Happens eid, bp) -> do
          let next' = with [breakItem bp cid i] next
@@ -255,10 +290,11 @@ useItemInCamp src next i (Left dst) = GameAuto $ do
                                                   (\sdef n -> if Spell.InCamp `elem` Spell.enableIn sdef then
                                                                 spellInCampNoCost sdef src dst (with [breakItem bp cid i] n)
                                                               else
-                                                                events [showStatus cid "can't use it here."] n)
+                                                                events [showStatus cid txt2] n)
 useItemInCamp src next _ _ = GameAuto $ do
     cid <- characterIDInPartyAt src
-    run $ events [showStatus cid "can't use it here."] next
+    txt <- switchL (EnJp "Cannot use it here." "ここで使うことはできない。")
+    run $ events [showStatus cid txt] next
 
 
 useItem :: (String -> Event)
@@ -285,18 +321,22 @@ selectDropItem :: (String -> Event)
                -> Chara.Character
                -> GameMachine
                -> GameMachine
-selectDropItem msgForSelect src c =
-    selectItem (const $ msgForSelect $ "Select drop item(" ++ textItemCandidate c ++ ").\n^L)eave `[`E`S`C`]") (return . const True) drop c
+selectDropItem msgForSelect src c next = GameAuto $ do
+    txt1 <- switchL (EnJp ("Select drop item (" ++ textItemCandidate c ++ ").\n^L)eave `[`E`S`C`]")
+                          ("捨てるアイテムを選択(" ++ textItemCandidate c ++ ").\n^L)離れる `[`E`S`C`]"))
+    run $ selectItem (const $ msgForSelect txt1) (return . const True) drop c next
   where
     drop :: Chara.Character -> Chara.ItemPos -> GameMachine -> GameMachine
     drop c i cancel = GameAuto $ do
+        txt1 <- switchL (EnJp "You cannot drop it." "それを捨てることはできない。")
+        txt2 <- switchL (EnJp "You are equipped with it." "装備中のものを捨てることはできない。")
         let inf     = Chara.itemInfAt c i
             isEquip = inf `elem` Chara.equips c && (length . filter (==inf)) (Chara.items c) <= 1
         def <- itemByID $ Chara.itemAt c i
         run $ if Item.CantDrop `elem` Item.attributes def then
-                events [msgForSelect "you cannot drop it."] (selectDropItem msgForSelect src c cancel)
+                events [msgForSelect txt1] (selectDropItem msgForSelect src c cancel)
               else if isEquip then
-                events [msgForSelect "you are equippped with it."] (selectDropItem msgForSelect src c cancel)
+                events [msgForSelect txt2] (selectDropItem msgForSelect src c cancel)
               else
                 with [dropItem src i] cancel
 
@@ -311,15 +351,18 @@ selectTradeItem msgForSelect src cancel = GameAuto $ do
     ps   <- party <$> world
     c    <- characterByID =<< characterIDInPartyAt src
     cmds <- cmdNumPartiesID (\(i, cid) -> tradeTo cid)
+    txt1 <- switchL (EnJp ("Select target character (^1~^" ++ show (length ps) ++ ").\n^L)eave `[`E`S`C`]")
+                          ("渡す相手を選択(^1~^" ++ show (length ps) ++ ").\n^L)離れる `[`E`S`C`]"))
     run $ if null (Chara.items c) then cancel
-          else selectEsc (msgForSelect [(Chara.ItemA)..(Chara.ItemJ)] $ "Select target character(^1~^" ++ show (length ps) ++ ").\n^L)eave `[`E`S`C`]")
-                         ((Key "l", cancel) : cmds)
+          else selectEsc (msgForSelect [(Chara.ItemA)..(Chara.ItemJ)] txt1) ((Key "l", cancel) : cmds)
   where
     canPoss c = filter (`notElem` Chara.equipPoss c) [(Chara.ItemA)..(Chara.ItemJ)]
     tradeTo dst = GameAuto $ do
         c'   <- characterByID =<< characterIDInPartyAt src
         cdst <- characterByID dst
-        let msg = const $ msgForSelect (canPoss c') $ "Select item to trade to " ++ Chara.name cdst ++ "(" ++ textItemCandidate c' ++ ").\n^L)eave `[`E`S`C`]"
+        txt1 <- switchL (EnJp ("Select item to trade to " ++ Chara.name cdst ++ " (" ++ textItemCandidate c' ++ ").\n^L)eave `[`E`S`C`]")
+                              (Chara.name cdst ++ "に渡すアイテムを選択" ++ "(" ++ textItemCandidate c' ++ ").\n^L)離れる `[`E`S`C`]"))
+        let msg = const $ msgForSelect (canPoss c') txt1
         run $ if      null (Chara.items c')      then cancel
               else if Chara.hasMaxCountItem cdst then selectTradeItem msgForSelect src cancel
                                                  else selectItem msg (return . const True) (trade dst) c' cancel
@@ -373,8 +416,9 @@ askReleaseSP :: ([Chara.ItemPos] -> String -> Event)
              -> GameMachine
 askReleaseSP msgForSelect src c next = GameAuto $ do
     releasable <- spReleasableItems c
+    txt1 <- switchL (EnJp "Release special power of this item? (^Y/^N`[`E`s`c`])" "アイテムに秘められた力を解放しますか? (^Y/^N`[`E`s`c`])")
     run $ if null releasable then next else
-            selectEsc (msgForSelect (fst <$> releasable) "Release special power of an item? (^Y/^N`[`E`s`c`])")
+            selectEsc (msgForSelect (fst <$> releasable) txt1)
                 [ (Key "n", next)
                 , (Key "y", releaseSP msgForSelect src c next)
                 ]
@@ -385,17 +429,18 @@ releaseSP :: ([Chara.ItemPos] -> String -> Event)
           -> GameMachine
           -> GameMachine
 releaseSP msgForSelect src c cancel = GameAuto $ do
-    cid <- characterIDInPartyAt src
+    cid  <- characterIDInPartyAt src
+    txt1 <- switchL (EnJp "No items have special power." "秘められた力を持つアイテムが存在しない。")
+    txt2 <- switchL (EnJp ("Select item to release SP (" ++ textItemCandidate c ++ ").\n^L)eave `[`E`S`C`]")
+                          ("秘められた力を解放するアイテムを選択(" ++ textItemCandidate c ++ ").\n^L)離れる `[`E`S`C`]"))
     releasable <- spReleasableItems c
     let releasableIDs = fmap (itemID . snd) releasable
     run $ if null releasable then
-            events [msgForSelect [] "No items to release special power."] cancel
+            events [msgForSelect [] txt1] cancel
           else
-            selectItem (const $ msgForSelect (fst <$> releasable) $ "Select item to release SP(" ++ textItemCandidate c ++ ").\n^L)eave `[`E`S`C`]")
+            selectItem (const $ msgForSelect (fst <$> releasable) txt2)
                        (\inf -> return $ itemID inf `elem` releasableIDs)
-                       (doReleaseSP cid cancel)
-                       c
-                       cancel
+                       (doReleaseSP cid cancel) c cancel
 
 spReleasableItems :: Chara.Character -> GameState [(Chara.ItemPos, ItemInf)]
 spReleasableItems c = do
@@ -413,33 +458,36 @@ doReleaseSP :: CharacterID
 doReleaseSP cid cancel c i _ = GameAuto $ do
     let inf = Chara.itemInfAt c i
     itemDef <- itemByID (itemID inf)
-
+    txt1 <- switchL (EnJp "This item has no special power." "このアイテムに秘められた力は存在しない。")
+    txt2 <- switchL (EnJp "Failed to release special power." "秘められた力の解放に失敗した。")
     case Item.spEffect itemDef of
-        Nothing -> run $ events [showStatus cid "This item has no special power."] cancel
+        Nothing -> run $ events [showStatus cid txt1] cancel
         Just (effect, breakInfo) -> do
             let success = True -- NOTE: For now, success is guaranteed.
             if success then do
                 game <- triggerSPEffect cid effect cancel
                 run $ with [breakItem breakInfo cid i] game
             else do
-                run $ events [showStatus cid "Failed to release special power."] cancel
+                run $ events [showStatus cid txt2] cancel
 
 
 triggerSPEffect :: CharacterID -> Item.Effect -> GameMachine -> GameState GameMachine
 triggerSPEffect cid (Item.EqSpell spellId) next = do
     c <- characterByID cid
     sdef' <- spellByID spellId
+    txt1  <- switchL (EnJp "Cannot use this power here." "この力をここで使うことはできない。")
     case sdef' of
         Just sdef ->
             if Spell.InCamp `elem` Spell.enableIn sdef then do
                 pos <- partyPosOf c
                 return $ spellInCampNoCost sdef pos pos next
             else
-                return $ events [showStatus cid "Cannot use this power here."] next
+                return $ events [showStatus cid txt1] next
         Nothing -> error $ "Invalid spellId in triggerSPEffect: " ++ show spellId
 
 triggerSPEffect cid (Item.Happens eventId) next = do
     edef' <- asks (lookup eventId . mazeEvents)
+    txt1  <- switchL (EnJp "Cannot use this power here." "この力をここで使うことはできない。")
     case edef' of
         Nothing -> return next
         Just edef -> do
@@ -449,7 +497,7 @@ triggerSPEffect cid (Item.Happens eventId) next = do
                     if Spell.InCamp `elem` Spell.enableIn sdef then
                         spellInCampNoCost sdef pos pos n
                     else
-                        events [showStatus cid "Cannot use this power here."] n)
+                        events [showStatus cid txt1] n)
 
 
 partyPosOf :: Chara.Character -> GameState PartyPos
@@ -469,17 +517,25 @@ equip :: ([Chara.ItemPos] -> String -> Event)
       -> Chara.Character
       -> GameMachine
       -> GameMachine
-equip msgForSelect src c next =
+equip msgForSelect src c next = GameAuto $ do
     let finalContinuation = GameAuto $ do
             c' <- characterInPartyAt src
             run $ askReleaseSP msgForSelect src c' next
-    in equip' msgForSelect src c [(Item.isWeapon, "weapon")
-                                 ,(Item.isShield, "shield")
-                                 ,(Item.isHelmet, "helmet")
-                                 ,(Item.isArmour, "armour")
-                                 ,(Item.isGauntlet, "gauntlet")
-                                 ,(Item.isAccessory, "accessory")
-                                 ] finalContinuation
+    cads <- switchL (EnJp [(Item.isWeapon,    "weapon")
+                          ,(Item.isShield,    "shield")
+                          ,(Item.isHelmet,    "helmet")
+                          ,(Item.isArmour,    "armour")
+                          ,(Item.isGauntlet,  "gauntlet")
+                          ,(Item.isAccessory, "accessory")
+                          ]
+                          [(Item.isWeapon,    "武器")
+                          ,(Item.isShield,    "盾")
+                          ,(Item.isHelmet,    "兜")
+                          ,(Item.isArmour,    "鎧")
+                          ,(Item.isGauntlet,  "小手")
+                          ,(Item.isAccessory, "アクセサリ")
+                          ])
+    run $ equip' msgForSelect src c cads finalContinuation
 
 equip' :: ([Chara.ItemPos] -> String -> Event)
        -> PartyPos
@@ -490,34 +546,35 @@ equip' :: ([Chara.ItemPos] -> String -> Event)
 equip' _ _ _ [] next = next
 equip' msgForSelect src c ((isTarget, typeText):rest) next = GameAuto $ do
     let ids = (\(a, b) -> (a, itemID b)) <$> filter (identified . snd) (zip (toEnum <$> [0..]) $ Chara.items c)
-    items <- mapM itemByID (snd <$> ids)
+    items   <- mapM itemByID (snd <$> ids)
+    msgBase <- switchL (EnJp ("Select " ++ typeText ++ " to equip (" ++ textItemCandidate c ++ ").\n  N)othing `[`E`S`C`]")
+                             ("装備する" ++ typeText ++ "を選択(" ++ textItemCandidate c ++ ").\n  N)装備しない`[`E`S`C`]"))
+    txt1    <- switchL (EnJp ("* Your " ++ typeText ++ " is cursed and cannot be removed. *")
+                             ("* あなたの" ++ typeText ++ "は呪われているため外すことができない *"))
+    txt2    <- switchL (EnJp "* The item is cursed. *" "* このアイテムは呪われている *")
     let idset = zipWith (\(a, b) c -> (a, b, c)) ids items
         tgts  = filter (Chara.canEquip c . thd3) . filter (isTarget . thd3) $ idset
         eps   = Chara.equipPoss c
         isCursed = any (\(p, _, def) -> p `elem` eps && Item.Cursed `elem` Item.attributes def) tgts
+    let eq item = GameAuto $ do
+                  cid <- characterIDInPartyAt src
+                  let iid = itemID <$> item
+                  isC  <- case iid of Nothing   -> return False
+                                      Just iid' -> (Item.Cursed `elem`) . Item.attributes <$> itemByID iid'
+                  let es = Chara.equips c
+                  items <- mapM itemByID (itemID <$> es)
+                  let es'  = snd <$> filter (not . isTarget. fst) (zip items es)
+                      es'' = case item of Nothing -> es'
+                                          Just i  -> i : es'
+                      c'   = c { Chara.equips = es'' }
+                  updateCharacter cid c'
+                  run $ events [showStatusFlash cid msgBase txt2 | isC] (equip' msgForSelect src c' rest next)
+    let selectEq c pos next = eq $ Just (Chara.itemInfAt c pos)
     run $ if null tgts then equip' msgForSelect src c rest next
-          else if isCursed then events [msgForSelect [] ("* Your " ++ typeText ++ " is cursed and cannot be removed. *")] $ equip' msgForSelect src c rest next
+          else if isCursed then events [msgForSelect [] txt1] $ equip' msgForSelect src c rest next
           else selectItem' "n" (const $ msgForSelect (fst3 <$> tgts) msgBase)
                           (return . (`elem` (snd3 <$> tgts)) . itemID) selectEq c (eq Nothing)
-  where
-    msgBase = "Select equip " ++ typeText ++ "(" ++ textItemCandidate c ++ ").\n  N)o equip. `[`E`S`C`]"
-    selectEq :: Chara.Character -> Chara.ItemPos -> GameMachine -> GameMachine
-    selectEq c pos next = eq $ Just (Chara.itemInfAt c pos)
 
-    eq :: Maybe ItemInf -> GameMachine
-    eq item = GameAuto $ do
-      cid <- characterIDInPartyAt src
-      let iid = itemID <$> item
-      isC  <- case iid of Nothing   -> return False
-                          Just iid' -> (Item.Cursed `elem`) . Item.attributes <$> itemByID iid'
-      let es = Chara.equips c
-      items <- mapM itemByID (itemID <$> es)
-      let es'  = snd <$> filter (not . isTarget. fst) (zip items es)
-          es'' = case item of Nothing -> es'
-                              Just i  -> i : es'
-          c'   = c { Chara.equips = es'' }
-      updateCharacter cid c'
-      run $ events [showStatusFlash cid msgBase "* The item is cursed. *" | isC] (equip' msgForSelect src c' rest next)
 
 
 -- =================================================================================
@@ -530,8 +587,9 @@ inputSpell :: Chara.Character
            -> (Spell.Name -> SpellTarget -> GameMachine)
            -> GameMachine
            -> GameMachine
-inputSpell c msgForCasting msgForSelecting next cancel = GameAuto $
-    return (msgForCasting msgForInputSpellInCamp, \(Key s) -> if isNullKey s then cancel else selectCastTarget s next)
+inputSpell c msgForCasting msgForSelecting next cancel = GameAuto $ do
+    msg <- switchL msgForInputSpellInCamp
+    return (msgForCasting msg, \(Key s) -> if isNullKey s then cancel else selectCastTarget s next)
   where
     selectCastTarget :: String -> (String -> SpellTarget -> GameMachine) -> GameMachine
     selectCastTarget s next = GameAuto $ do
@@ -555,38 +613,45 @@ selectSpellTarget def c checkKnow next msgForSelecting cancel = GameAuto $ do
       Spell.OpponentAll    -> return (True , 1) -- MEMO:target should be ignored...
       Spell.AllySingle     -> return (False, length ps)
       _                    -> return (False, 1) -- MEMO:target should be ignored...
+
+    inENG <- switchL (EnJp True False)
+    let select toEnemy mx nextWith =
+            let toDst = if toEnemy then Right . toEnemyLine else Left . toPartyPos in
+            if mx <= 1 then
+              run (nextWith $ toDst 1)
+            else
+              let txt1 | inENG     = if toEnemy then "Target group? (^1~^"     ++ show mx ++ ")\n\n^C)ancel `[`E`S`C`]"
+                                                else "Target character? (^1~^" ++ show mx ++ ")\n\n^C)ancel `[`E`S`C`]"
+                       | otherwise = if toEnemy then "対象とする敵グループを選択 (^1~^" ++ show mx ++ ")\n\n^C)キャンセル `[`E`S`C`]"
+                                                else "対象とする味方を選択 (^1~^"       ++ show mx ++ ")\n\n^C)キャンセル `[`E`S`C`]"
+              in run $ selectEsc (msgForSelecting txt1) $ (Key "c", cancel) : cmdNums mx (nextWith.toDst)
     select toEnemy (if know then mx else 1) next
-  where
-    select toEnemy mx nextWith =
-        let toDst = if toEnemy then Right . toEnemyLine else Left . toPartyPos in
-        if mx <= 1 then
-          run (nextWith $ toDst 1)
-        else
-          run $ selectEsc (msgForSelecting $
-                  if toEnemy then "Target group? (^1~^"     ++ show mx ++ ")\n\n^C)ancel `[`E`S`C`]"
-                             else "Target character? (^1~^" ++ show mx ++ ")\n\n^C)ancel `[`E`S`C`]")
-                  $ (Key "c", cancel)
-                  : cmdNums mx (nextWith.toDst)
 
 
-showStatusSpellingCamp :: CharacterID -> String -> Event
-showStatusSpellingCamp cid = showStatusFlash cid msgForInputSpellInCamp
+showStatusSpellingCamp :: CharacterID -> String -> GameState Event
+showStatusSpellingCamp cid s = do
+    msg <- switchL msgForInputSpellInCamp
+    return $ showStatusFlash cid msg s
 
-msgForInputSpellInCamp = "Input spell.\n(Empty to cancel.)"
+msgForInputSpellInCamp :: LanguageSet String
+msgForInputSpellInCamp = EnJp "Input spell.\n(Empty to cancel.)" "呪文名を入力。\n(空入力でキャンセル)"
 
 spellInCamp :: PartyPos -> GameMachine -> Spell.Name -> SpellTarget -> GameMachine
 spellInCamp src next s (Left dst) = GameAuto $ do
     cid      <- characterIDInPartyAt src
     spellDef <- spellByName s
+    ev1      <- showStatusSpellingCamp cid =<< switchL (EnJp "Cannot cast it here." "ここで唱えることはできない。")
+    ev2      <- showStatusSpellingCamp cid =<< switchL (EnJp "What?" "なに ?")
     run $ if s == "\n" then next else case spellDef of
       Just def -> if Spell.InCamp `elem` Spell.enableIn def then
                     spellInCamp' def src dst next
                   else
-                    events [showStatusSpellingCamp cid "can't cast it here."] next
-      Nothing  -> events [showStatusSpellingCamp cid "what?"] next
+                    events [ev1] next
+      Nothing  -> events [ev2] next
 spellInCamp src next s (Right dst) = GameAuto $ do
     cid <- characterIDInPartyAt src
-    run $ events [showStatusSpellingCamp cid "can't cast it here."] next
+    ev1 <- showStatusSpellingCamp cid =<< switchL (EnJp "Cannot cast it here." "ここで唱えることはできない。")
+    run $ events [ev1] next
 
 spellInCamp' :: Spell.Define -> PartyPos -> PartyPos -> GameMachine -> GameMachine
 spellInCamp' def src dst next = GameAuto $ do
@@ -594,18 +659,21 @@ spellInCamp' def src dst next = GameAuto $ do
     c    <- characterInPartyAt src
     know <- knowSpell' c def
     can  <- canSpell'  c def
+    ev1  <- showStatusSpellingCamp cid =<< switchL (EnJp "Cannot cast it here." "ここで唱えることはできない。")
+    ev2  <- showStatusSpellingCamp cid =<< switchL (EnJp "Not enough MP." "MPが足りない。")
     if      not know then
-      run $ events [showStatusSpellingCamp cid "you can't casting it."] next
+      run $ events [ev1] next
     else if not can  then
-      run $ events [showStatusSpellingCamp cid "no more MP."] next
+      run $ events [ev2] next
     else do
       join $ updateCharacter <$> characterIDInPartyAt src <*> costSpell' c def
       run $ addEff (withSE Spelled) $ spellInCampNoCost def src dst next
 
 spellInCampNoCost :: Spell.Define -> PartyPos -> PartyPos -> GameMachine -> GameMachine
 spellInCampNoCost def src dst next = GameAuto $ do
-    pn  <- length . party <$> world
-    c   <- characterInPartyAt src
+    pn   <- length . party <$> world
+    c    <- characterInPartyAt src
+    txt1 <- switchL (EnJp "Cannot use it here." "ここで使うことはできない。")
     let tgt = case Spell.target def of
                 Spell.AllySingle -> [dst]
                 Spell.AllyAll    -> toPartyPos <$> [1..pn]
@@ -636,7 +704,7 @@ spellInCampNoCost def src dst next = GameAuto $ do
                                                  (\sdef n -> if Spell.InCamp `elem` Spell.enableIn sdef then
                                                                spellInCampNoCost sdef src dst n
                                                              else
-                                                               events [Resume $ changeMessage "can't use it here."] n)
+                                                               events [Resume $ changeMessage txt1] n)
       Spell.CheckLocation t -> do
         cid <- characterIDInPartyAt src
         run $ checkLocation t (events [showStatus cid "done"] next)
@@ -652,10 +720,12 @@ moveTo next (x', y', z') = GameAuto $ do
     when (z' /= z p) resetRoomBattle
     exist <- existMazeInfAt z'
     movePlace (InMaze p')
+    txt1 <- switchL (EnJp "You jumped into the void!"      "虚無に飛び込んでしまった !")
+    txt2 <- switchL (EnJp "You've been cast into the sky!" "上空で実体化してしまった !")
     if      not exist && z' > 0 then
-      run $ events [flashMessageInf "You jumped into a void!"] $ totalAnnihilation False Lost
+      run $ events [flashMessageInf txt1] $ totalAnnihilation False Lost
     else if not exist && z' <= 0 then
-      run $ events [flashMessageInf "You've taken to the sky!"] $ totalAnnihilation True Dead
+      run $ events [flashMessageInf txt2] $ totalAnnihilation True Dead
     else do
       run $ events [Resume $ changeMessage "done"] next
 
@@ -663,30 +733,41 @@ checkLocation :: Spell.CheckLocationType -> GameMachine -> GameMachine
 checkLocation t next = GameAuto $ do
     p          <- currentPosition
     (fn, _, m) <- mazeInfAt $ z p
-    let msg = "you are at " ++ fn ++ "(" ++ show (x p) ++ ", " ++ show (y p) ++ ": " ++ show (direction p) ++ ")."
+    let pos = fn ++ "(" ++ show (x p) ++ ", " ++ show (y p) ++ ": " ++ show (direction p) ++ ")"
+    msg <- switchL (EnJp ("You are at " ++ pos ++ ".") ("あなたは "   ++ pos ++ " にいる。"))
     run $ case t of
       Spell.OnlyCoord -> events [Resume $ changeMessage msg] next
       Spell.ViewMap   -> showMap msg (0, 0) (z p) next
 
 showMap :: String -> (Int, Int) -> Int -> GameMachine -> GameMachine
-showMap msg (x,y) z next = selectEsc (ShowMap (msg ++ "\n ^A-^W-^S-^D  ^L)eave `[`E`S`C`]") (x,y) z False)
-                                     [(Key "l", next)
-                                     ,(Key "a", showMap msg (x-1,y) z next)
-                                     ,(Key "s", showMap msg (x,y-1) z next)
-                                     ,(Key "d", showMap msg (x+1,y) z next)
-                                     ,(Key "w", showMap msg (x,y+1) z next)
-                                     ]
+showMap msg (x,y) z next = GameAuto $ do
+    txt <- switchL (EnJp "\n ^A-^W-^S-^D  ^L)eave `[`E`S`C`]" "\n ^A-^W-^S-^D  ^L)離れる `[`E`S`C`]")
+    run $ selectEsc (ShowMap (msg ++ txt) (x,y) z False)
+                    [(Key "l", next)
+                    ,(Key "a", showMap msg (x-1,y) z next)
+                    ,(Key "s", showMap msg (x,y-1) z next)
+                    ,(Key "d", showMap msg (x+1,y) z next)
+                    ,(Key "w", showMap msg (x,y+1) z next)
+                    ]
 
 inputMove :: (Int, Int, Int) -> ((Int, Int, Int) -> GameMachine) -> GameMachine -> GameMachine
 inputMove (dx,dy,dz) next cancel = GameAuto $ do
     p  <- currentPosition
-    let ew  = if dx >= 0 then "East" else "West"
-        ns  = if dy >= 0 then "North" else "South"
-        ud  = if dz >= 0 then "Below" else "Above"
-        msg = "^M)ove " ++ show (abs dx) ++ " " ++ ew ++ " and "
-                        ++ show (abs dy) ++ " " ++ ns ++ ", "
-                        ++ show (abs dz) ++ " " ++ ud ++ " floor \n" ++
-              " ^A-^W-^S-^D  ^N)ext Floor  ^P)revious Floor  ^L)eave `[`E`S`C`]"
+    let ew1  = if dx >= 0 then "East"  else "West"
+        ns1  = if dy >= 0 then "North" else "South"
+        ud1  = if dz >= 0 then "Below" else "Above"
+        msg1 = "^M)ove " ++ show (abs dx) ++ " " ++ ew1 ++ " and "
+                         ++ show (abs dy) ++ " " ++ ns1 ++ ", "
+                         ++ show (abs dz) ++ " " ++ ud1 ++ " floor \n" ++
+               " ^A-^W-^S-^D  ^N)ext Floor  ^P)revious Floor  ^L)eave `[`E`S`C`]"
+    let ew2  = if dx >= 0 then "東へ" else "西へ"
+        ns2  = if dy >= 0 then "北へ" else "南へ"
+        ud2  = if dz >= 0 then "下へ" else "上へ"
+        msg2 = "^M)移動実行 " ++ ew2 ++ show (abs dx) ++ "  "
+                              ++ ns2 ++ show (abs dy) ++ "  "
+                              ++ ud2 ++ show (abs dz) ++ " \n" ++
+               " ^A-^W-^S-^D  ^N)下の階  ^P)上の階  ^L)離れる `[`E`S`C`]"
+    msg <- switchL (EnJp msg1 msg2)
     run $ selectEsc (Resume (withNoPhrase . changeFlash msg))
           [(Key "l", cancel)
           ,(Key "a", inputMove (dx-1,dy,dz) next cancel)
@@ -711,8 +792,10 @@ showMapForMove (dx,dy,dz) next cancel = GameAuto $ do
         aboves = fst <$> (reverse . filter ((< zt) . fst)) ds'
         belows = fst <$> (          filter ((> zt) . fst)) ds'
         nam  = fst3 . snd $ head tags
-    run $ selectWhenEsc (ShowMap ("^M)ove to [" ++ nam ++ "] (" ++ show (x p + dx) ++ ", " ++ show (y p + dy) ++ ")\n" ++
-                                  " ^A-^W-^S-^D  ^N)ext Floor  ^P)revious Floor  ^L)eave `[`E`S`C`]") (dx,dy) zt True)
+    let inf = "[" ++ nam ++ "] (" ++ show (x p + dx) ++ ", " ++ show (y p + dy) ++ ")"
+    txt <- switchL (EnJp ("^M)ove to " ++ inf ++ "\n" ++ " ^A-^W-^S-^D  ^N)ext Floor  ^P)revious Floor  ^L)eave `[`E`S`C`]")
+                         ("^M)移動実行 : " ++ inf ++ "へ\n" ++ " ^A-^W-^S-^D  ^N)下の階  ^P)上の階  ^L)離れる `[`E`S`C`]"))
+    run $ selectWhenEsc (ShowMap txt (dx,dy) zt True)
                         [(Key "l", cancel, True)
                         ,(Key "a", showMapForMove (dx-1,dy,dz) next cancel, True)
                         ,(Key "s", showMapForMove (dx,dy-1,dz) next cancel, True)
@@ -741,10 +824,10 @@ castCureSpell f ss (Left src) (Left is) = do
         m <- formulaMapSO (Left src) (Left dst)
         d <- evalWith m f
         let dst' = foldl (&) (setHp (hpOf dst + d) dst) (removeStatusError <$> ss)
-        let msg = if hpOf dst /= hpOf dst' then
-                    nameOf dst ++ " heal " ++ show (hpOf dst' - hpOf dst) ++ "."
-                  else
-                    nameOf dst ++ " cured."
+        txt1 <- switchL (EnJp (" healed for " ++ show (hpOf dst' - hpOf dst) ++ " points.")
+                              (" のHPは " ++ show (hpOf dst' - hpOf dst) ++ " 回復した。"))
+        txt2 <- switchL (EnJp " cured." " は癒された。")
+        let msg = nameOf dst ++ (if hpOf dst /= hpOf dst' then txt1 else txt2)
         return [(updateCharacter id dst', msg, False, False)]
     return $ concat ts
 castCureSpell f ss (Right src) (Right is) = do
@@ -755,10 +838,10 @@ castCureSpell f ss (Right src) (Right is) = do
         m <- formulaMapSO (Right src) (Right dst)
         d <- evalWith m f
         let dst' = foldl (&) (setHp (hpOf dst + d) dst) (removeStatusError <$> ss)
-        let msg = if hpOf dst /= hpOf dst' then
-                    nameOf dst ++ " heal " ++ show (hpOf dst' - hpOf dst) ++ "."
-                  else
-                    nameOf dst ++ " cured."
+        txt1 <- switchL (EnJp (" healed for " ++ show (hpOf dst' - hpOf dst) ++ " points.")
+                              (" のHPは " ++ show (hpOf dst' - hpOf dst) ++ " 回復した。"))
+        txt2 <- switchL (EnJp " cured." " は癒された。")
+        let msg = nameOf dst ++ (if hpOf dst /= hpOf dst' then txt1 else txt2)
         return [(updateEnemy dst (const dst'), msg, False, False)]
     return $ concat ts
 castCureSpell _ _ _ _ = undefined
@@ -766,13 +849,17 @@ castCureSpell _ _ _ _ = undefined
 
 castResurrectionSpell :: Formula -> [(StatusError, Formula)] -> CastAction
 castResurrectionSpell hpF sesF (Left src) (Left is) = do
+    txt1 <- switchL (EnJp " has been lost." " は消失した。")
+    txt2 <- switchL (EnJp "nothing happened." "何も起こらなかった。")
+    txt3 <- switchL (EnJp " has been resurrected." " は蘇った。")
+    txt4 <- switchL (EnJp " could not be resurrected." " が蘇ることはなかった。")
     ts <- forM is $ \i -> do
       dst <- characterInPartyAt i
       id  <- characterIDInPartyAt i
       let ssc = statusErrorsOf dst
           targetSes = filter ((`elem` ssc) . fst) sesF
-      if      Lost `elem` ssc then return [(return (), nameOf dst ++ " has been lost.", False, False)]
-      else if null targetSes then return [(return (), "no happens.", False, False)]
+      if      Lost `elem` ssc then return [(return (), nameOf dst ++ txt1, False, False)]
+      else if null targetSes then return [(return (), txt2, False, False)]
       else do
         let (_, probF) = head targetSes
         m       <- formulaMapSO (Left src) (Left dst)
@@ -781,9 +868,9 @@ castResurrectionSpell hpF sesF (Left src) (Left is) = do
         if success then do
             hp <- evalWith m hpF
             let dst' = setHp hp (removeStatusError Dead $ removeStatusError Ash dst)
-            return [(updateCharacter id dst', nameOf dst ++ " has been resurrected.", False, False)]
+            return [(updateCharacter id dst', nameOf dst ++ txt3, False, False)]
         else
-            return [(return (), nameOf dst ++ " could not be resurrected.", False, False)]
+            return [(return (), nameOf dst ++ txt4, False, False)]
     return $ concat ts
 castResurrectionSpell _ _ _ _ = undefined
 
@@ -795,16 +882,16 @@ castAddStatusErrorSpell ses src (Right es) = concat <$> forM es (\e -> do
         m <- formulaMapSO src (Right e)
         results <- forM ses $ \(se, prob, msg) -> do
             p <- evalWith m prob
-            resist <- resistStatusError m se (Enemy.resistError $ Enemy.define e)
+            resist  <- resistStatusError m se (Enemy.resistError $ Enemy.define e)
             success <- (&&) <$> happens p <*> pure (not resist)
+            txt1 <- statusErrorMessage se
+            txt2 <- switchL (EnJp " resisted." " は抵抗した。")
             if success then do
                 let e' = addStatusError se e
-                let message = if msg == ""
-                                then nameOf e ++ statusErrorMessage se
-                                else nameOf e ++ " " ++ msg
+                let message = nameOf e ++ (if msg == "" then txt1 else " " ++ msg)
                 return [(updateEnemy e (const e'), message, False, se >= Dead)]
             else
-                return [(return (), nameOf e ++ " resisted.", False, False)]
+                return [(return (), nameOf e ++ txt2, False, False)]
         return $ concat results
     )
 castAddStatusErrorSpell ses src (Left cs) = concat <$> forM cs (\i -> do
@@ -816,16 +903,16 @@ castAddStatusErrorSpell ses src (Left cs) = concat <$> forM cs (\i -> do
         results <- forM ses $ \(se, prob, msg) -> do
             eats <- allValidEquipAttrs c
             p <- evalWith m prob
-            resist <- resistStatusError m se (concatMap Item.resistError eats)
+            resist  <- resistStatusError m se (concatMap Item.resistError eats)
             success <- (&&) <$> happens p <*> pure (not resist)
+            txt1 <- statusErrorMessage se
+            txt2 <- switchL (EnJp " resisted." " は抵抗した。")
             if success then do
                 let c' = addStatusError se c
-                let message = if msg == ""
-                                then nameOf c ++ statusErrorMessage se
-                                else nameOf c ++ " " ++ msg
+                let message = nameOf c ++ (if msg == "" then txt1 else " " ++ msg)
                 return [(updateCharacter cid c', message, False, se >= Dead)]
             else
-                return [(return (), nameOf c ++ " resisted.", False, False)]
+                return [(return (), nameOf c ++ txt2, False, False)]
         return $ concat results
     )
 
@@ -863,10 +950,13 @@ castDamageSpell f attrs (Left c) (Right es) = do
         d' <- applyVsEffect attrs vs (Left c) (Right e) d
         let e' = damageHp d' e
             noDamage = d /= 0 && d' == 0
-        let msg = if noDamage then nameOf e ++ " resisted."
-                              else nameOf e ++ " takes " ++ show d' ++ "."
+        txt1 <- switchL (EnJp " resisted." " は抵抗した。")
+        txt2 <- switchL (EnJp (" takes " ++ show d' ++ " damage.") (" は " ++ show d' ++ " のダメージを受けた。"))
+        txt3 <- switchL (EnJp " is killed." " は死んだ。")
+        let msg = if noDamage then nameOf e ++ txt1
+                              else nameOf e ++ txt2
         return $ (updateEnemy e (const e'), msg, not noDamage, False)
-               : [(return (), msg ++ "\n" ++ nameOf e ++ " is killed.", False, True) | Enemy.hp e' <= 0]
+               : [(return (), msg ++ "\n" ++ nameOf e ++ txt3, False, True) | Enemy.hp e' <= 0]
     return $ concat ts
 castDamageSpell f attrs s@(Right e) (Left is) = do
     ts <- forM is $ \i -> do
@@ -879,16 +969,21 @@ castDamageSpell f attrs s@(Right e) (Left is) = do
         d' <- applyVsEffect attrs vs s (Left c)  d
         let c' = damageHp d' c
             noDamage = d /= 0 && d' == 0
-        let msg = if noDamage then nameOf c ++ " resisted."
-                              else nameOf c ++ " takes " ++ show d' ++ "."
+        txt1 <- switchL (EnJp " resisted." " は抵抗した。")
+        txt2 <- switchL (EnJp (" takes " ++ show d' ++ " damage.") (" は " ++ show d' ++ " のダメージを受けた。"))
+        txt3 <- switchL (EnJp " is killed." " は死んだ。")
+        let msg = if noDamage then nameOf c ++ txt1
+                              else nameOf c ++ txt2
         cid <- characterIDInPartyAt i
         return $ (updateCharacter cid c', msg, not noDamage, False)
-               : [(return (), msg ++ "\n" ++ nameOf c ++ " is killed.", False, True) | hpOf c' <= 0]
+               : [(return (), msg ++ "\n" ++ nameOf c ++ txt3, False, True) | hpOf c' <= 0]
     return $ concat ts
 castDamageSpell f attrs src dst = error $ "castDamageSpell:" ++ show f ++ ", src=" ++ show src ++ ", dst=" ++ show dst
 
 
 castAddLight :: Int -> Bool -> CastAction
-castAddLight n s _ _ = return [(setLightValue s n, "it is brightly lit.", False, False)]
+castAddLight n s _ _ = do
+  txt <- switchL (EnJp "The area is brightly lit." "明るく照らされた。")
+  return [(setLightValue s n, txt, False, False)]
 
 
