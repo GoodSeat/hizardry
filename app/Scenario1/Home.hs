@@ -73,6 +73,7 @@ initScenario = return (s, w)
           initScenarioName     = "Scenario1"
         , initScenarioVersion  = [0,1,0,0]
         , initScenarioOption   = option
+        , initEnteringMazeMessage = "\n\n  *** Entering Proving Grounds of the Mad Overlord... *** \n\n\n"
         , initRacies           = SampleRacies.racies
         , initJobs             = SampleJobs.jobs
         , initMazes            = [

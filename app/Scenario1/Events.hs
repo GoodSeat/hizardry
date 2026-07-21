@@ -1,3 +1,4 @@
+{-# LANGUAGE OverloadedStrings #-}
 module Scenario1.Events where
 
 import PreludeL

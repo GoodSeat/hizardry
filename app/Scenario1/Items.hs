@@ -6,6 +6,12 @@ import qualified Data.Map as Map
 
 import Data.Primitive
 
+amPatternSword    = EnJp ["attempts to slice", "thrusts violently at", "tries to slash"] ["切りつけた", "激しく突いた", "斬りつけた"]
+amPatternMace     = EnJp ["tries to bash"] ["殴りつけた"]
+amPatternBow      = EnJp ["aimed and shot"] ["狙いを定めて撃った"]
+amPatternWhip     = EnJp ["whipped"] ["打ちつけた"]
+amPatternThrow    = EnJp ["throw weapon to"] ["投げつけた"]
+
 items :: Item.DB
 items = Map.fromList [
     (ItemID 0, Item.Define {
@@ -75,7 +81,7 @@ items = Map.fromList [
         , Item.attributes       = []
         , Item.equipType        = Just $ Item.Weapon
                                          Item.EquipBaseAttr { Item.ac = read "0", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
-                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "1d4", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = [], Item.targetRange = Item.ToSingle }
+                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "1d4", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = amPatternSword, Item.targetRange = Item.ToSingle }
         , Item.valueInShop      = 10
         , Item.enableToEquip    = Item.All
         , Item.enableToUse      = Item.All
@@ -91,7 +97,7 @@ items = Map.fromList [
         , Item.attributes       = []
         , Item.equipType        = Just $ Item.Weapon
                                          Item.EquipBaseAttr { Item.ac = read "0", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
-                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "1d4", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = [], Item.targetRange = Item.ToSingle }
+                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "1d4", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = amPatternMace, Item.targetRange = Item.ToSingle }
         , Item.valueInShop      = 10
         , Item.enableToEquip    = Item.Only ["Fighter", "Mage", "Priest", "Bishop", "Samurai", "Lord"]
         , Item.enableToUse      = Item.All
@@ -107,7 +113,7 @@ items = Map.fromList [
         , Item.attributes       = []
         , Item.equipType        = Just $ Item.Weapon
                                          Item.EquipBaseAttr { Item.ac = read "0", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
-                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "1d6", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = [], Item.targetRange = Item.ToSingle }
+                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "1d6", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = amPatternSword, Item.targetRange = Item.ToSingle }
         , Item.valueInShop      = 25
         , Item.enableToEquip    = Item.Only ["Fighter", "Thief", "Samurai", "Lord", "Ninja"]
         , Item.enableToUse      = Item.All
@@ -123,7 +129,7 @@ items = Map.fromList [
         , Item.attributes       = []
         , Item.equipType        = Just $ Item.Weapon
                                          Item.EquipBaseAttr { Item.ac = read "0", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
-                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "1d8", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = [], Item.targetRange = Item.ToSingle }
+                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "1d8", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = amPatternSword, Item.targetRange = Item.ToSingle }
         , Item.valueInShop      = 50
         , Item.enableToEquip    = Item.Only ["Fighter", "Samurai", "Lord"]
         , Item.enableToUse      = Item.All
@@ -139,7 +145,7 @@ items = Map.fromList [
         , Item.attributes       = []
         , Item.equipType        = Just $ Item.Weapon
                                          Item.EquipBaseAttr { Item.ac = read "0", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
-                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "1d6", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = [], Item.targetRange = Item.ToSingle }
+                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "1d6", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = amPatternMace, Item.targetRange = Item.ToSingle }
         , Item.valueInShop      = 30
         , Item.enableToEquip    = Item.Only ["Fighter", "Priest", "Bishop", "Lord"]
         , Item.enableToUse      = Item.All
@@ -155,7 +161,7 @@ items = Map.fromList [
         , Item.attributes       = []
         , Item.equipType        = Just $ Item.Weapon
                                          Item.EquipBaseAttr { Item.ac = read "0", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
-                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "1d10", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = [], Item.targetRange = Item.ToSingle }
+                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "1d10", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = amPatternMace, Item.targetRange = Item.ToSingle }
         , Item.valueInShop      = 150
         , Item.enableToEquip    = Item.Only ["Fighter", "Priest", "Bishop", "Lord"]
         , Item.enableToUse      = Item.All
@@ -171,7 +177,7 @@ items = Map.fromList [
         , Item.attributes       = []
         , Item.equipType        = Just $ Item.Weapon
                                          Item.EquipBaseAttr { Item.ac = read "0", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
-                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "1d10", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = [], Item.targetRange = Item.ToSingle }
+                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "1d10", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = amPatternSword, Item.targetRange = Item.ToSingle }
         , Item.valueInShop      = 200
         , Item.enableToEquip    = Item.Only ["Samurai"]
         , Item.enableToUse      = Item.All
@@ -187,7 +193,7 @@ items = Map.fromList [
         , Item.attributes       = []
         , Item.equipType        = Just $ Item.Weapon
                                          Item.EquipBaseAttr { Item.ac = read "0", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
-                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "2d4+2", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = [], Item.targetRange = Item.ToSingle }
+                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "2d4+2", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = amPatternSword, Item.targetRange = Item.ToSingle }
         , Item.valueInShop      = 1500
         , Item.enableToEquip    = Item.Only ["Fighter", "Samurai", "Lord", "Ninja"]
         , Item.enableToUse      = Item.All
@@ -203,7 +209,7 @@ items = Map.fromList [
         , Item.attributes       = []
         , Item.equipType        = Just $ Item.Weapon
                                          Item.EquipBaseAttr { Item.ac = read "0", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
-                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "10d5+10", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = [], Item.targetRange = Item.ToSingle }
+                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "10d5+10", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = amPatternSword, Item.targetRange = Item.ToSingle }
         , Item.valueInShop      = 1000000
         , Item.enableToEquip    = Item.Only ["Samurai"]
         , Item.enableToUse      = Item.All
