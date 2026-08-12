@@ -77,7 +77,7 @@ initScenario = return (s, w)
         , initRacies           = SampleRacies.racies
         , initJobs             = SampleJobs.jobs
         , initMazes            = [
-              ("B1F", Just ((0, 0), (50, 50)), SampleMaze.maze1F)
+              ("B1F", Just ((0, 0), (40, 40)), SampleMaze.maze1F)
 --          , ("B2F", Just ((0, 0), (26, 25)), SampleMaze.maze2F)
             , ("B2F", Just ((-1, -2), (7, 7)), SampleMaze.maze2F)
             , ("B3F", Nothing, const $ Grid (Passage, Passage, Passage, Passage) [])
@@ -208,7 +208,7 @@ modScenario s = s {
       mazes = \z -> do
        flg2 <- evFlag 2
        if z == 0 && flg2 == 1
-         then return $ Just ("B1F", Just ((0, 0), (50, 50)), SampleMaze.maze1F')
+         then return $ Just ("B1F", Just ((0, 0), (40, 40)), SampleMaze.maze1F')
          else orgMazes z
     , encountMap = \c -> if thd3 c == 0 then -- B1F
                            if      fst3 c + snd3 c < 10 then Just (3, [EnemyID x | x <- [1..4]])
