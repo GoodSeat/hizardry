@@ -4,7 +4,7 @@ module MCP.Server
   ) where
 
 import PreludeL
-import Control.Monad (forM, when)
+import Control.Monad (forM, forM_, when)
 import Data.Char (toLower, toUpper)
 import Data.IORef (IORef, modifyIORef', newIORef, readIORef, writeIORef)
 import Data.List (delete, isPrefixOf)
@@ -63,6 +63,7 @@ data GameSession = GameSession
   , sessCurrentEvent :: !Event
   , sessNextFn       :: !(Input -> GameMachine)
   , sessAutoSkipWait :: !Bool
+  , sessLogWaitMode  :: !String -- ^ "off" | "messages" | "all"
   , sessInputLog     :: ![Input]
   , sessExited       :: !Bool
   , sessVirtualSlots :: !(Map.Map Int World)
@@ -203,8 +204,8 @@ handleRpc stRef req = do
 maxAutoWaitSteps :: Int
 maxAutoWaitSteps = 200
 
-initNewSession :: McpConfig -> Maybe Int -> Maybe Language -> Bool -> Bool -> Maybe FilePath -> IO (Either String GameSession)
-initNewSession cfg mSeed mLang dbg autoSkip mLoadPath = do
+initNewSession :: McpConfig -> Maybe Int -> Maybe Language -> Bool -> Bool -> String -> Maybe FilePath -> IO (Either String GameSession)
+initNewSession cfg mSeed mLang dbg autoSkip waitMode mLoadPath = do
   (s, iw) <- cfgInitScenario cfg
   seed <- maybe randomIO return mSeed
   let wBase = initWorld iw seed dbg
@@ -232,20 +233,29 @@ initNewSession cfg mSeed mLang dbg autoSkip mLoadPath = do
             , sessCurrentEvent = None
             , sessNextFn       = const startMachine
             , sessAutoSkipWait = autoSkip
+            , sessLogWaitMode  = normalizeWaitMode waitMode
             , sessInputLog     = []
             , sessExited       = False
             , sessVirtualSlots = Map.empty
             }
-      (sess1, _) <- stepToNextState True sess0 startMachine None
+      (sess1, _, _) <- stepToNextState True sess0 startMachine None
       return (Right sess1)
+
+normalizeWaitMode :: String -> String
+normalizeWaitMode s = case map toLower s of
+  "off"      -> "off"
+  "all"      -> "all"
+  "messages" -> "messages"
+  _          -> "messages"
 
 -- | Advance a GameMachine once, handling SaveGame/LoadGame virtually and
 --   optionally skipping WaitClock events until user input is needed.
-stepToNextState :: Bool -> GameSession -> GameMachine -> Event -> IO (GameSession, [JValue])
-stepToNextState allowSkip sess0 g0 prevEv = go 0 sess0 g0 prevEv []
+--   Also returns skipped (Event, World) snapshots for live viewer replay.
+stepToNextState :: Bool -> GameSession -> GameMachine -> Event -> IO (GameSession, [JValue], [(Event, World)])
+stepToNextState allowSkip sess0 g0 prevEv = go 0 sess0 g0 prevEv [] []
   where
     s = sessScenario sess0
-    go steps sess g e0 acc =
+    go steps sess g e0 acc snaps =
       let (e1, w', nextFn) = stepGame s (sessWorld sess) g
       in case e1 of
         Exit ->
@@ -257,7 +267,7 @@ stepToNextState allowSkip sess0 g0 prevEv = go 0 sess0 g0 prevEv []
                 , sessNextFn       = nextFn
                 , sessExited       = True
                 }
-          in return (sess', reverse (serializeEvent Exit : acc))
+          in return (sess', reverse (serializeEvent Exit : acc), reverse snaps)
         _ -> do
           let (wn, slots', emsg) = case e1 of
                 SaveGame slot _ ->
@@ -290,18 +300,23 @@ stepToNextState allowSkip sess0 g0 prevEv = go 0 sess0 g0 prevEv []
               shouldSkip = allowSkip && sessAutoSkipWait sess && steps < maxAutoWaitSteps && case itype of
                 WaitClock _ -> True
                 _           -> False
+              isSaveLoad = case e2 of
+                SaveGame _ _ -> True
+                LoadGame _   -> True
+                _            -> False
           if shouldSkip
             then
               let evSummary = serializeEvent eu
+                  snaps' = if isSaveLoad then snaps else (eu, wn) : snaps
                   sessLogged = sess' { sessWorld = wn { debugMessage = "Clock(auto)" : debugMessage wn } }
-              in go (steps + 1) sessLogged (nextFn Clock) eu (evSummary : acc)
+              in go (steps + 1) sessLogged (nextFn Clock) eu (evSummary : acc) snaps'
             else
-              return (sess', reverse acc)
+              return (sess', reverse acc, reverse snaps)
 
-applyGameInput :: GameSession -> Input -> IO (GameSession, [JValue])
+applyGameInput :: GameSession -> Input -> IO (GameSession, [JValue], [(Event, World)])
 applyGameInput sess inp =
   if sessExited sess
-    then return (sess, [])
+    then return (sess, [], [])
     else
       let w0 = sessWorld sess
           w1 = w0 { debugMessage = show inp : debugMessage w0 }
@@ -338,14 +353,58 @@ buildScreenPayload cfg sess intermediates = do
     , "inputCount"         .= jIntVal (length (sessInputLog sess))
     ]
 
+-- | Emit intermediate WaitClock snapshots according to sessLogWaitMode.
+emitWaitSnapshots :: IORef ServerState -> McpConfig -> GameSession -> String -> [(Event, World)] -> IO ()
+emitWaitSnapshots stRef cfg sess inputLabel snaps = do
+  let mode = sessLogWaitMode sess
+      selected = case mode of
+        "off"      -> []
+        "all"      -> snaps
+        _          -> dedupWaitSnaps snaps
+  st <- readIORef stRef
+  forM_ selected $ \(ev, w) -> do
+    screenTxt <- renderEventText (sessScenario sess) (cfgPicOf cfg) ev w
+    let evJson = serializeEvent ev
+        note   = fromMaybe "" (waitSnapText ev)
+    emitLiveFrame (stLiveLog st) (makeLiveFrameWith sess w ("WAIT:" ++ inputLabel) screenTxt evJson note True)
+
+waitSnapText :: Event -> Maybe String
+waitSnapText ev = case ev of
+  General d         -> pick d
+  ShowStatus _ _ d  -> pick d
+  ShowMap m _ _ _   -> let t = clean m in if null t then Nothing else Just t
+  _                 -> Nothing
+  where
+    pick d = case messageBox d of
+      Just m | not (null (clean m)) -> Just (clean m)
+      _ -> case flashBox d of
+        Just f | not (null (clean f)) -> Just (clean f)
+        _                             -> Nothing
+    clean = unwords . words . stripMarkup
+
+dedupWaitSnaps :: [(Event, World)] -> [(Event, World)]
+dedupWaitSnaps = go []
+  where
+    go acc [] = acc
+    go acc (cur@(ev, _):rest) = case waitSnapText ev of
+      Nothing -> go acc rest
+      Just txt -> case reverse acc of
+        [] -> go [cur] rest
+        ((prevEv, _):_) -> case waitSnapText prevEv of
+          Just prevTxt
+            | prevTxt == txt           -> go acc rest
+            | prevTxt `isPrefixOf` txt -> go (init acc ++ [cur]) rest
+          _ -> go (acc ++ [cur]) rest
+
 -- | Emit a viewer-friendly frame snapshot and return the standard MCP payload.
-buildAndLogFrame :: IORef ServerState -> McpConfig -> GameSession -> String -> [JValue] -> String -> IO JValue
-buildAndLogFrame stRef cfg sess inputLabel intermediates fallbackNote = do
+buildAndLogFrame :: IORef ServerState -> McpConfig -> GameSession -> String -> [JValue] -> [(Event, World)] -> String -> IO JValue
+buildAndLogFrame stRef cfg sess inputLabel intermediates snaps fallbackNote = do
+  emitWaitSnapshots stRef cfg sess inputLabel snaps
   screenTxt <- renderEventText (sessScenario sess) (cfgPicOf cfg) (sessCurrentEvent sess) (sessWorld sess)
   st <- readIORef stRef
   let evJson = serializeEvent (sessCurrentEvent sess)
       note   = pickNote intermediates fallbackNote
-  emitLiveFrame (stLiveLog st) (makeLiveFrame sess inputLabel screenTxt evJson note)
+  emitLiveFrame (stLiveLog st) (makeLiveFrameWith sess (sessWorld sess) inputLabel screenTxt evJson note False)
   return $ JObj
     [ "screen"             .= JStr screenTxt
     , "event"              .= evJson
@@ -355,13 +414,14 @@ buildAndLogFrame stRef cfg sess inputLabel intermediates fallbackNote = do
     , "inputCount"         .= jIntVal (length (sessInputLog sess))
     ]
 
-logLiveOnly :: IORef ServerState -> McpConfig -> GameSession -> String -> [JValue] -> String -> IO ()
-logLiveOnly stRef cfg sess inputLabel intermediates fallbackNote = do
+logLiveOnly :: IORef ServerState -> McpConfig -> GameSession -> String -> [JValue] -> [(Event, World)] -> String -> IO ()
+logLiveOnly stRef cfg sess inputLabel intermediates snaps fallbackNote = do
+  emitWaitSnapshots stRef cfg sess inputLabel snaps
   screenTxt <- renderEventText (sessScenario sess) (cfgPicOf cfg) (sessCurrentEvent sess) (sessWorld sess)
   st <- readIORef stRef
   let evJson = serializeEvent (sessCurrentEvent sess)
       note   = pickNote intermediates fallbackNote
-  emitLiveFrame (stLiveLog st) (makeLiveFrame sess inputLabel screenTxt evJson note)
+  emitLiveFrame (stLiveLog st) (makeLiveFrameWith sess (sessWorld sess) inputLabel screenTxt evJson note False)
 
 pickNote :: [JValue] -> String -> String
 pickNote evs fallback =
@@ -385,10 +445,9 @@ pickNote evs fallback =
       | last acc == m           = acc
       | otherwise               = acc ++ [m]
 
-makeLiveFrame :: GameSession -> String -> String -> JValue -> String -> JValue
-makeLiveFrame sess inputLabel screenTxt evJson note =
-  let w = sessWorld sess
-      pName = case place w of
+makeLiveFrameWith :: GameSession -> World -> String -> String -> JValue -> String -> Bool -> JValue
+makeLiveFrameWith sess w inputLabel screenTxt evJson note isWait =
+  let pName = case place w of
         InCastle               -> "InCastle"
         Gilgamesh'sTavern      -> "Gilgamesh'sTavern"
         Adventure'sInn         -> "Adventure'sInn"
@@ -445,6 +504,7 @@ makeLiveFrame sess inputLabel screenTxt evJson note =
     , "exited"     .= JBool (sessExited sess)
     , "note"       .= JStr note
     , "eventType"  .= JStr (fromMaybe "None" (jLookupStr "type" evJson))
+    , "isWait"     .= JBool isWait
     , "party"      .= JArr partyArr
     , "enemies"    .= JArr enemyArr
     ]
@@ -486,6 +546,7 @@ toolDefinitions = JArr
       , prop "language"     "string"  "UI language: 'JPN' or 'ENG'."
       , prop "debugMode"    "boolean" "Enable debugMode (default true)."
       , prop "autoSkipWait" "boolean" "Automatically advance WaitClock events until player input is needed (default true)."
+      , prop "logWaitMode"  "string"  "Live viewer WaitClock logging mode: 'messages' (default, deduplicated completed messages), 'all' (every frame including typewriter), or 'off'."
       , prop "loadFile"     "string"  "Optional save file path to load as initial world state."
       ]
       []
@@ -631,6 +692,7 @@ toolDefinitions = JArr
       , prop "waitTimeInBattle" "integer" "Battle message wait time in ms (0 = wait for key)."
       , prop "debugMode"        "boolean" "Toggle debugMode."
       , prop "autoSkipWait"     "boolean" "Toggle automatic WaitClock skipping in MCP."
+      , prop "logWaitMode"      "string"  "Live viewer WaitClock logging mode: 'messages', 'all', or 'off'."
       ]
       []
   , toolDef "set_random_seed"
@@ -668,14 +730,15 @@ dispatchTool stRef name args = case name of
         mLang    = jLookupStr "language" args >>= parseLang
         dbg      = fromMaybe True (jLookupBool "debugMode" args)
         autoSkip = fromMaybe True (jLookupBool "autoSkipWait" args)
+        waitMode = fromMaybe "messages" (jLookupStr "logWaitMode" args)
         mLoad    = jLookupStr "loadFile" args
-    res <- initNewSession (stConfig st) mSeed mLang dbg autoSkip mLoad
+    res <- initNewSession (stConfig st) mSeed mLang dbg autoSkip waitMode mLoad
     case res of
       Left err -> return (toolErr err)
       Right sess -> do
         updateSession stRef sess
         emitLiveReset (stLiveLog st) "start_game"
-        payload <- buildAndLogFrame stRef (stConfig st) sess "START" [] "ゲーム開始"
+        payload <- buildAndLogFrame stRef (stConfig st) sess "START" [] [] "ゲーム開始"
         return (toolOk payload)
 
   "send_input" -> withSession stRef $ \cfg sess ->
@@ -684,9 +747,9 @@ dispatchTool stRef name args = case name of
       Just rawStr -> do
         let raw = fromMaybe False (jLookupBool "raw" args)
             inp = parseInputString raw rawStr
-        (sess', inter) <- applyGameInput sess inp
+        (sess', inter, snaps) <- applyGameInput sess inp
         updateSession stRef sess'
-        payload <- buildAndLogFrame stRef cfg sess' rawStr inter ""
+        payload <- buildAndLogFrame stRef cfg sess' rawStr inter snaps ""
         return (toolOk payload)
 
   "send_inputs" -> withSession stRef $ \cfg sess ->
@@ -701,8 +764,8 @@ dispatchTool stRef name args = case name of
             let go cur acc [] = return (cur, reverse acc)
                 go cur acc (x:xs) = do
                   let inp = parseInputString raw x
-                  (cur', inter) <- applyGameInput cur inp
-                  logLiveOnly stRef cfg cur' x inter ""
+                  (cur', inter, snaps) <- applyGameInput cur inp
+                  logLiveOnly stRef cfg cur' x inter snaps ""
                   let stepSummary = JObj
                         [ "input" .= JStr x
                         , "place" .= serializePlace (place (sessWorld cur'))
@@ -727,11 +790,11 @@ dispatchTool stRef name args = case name of
               let w0 = sessWorld cur
                   w1 = w0 { debugMessage = "Clock" : debugMessage w0 }
                   cur1 = cur { sessWorld = w1, sessInputLog = sessInputLog cur ++ [Clock] }
-              (cur', _) <- stepToNextState False cur1 (sessNextFn cur Clock) (sessCurrentEvent cur)
+              (cur', _, _) <- stepToNextState False cur1 (sessNextFn cur Clock) (sessCurrentEvent cur)
               go (n - 1) cur' (serializeEvent (sessCurrentEvent cur') : acc)
     (sess', evs) <- go steps sess []
     updateSession stRef sess'
-    payload <- buildAndLogFrame stRef cfg sess' ("CLOCK x" ++ show steps) evs ""
+    payload <- buildAndLogFrame stRef cfg sess' ("CLOCK x" ++ show steps) evs [] ""
     return (toolOk payload)
 
   "get_screen" -> withSession stRef $ \cfg sess -> do
@@ -768,7 +831,7 @@ dispatchTool stRef name args = case name of
           Nothing -> return (toolErr ("Snapshot not found: " ++ nm))
           Just sess -> do
             updateSession stRef sess
-            payload <- buildAndLogFrame stRef (stConfig st) sess ("load_snapshot:" ++ nm) [] "スナップショット復元"
+            payload <- buildAndLogFrame stRef (stConfig st) sess ("load_snapshot:" ++ nm) [] [] "スナップショット復元"
             return (toolOk payload)
 
   "list_snapshots" -> do
@@ -789,14 +852,15 @@ dispatchTool stRef name args = case name of
       Just path -> do
         st <- readIORef stRef
         let autoSkip = maybe True sessAutoSkipWait (stSession st)
+            waitMode = maybe "messages" sessLogWaitMode (stSession st)
             dbg      = maybe True (debugMode . sessWorld) (stSession st)
-        res <- initNewSession (stConfig st) Nothing Nothing dbg autoSkip (Just path)
+        res <- initNewSession (stConfig st) Nothing Nothing dbg autoSkip waitMode (Just path)
         case res of
           Left err -> return (toolErr err)
           Right sess -> do
             updateSession stRef sess
             emitLiveReset (stLiveLog st) "load_from_file"
-            payload <- buildAndLogFrame stRef (stConfig st) sess ("load_file:" ++ path) [] "セーブデータ読込"
+            payload <- buildAndLogFrame stRef (stConfig st) sess ("load_file:" ++ path) [] [] "セーブデータ読込"
             return (toolOk payload)
 
   "get_input_log" -> withSession stRef $ \_ sess ->
@@ -811,18 +875,19 @@ dispatchTool stRef name args = case name of
       (Just seed, Just arr) -> case mapM jAsString arr of
         Nothing -> return (toolErr "All elements of 'inputs' must be strings.")
         Just strs -> do
-          let mLang = jLookupStr "language" args >>= parseLang
-              dbg   = fromMaybe True (jLookupBool "debugMode" args)
-          res <- initNewSession (stConfig st) (Just seed) mLang dbg True Nothing
+          let mLang    = jLookupStr "language" args >>= parseLang
+              dbg      = fromMaybe True (jLookupBool "debugMode" args)
+              waitMode = fromMaybe (maybe "messages" sessLogWaitMode (stSession st)) (jLookupStr "logWaitMode" args)
+          res <- initNewSession (stConfig st) (Just seed) mLang dbg True waitMode Nothing
           case res of
             Left err -> return (toolErr err)
             Right sess0 -> do
               emitLiveReset (stLiveLog st) "replay_inputs"
-              logLiveOnly stRef (stConfig st) sess0 "REPLAY START" [] ("seed=" ++ show seed)
+              logLiveOnly stRef (stConfig st) sess0 "REPLAY START" [] [] ("seed=" ++ show seed)
               let go cur [] = return cur
                   go cur (x:xs) = do
-                    (cur', inter) <- applyGameInput cur (parseInputString False x)
-                    logLiveOnly stRef (stConfig st) cur' x inter ""
+                    (cur', inter, snaps) <- applyGameInput cur (parseInputString False x)
+                    logLiveOnly stRef (stConfig st) cur' x inter snaps ""
                     go cur' xs
               sessFinal <- go sess0 strs
               updateSession stRef sessFinal
@@ -839,14 +904,14 @@ dispatchTool stRef name args = case name of
         dest  = fromMaybe (if mx /= Nothing || my /= Nothing || mz /= Nothing then "maze" else "castle") mDest
     case dest of
       "castle" -> do
-        (sess', inter) <- stepToNextState True sess inCastle (sessCurrentEvent sess)
+        (sess', inter, snaps) <- stepToNextState True sess inCastle (sessCurrentEvent sess)
         updateSession stRef sess'
-        payload <- buildAndLogFrame stRef cfg sess' "teleport:castle" inter "城下町へ移動"
+        payload <- buildAndLogFrame stRef cfg sess' "teleport:castle" inter snaps "城下町へ移動"
         return (toolOk payload)
       "edge_of_town" -> do
-        (sess', inter) <- stepToNextState True sess inEdgeOfTown (sessCurrentEvent sess)
+        (sess', inter, snaps) <- stepToNextState True sess inEdgeOfTown (sessCurrentEvent sess)
         updateSession stRef sess'
-        payload <- buildAndLogFrame stRef cfg sess' "teleport:edge_of_town" inter "町外れへ移動"
+        payload <- buildAndLogFrame stRef cfg sess' "teleport:edge_of_town" inter snaps "町外れへ移動"
         return (toolOk payload)
       "maze" ->
         if null (party (sessWorld sess))
@@ -864,9 +929,9 @@ dispatchTool stRef name args = case name of
                   (fromMaybe (y curPos) my)
                   (fromMaybe (z curPos) mz)
                 targetG = enterWithoutEncount None targetPos
-            (sess', inter) <- stepToNextState True sess targetG (sessCurrentEvent sess)
+            (sess', inter, snaps) <- stepToNextState True sess targetG (sessCurrentEvent sess)
             updateSession stRef sess'
-            payload <- buildAndLogFrame stRef cfg sess' "teleport:maze" inter "迷宮へテレポート"
+            payload <- buildAndLogFrame stRef cfg sess' "teleport:maze" inter snaps "迷宮へテレポート"
             return (toolOk payload)
       other -> return (toolErr ("Unknown destination: " ++ other))
 
@@ -890,9 +955,9 @@ dispatchTool stRef name args = case name of
                     _                     -> w { place = InMaze (Position Maze.N 0 0 0) }
                   sess' = sess { sessWorld = w' }
                   battleG = encountEnemy eid isRB
-              (sessFinal, inter) <- stepToNextState True sess' battleG (sessCurrentEvent sess)
+              (sessFinal, inter, snaps) <- stepToNextState True sess' battleG (sessCurrentEvent sess)
               updateSession stRef sessFinal
-              payload <- buildAndLogFrame stRef cfg sessFinal ("start_battle:" ++ show eidInt) inter "強制戦闘開始"
+              payload <- buildAndLogFrame stRef cfg sessFinal ("start_battle:" ++ show eidInt) inter snaps "強制戦闘開始"
               return (toolOk payload)
 
   "update_character" -> withSession stRef $ \_ sess ->
@@ -932,7 +997,7 @@ dispatchTool stRef name args = case name of
               let sess' = sess { sessWorld = w' }
               updateSession stRef sess'
               st <- readIORef stRef
-              logLiveOnly stRef (stConfig st) sess' ("update_character:" ++ show cidInt) [] ("キャラ編集: " ++ Chara.name c3)
+              logLiveOnly stRef (stConfig st) sess' ("update_character:" ++ show cidInt) [] [] ("キャラ編集: " ++ Chara.name c3)
               return (toolOk (serializeCharacter (sessScenario sess) w' cid c3))
 
   "give_item" -> withSession stRef $ \_ sess ->
@@ -956,7 +1021,7 @@ dispatchTool stRef name args = case name of
                     let sess' = sess { sessWorld = w' }
                     updateSession stRef sess'
                     st <- readIORef stRef
-                    logLiveOnly stRef (stConfig st) sess' ("give_item:" ++ show iidInt) [] ("アイテム付与: " ++ Chara.name c')
+                    logLiveOnly stRef (stConfig st) sess' ("give_item:" ++ show iidInt) [] [] ("アイテム付与: " ++ Chara.name c')
                     return (toolOk (serializeCharacter (sessScenario sess) w' cid c'))
       _ -> return (toolErr "Missing required parameters: characterId and itemId")
 
@@ -981,7 +1046,7 @@ dispatchTool stRef name args = case name of
                   let sess' = sess { sessWorld = w' }
                   updateSession stRef sess'
                   st <- readIORef stRef
-                  logLiveOnly stRef (stConfig st) sess' ("remove_item:" ++ show idx) [] ("アイテム削除: " ++ Chara.name c')
+                  logLiveOnly stRef (stConfig st) sess' ("remove_item:" ++ show idx) [] [] ("アイテム削除: " ++ Chara.name c')
                   return (toolOk (serializeCharacter (sessScenario sess) w' cid c'))
       _ -> return (toolErr "Missing required parameters: characterId and index")
 
@@ -1023,6 +1088,7 @@ dispatchTool stRef name args = case name of
         sess' = sess
           { sessWorld        = w'
           , sessAutoSkipWait = fromMaybe (sessAutoSkipWait sess) (jLookupBool "autoSkipWait" args)
+          , sessLogWaitMode  = maybe (sessLogWaitMode sess) normalizeWaitMode (jLookupStr "logWaitMode" args)
           }
     in do
       updateSession stRef sess'
@@ -1030,6 +1096,7 @@ dispatchTool stRef name args = case name of
         [ "worldOption"  .= serializeWorldOption (worldOption w')
         , "debugMode"    .= JBool (debugMode w')
         , "autoSkipWait" .= JBool (sessAutoSkipWait sess')
+        , "logWaitMode"  .= JStr (sessLogWaitMode sess')
         ]))
 
   "set_random_seed" -> withSession stRef $ \_ sess ->

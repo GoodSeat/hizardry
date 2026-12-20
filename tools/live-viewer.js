@@ -226,6 +226,25 @@ const html = `<!DOCTYPE html>
     line-height: 1.45;
   }
   .log div { padding: 2px 0; border-bottom: 1px solid #1d222c; }
+  .log div.wait-row { color: #9da7b3; }
+  .tag-wait {
+    display: inline-block;
+    font-size: 10px;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: #2b3240;
+    color: #d29922;
+    margin-right: 4px;
+  }
+  label.toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    margin-top: 8px;
+    cursor: pointer;
+    color: var(--text);
+  }
   @media (max-width: 1100px) {
     .layout { grid-template-columns: 1fr; }
   }
@@ -260,6 +279,10 @@ const html = `<!DOCTYPE html>
           速度: <b id="speedLabel">250ms</b> / 手
           <input type="range" id="speed" min="50" max="1500" step="50" value="250">
         </div>
+        <label class="toggle">
+          <input type="checkbox" id="chkWait" checked>
+          時間待ちメッセージ（戦闘ログ・会話）も表示
+        </label>
         <input type="range" id="scrubber" min="0" max="0" value="0">
       </div>
 
@@ -277,6 +300,7 @@ const html = `<!DOCTYPE html>
 
 <script>
   let frames = [];
+  let showWait = true;
   let idx = -1;
   let liveMode = true;
   let playing = false;
@@ -285,17 +309,24 @@ const html = `<!DOCTYPE html>
 
   const $ = id => document.getElementById(id);
 
+  function visibleFrames() {
+    return showWait ? frames : frames.filter(f => !f.isWait);
+  }
+
   function esc(s) {
     return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   }
 
   function renderFrame(i) {
-    if (i < 0 || i >= frames.length) return;
+    const view = visibleFrames();
+    if (!view.length) return;
+    if (i < 0) i = 0;
+    if (i >= view.length) i = view.length - 1;
     idx = i;
-    const f = frames[i];
+    const f = view[i];
     $("screen").textContent = f.screen || "";
-    $("summary").textContent = \`Frame: \${i + 1} / \${frames.length}  |  Inputs: \${f.inputCount ?? 0}\`;
-    $("scrubber").max = Math.max(0, frames.length - 1);
+    $("summary").textContent = \`Frame: \${i + 1} / \${view.length} (全\${frames.length})  |  Inputs: \${f.inputCount ?? 0}\`;
+    $("scrubber").max = Math.max(0, view.length - 1);
     $("scrubber").value = i;
 
     const place = esc(f.place) + (f.pos ? \` (\${esc(f.pos)})\` : "");
@@ -309,19 +340,22 @@ const html = `<!DOCTYPE html>
       ? f.enemies.map(g => \`<div style="font-family:Consolas,monospace;font-size:12px;">L\${g.line}: \${g.count}体 (活動:\${g.active}) \${esc(g.detail)}</div>\`).join("")
       : "<div style='color:#8b949e'>なし</div>";
 
+    const waitTag = f.isWait ? "<span class='tag-wait'>WAIT</span>" : "";
     $("info").innerHTML =
-      \`<div><b>Input:</b> <code>\${esc(f.input)}</code></div>\` +
+      \`<div><b>Input:</b> \${waitTag}<code>\${esc(f.input)}</code></div>\` +
       \`<div><b>Place:</b> \${place} | <b>Time:</b> \${f.time ?? 0}</div>\` +
       \`<div><b>Event:</b> \${esc(f.eventType || "")}</div>\` +
       (f.note ? \`<div style="color:#d29922;font-size:12px;margin-top:2px;">\${esc(f.note)}</div>\` : "") +
       \`<div style='margin-top:6px'><b>Party:</b>\${partyHtml}</div>\` +
       \`<div style='margin-top:6px'><b>Enemies:</b>\${enemyHtml}</div>\`;
 
-    const logSlice = frames.slice(Math.max(0, i - 24), i + 1).reverse();
+    const logSlice = view.slice(Math.max(0, i - 24), i + 1).reverse();
     $("log").innerHTML = logSlice.map((item, k) => {
       const stepNo = i + 1 - k;
       const msg = item.note ? \` — \${esc(item.note)}\` : "";
-      return \`<div>#\${stepNo} [<b>\${esc(item.input)}</b>] \${esc(item.place)}\${msg}</div>\`;
+      const cls = item.isWait ? " class='wait-row'" : "";
+      const tag = item.isWait ? "<span class='tag-wait'>WAIT</span>" : "";
+      return \`<div\${cls}>#\${stepNo} \${tag}[<b>\${esc(item.input)}</b>] \${esc(item.place)}\${msg}</div>\`;
     }).join("");
   }
 
@@ -338,7 +372,8 @@ const html = `<!DOCTYPE html>
     playing = true;
     $("btnPlay").textContent = "⏸ 停止";
     timer = setInterval(() => {
-      if (idx + 1 < frames.length) renderFrame(idx + 1);
+      const view = visibleFrames();
+      if (idx + 1 < view.length) renderFrame(idx + 1);
       else stopReplay();
     }, speedMs);
   }
@@ -347,10 +382,11 @@ const html = `<!DOCTYPE html>
     stopReplay();
     liveMode = true;
     $("btnLive").classList.add("active");
-    if (frames.length) renderFrame(frames.length - 1);
+    const view = visibleFrames();
+    if (view.length) renderFrame(view.length - 1);
   };
   $("btnReplay").onclick = () => {
-    if (!frames.length) return;
+    if (!visibleFrames().length) return;
     renderFrame(0);
     startReplay();
   };
@@ -364,7 +400,7 @@ const html = `<!DOCTYPE html>
     stopReplay();
     liveMode = false;
     $("btnLive").classList.remove("active");
-    if (idx + 1 < frames.length) renderFrame(idx + 1);
+    if (idx + 1 < visibleFrames().length) renderFrame(idx + 1);
   };
   $("btnPlay").onclick = () => {
     if (playing) stopReplay();
@@ -374,6 +410,13 @@ const html = `<!DOCTYPE html>
     speedMs = parseInt(e.target.value, 10);
     $("speedLabel").textContent = speedMs + "ms";
     if (playing) startReplay();
+  };
+  $("chkWait").onchange = e => {
+    showWait = e.target.checked;
+    const view = visibleFrames();
+    if (!view.length) return;
+    if (liveMode) renderFrame(view.length - 1);
+    else renderFrame(Math.min(idx, view.length - 1));
   };
   $("scrubber").oninput = e => {
     stopReplay();
@@ -385,15 +428,20 @@ const html = `<!DOCTYPE html>
   fetch("/state").then(r => r.json()).then(data => {
     frames = data.frames || [];
     $("statusBadge").textContent = data.status || "待機中";
-    if (frames.length) renderFrame(frames.length - 1);
+    const view = visibleFrames();
+    if (view.length) renderFrame(view.length - 1);
   });
 
   const es = new EventSource("/events");
   es.addEventListener("frame", e => {
     const f = JSON.parse(e.data);
     frames.push(f);
-    if (liveMode) renderFrame(frames.length - 1);
-    else $("scrubber").max = Math.max(0, frames.length - 1);
+    const view = visibleFrames();
+    if (liveMode) {
+      if (showWait || !f.isWait) renderFrame(view.length - 1);
+    } else {
+      $("scrubber").max = Math.max(0, view.length - 1);
+    }
   });
   es.addEventListener("reset", e => {
     const data = JSON.parse(e.data || "{}");
