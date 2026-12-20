@@ -161,12 +161,33 @@ const html = `<!DOCTYPE html>
   }
   pre#screen {
     margin: 0;
-    font-family: "MS Gothic", "BIZ UDGothic", "Cascadia Mono", Consolas, monospace;
+    font-family: "ＭＳ ゴシック", "MS Gothic", "BIZ UDGothic", "Noto Sans Mono CJK JP", Consolas, monospace;
     font-size: 14px;
-    line-height: 1.15;
+    line-height: 17px;
     color: #d8dee9;
     white-space: pre;
     letter-spacing: 0;
+    font-variant-east-asian: full-width;
+  }
+  pre#screen .row {
+    display: block;
+    height: 17px;
+    line-height: 17px;
+    white-space: pre;
+  }
+  pre#screen .c1 {
+    display: inline-block;
+    width: 1ch;
+    text-align: center;
+    vertical-align: top;
+    line-height: 17px;
+  }
+  pre#screen .c2 {
+    display: inline-block;
+    width: 2ch;
+    text-align: center;
+    vertical-align: top;
+    line-height: 17px;
   }
   .side {
     display: flex;
@@ -317,6 +338,37 @@ const html = `<!DOCTYPE html>
     return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   }
 
+  function isHalfCode(cp) {
+    return cp <= 0x7f || cp === 0x00a5 || cp === 0x203e || (cp >= 0xff61 && cp <= 0xff9f);
+  }
+
+  function renderGridHtml(text) {
+    const rows = String(text || "").split("\\n");
+    return rows.map(row => {
+      if (!row) return '<span class="row"> </span>';
+      let out = '<span class="row">';
+      let asciiBuf = "";
+      const flushAscii = () => {
+        if (asciiBuf) { out += esc(asciiBuf); asciiBuf = ""; }
+      };
+      for (const ch of row) {
+        const cp = ch.codePointAt(0);
+        if (cp <= 0x7f) {
+          asciiBuf += ch;
+        } else if (isHalfCode(cp)) {
+          flushAscii();
+          out += '<span class="c1">' + esc(ch) + '</span>';
+        } else {
+          flushAscii();
+          out += '<span class="c2">' + esc(ch) + '</span>';
+        }
+      }
+      flushAscii();
+      out += '</span>';
+      return out;
+    }).join("");
+  }
+
   function renderFrame(i) {
     const view = visibleFrames();
     if (!view.length) return;
@@ -324,7 +376,7 @@ const html = `<!DOCTYPE html>
     if (i >= view.length) i = view.length - 1;
     idx = i;
     const f = view[i];
-    $("screen").textContent = f.screen || "";
+    $("screen").innerHTML = renderGridHtml(f.screen || "");
     $("summary").textContent = \`Frame: \${i + 1} / \${view.length} (全\${frames.length})  |  Inputs: \${f.inputCount ?? 0}\`;
     $("scrubber").max = Math.max(0, view.length - 1);
     $("scrubber").value = i;

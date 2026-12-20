@@ -4,7 +4,7 @@ import PreludeL
 import Data.Version (showVersion, versionBranch)
 import Paths_hizardry (version)
 
-import System.IO (getChar, hSetBuffering, stdin, BufferMode(..), hReady)
+import System.IO (getChar, hSetBuffering, stdin, stdout, BufferMode(..), hReady, hGetEncoding, hSetEncoding, mkTextEncoding, TextEncoding)
 import System.Directory (doesFileExist, removeFile, createDirectoryIfMissing, listDirectory)
 import System.Console.ANSI (clearScreen, clearLine, hideCursor, showCursor, setCursorPosition, cursorUp)
 import System.Random (randomIO)
@@ -14,8 +14,8 @@ import Control.Concurrent.Async (race)
 import Control.Monad (void, when, forM)
 import qualified Data.Map as Map
 import Data.Maybe (maybe)
-import Data.List (isSuffixOf, intersperse)
-import Data.Char (ord, chr)
+import Data.List (isSuffixOf, intersperse, isInfixOf)
+import Data.Char (ord, chr, toLower)
 import Data.IORef (IORef, newIORef, readIORef, modifyIORef, writeIORef)
 import Text.Read (readMaybe)
 import qualified Data.Bits as Bits
@@ -59,8 +59,27 @@ crypt indx key text = if null key then return text else do
 crypt' :: String -> String -> String
 crypt' key text = zipWith (\c k -> chr $ ord c `Bits.xor` ord k) text (cycle key)
 
+-- | Enable safe transliteration fallback when running under CP932 (Shift-JIS)
+-- so unencodable Unicode characters never crash stdout, while keeping both
+-- Shift-JIS (cmd.exe) and UTF-8 (chcp 65001 / Windows Terminal) working cleanly.
+initConsoleEncoding :: IO ()
+initConsoleEncoding = do
+    menc <- hGetEncoding stdout
+    case menc of
+      Just enc -> do
+        let name = show enc
+            low  = map toLower name
+        when (not ("utf" `isInfixOf` low) && not ("65001" `isInfixOf` low) && not ("//" `isInfixOf` low)) $ do
+          res <- try (mkTextEncoding (name ++ "//TRANSLIT")) :: IO (Either SomeException TextEncoding)
+          case res of
+            Right enc' -> hSetEncoding stdout enc'
+            Left  _    -> return ()
+      Nothing -> return ()
+
 main :: IO ()
-main = bracket_ initSound quitSound $ do
+main = do
+  initConsoleEncoding
+  bracket_ initSound quitSound $ do
 --  let seed0 = 0
     seed0 <- randomIO
 

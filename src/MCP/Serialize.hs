@@ -19,7 +19,7 @@ import Data.List (dropWhileEnd, find)
 import Data.Maybe (fromMaybe)
 import qualified Data.Map as Map
 
-import Control.CUI (Craphic (..), Dot (..), Size)
+import Control.CUI (Craphic (..), Dot (..), Size, len)
 import Data.Characters as Chara
 import qualified Data.Enemies as Enemy
 import qualified Data.Formula as Formula
@@ -49,11 +49,15 @@ craphicToText (w, h) g =
   in unlines (trimEmptyTail rows)
   where
     renderRow _ []     = ""
-    renderRow r (c:cs) = case at g (c, r) of
-      Blank       -> ' ' : renderRow r cs
-      Draw ch     -> ch  : renderRow r cs
-      DrawSGR ch _ -> ch : renderRow r cs
-      NoDraw      -> renderRow r cs
+    renderRow r (c:cs) =
+      let dot1 = at g (c, r)
+          dot2 = at g (c + 1, r)
+          dot  = if len (show dot1) > 1 && dot2 /= NoDraw then Draw ' ' else dot1
+      in case dot of
+           Blank        -> ' ' : renderRow r cs
+           Draw ch      -> ch  : renderRow r cs
+           DrawSGR ch _ -> ch  : renderRow r cs
+           NoDraw       -> renderRow r cs
     trimRight = dropWhileEnd (== ' ')
     trimEmptyTail = dropWhileEnd null
 

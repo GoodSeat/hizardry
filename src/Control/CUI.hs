@@ -4,8 +4,10 @@ where
 import PreludeL
 import Control.Monad
 import Data.Char
+import Data.List (isInfixOf)
 import Data.Maybe (fromMaybe)
 import System.Console.ANSI
+import System.IO (stdout, hGetEncoding)
 import qualified Data.Map as Map
 import Data.IORef
 
@@ -38,19 +40,48 @@ instance Monoid Craphic where
     mempty = Craphic $ const Blank
     mappend = (<>)
 
+-- | Check whether stdout currently uses Shift-JIS / CP932 encoding.
+isCp932Stdout :: IO Bool
+isCp932Stdout = do
+    menc <- hGetEncoding stdout
+    return $ case menc of
+      Nothing  -> False
+      Just enc -> let name = map toLower (show enc)
+                  in "932" `isInfixOf` name || "sjis" `isInfixOf` name || "shift" `isInfixOf` name
+
+-- | Replace JIS X 0201 / Unicode characters that CP932 cannot encode directly
+-- with width-preserving CP932 equivalents (e.g. '\\' renders as '¥' on JP cmd.exe).
+sanitizeDot :: Bool -> Dot -> Dot
+sanitizeDot False d = d
+sanitizeDot True  d = case d of
+    Draw c        -> Draw (fix c)
+    DrawSGR c sgr -> DrawSGR (fix c) sgr
+    _             -> d
+  where
+    fix '\x00a5' = '\\' -- ¥ -> \ (1 col; displays as ¥ in CP932 console)
+    fix '\x203e' = '~'  -- ‾ -> ~ (1 col; JIS X 0201 0x7E)
+    fix '\x2014' = '―'  -- em-dash -> horizontal bar (CP932-safe)
+    fix c        = c
+
 -- ========================================================================
 -- | draw Graphic at console.
 draw :: Size -> Craphic -> IO()
-draw (w,h) v = forM_ [1..h] $ \r -> drawRow r [1..w] v
+draw (w,h) v = do
+    cp932 <- isCp932Stdout
+    forM_ [1..h] $ \r -> drawRow cp932 r [1..w] v
   where
-    drawRow :: Int -> [Int] -> Craphic -> IO()
-    drawRow _ [] _ = putStrLn ""
-    drawRow r (c:cs) v = do
-        let dot = at v (c, r)
+    drawRow :: Bool -> Int -> [Int] -> Craphic -> IO()
+    drawRow _ _ [] _ = putStrLn ""
+    drawRow cp932 r (c:cs) v = do
+        let dot1 = at v (c, r)
+            dot2 = at v (c + 1, r)
+            dot  = sanitizeDot cp932 $
+                   if len (show dot1) > 1 && dot2 /= NoDraw then Draw ' '
+                   else dot1
         case dot of DrawSGR _ sgrs -> setSGR (Reset:sgrs)
                     _              -> setSGR [Reset]
         putStr $ show dot
-        drawRow r cs v
+        drawRow cp932 r cs v
 
 type DrawCache = IORef (Map.Map Point Dot)
 
@@ -58,14 +89,17 @@ newDrawCache :: IO DrawCache
 newDrawCache = newIORef Map.empty
 
 drawWithCache :: Size -> DrawCache -> Craphic -> IO()
-drawWithCache (w,h) map v = forM_ [1..h] $ \r -> drawRow False r [1..w] v
+drawWithCache (w,h) map v = do
+    cp932 <- isCp932Stdout
+    forM_ [1..h] $ \r -> drawRow cp932 False r [1..w] v
   where
-    drawRow :: Bool -> Int -> [Int] -> Craphic -> IO()
-    drawRow _ _ [] _ = putStrLn ""
-    drawRow f r (c:cs) v = do
+    drawRow :: Bool -> Bool -> Int -> [Int] -> Craphic -> IO()
+    drawRow _ _ _ [] _ = putStrLn ""
+    drawRow cp932 f r (c:cs) v = do
         let dot1 = at v (c, r)
             dot2 = at v (c + 1, r)
-            dot  = if len (show dot1) > 1 && dot2 /= NoDraw then Draw ' '
+            dot  = sanitizeDot cp932 $
+                   if len (show dot1) > 1 && dot2 /= NoDraw then Draw ' '
                    else dot1
         cacheMap <- readIORef map
         let cache = Map.lookup (c, r) cacheMap
@@ -77,7 +111,7 @@ drawWithCache (w,h) map v = forM_ [1..h] $ \r -> drawRow False r [1..w] v
                 putStr $ show dot
                 return True
         modifyIORef map $ Map.insert (c, r) dot
-        drawRow f' r cs v
+        drawRow cp932 f' r cs v
 
 clearCache :: DrawCache -> IO()
 clearCache = flip writeIORef Map.empty
@@ -272,8 +306,10 @@ lenCut 1 (s:_ ) = if isHalfChar s then [s] else []
 lenCut n (s:ss) = s : lenCut (n - if isHalfChar s then 1 else 2) ss
 
 isHalfChar :: Char -> Bool
---isHalfChar c = 0xff61 <= n && n <= 0xff9f -- utf8
-isHalfChar c = n <= 0xdf -- cp932
+isHalfChar c = n <= 0x7f
+            || n == 0x00a5 -- ¥ (JIS X 0201 0x5C)
+            || n == 0x203e -- ‾ (JIS X 0201 0x7E)
+            || (0xff61 <= n && n <= 0xff9f) -- half-width katakana
   where n = ord c
 
 -- ========================================================================
