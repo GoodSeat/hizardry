@@ -1,3 +1,4 @@
+{-# LANGUAGE OverloadedStrings #-}
 module Scenario1.Items where
 
 import PreludeL
@@ -6,6 +7,7 @@ import qualified Data.Map as Map
 
 import Data.Primitive
 
+amPatternSword, amPatternMace, amPatternBow, amPatternWhip, amPatternThrow :: LanguageSet [String]
 amPatternSword    = EnJp ["attempts to slice", "thrusts violently at", "tries to slash"] ["切りつけた", "激しく突いた", "斬りつけた"]
 amPatternMace     = EnJp ["tries to bash"] ["殴りつけた"]
 amPatternBow      = EnJp ["aimed and shot"] ["狙いを定めて撃った"]

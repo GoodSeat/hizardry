@@ -8,7 +8,7 @@ import System.Environment (getArgs, lookupEnv)
 import Engine.GameAuto (initScenario)
 import Engine.InCastle (inCastle)
 import MCP.Server (McpConfig (..), runMcpServer)
-import qualified SampleScenario.Home as SampleScenario
+import qualified Scenario1.Home as Scenario
 
 resolveLiveDir :: [String] -> IO (Maybe FilePath)
 resolveLiveDir args
@@ -32,11 +32,11 @@ main = do
   liveDir <- resolveLiveDir args
   runMcpServer McpConfig
     { cfgInitScenario = do
-        (is, iw) <- SampleScenario.initScenario
+        (is, iw) <- Scenario.initScenario
         let s' = initScenario is inCastle
-            s  = SampleScenario.modScenario s'
+            s  = Scenario.modScenario s'
         return (s, iw)
-    , cfgPicOf      = maybe mempty SampleScenario.pic
+    , cfgPicOf      = maybe mempty Scenario.pic
     , cfgServerName = "hizardry-mcp"
     , cfgServerVer  = showVersion version
     , cfgLiveDir    = liveDir

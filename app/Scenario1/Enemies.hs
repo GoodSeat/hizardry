@@ -1,3 +1,4 @@
+{-# LANGUAGE OverloadedStrings #-}
 module Scenario1.Enemies where
 
 import PreludeL
