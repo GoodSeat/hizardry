@@ -8,7 +8,9 @@ import PreludeL
 import Control.Monad.Except
 import Control.Monad.State
 import Control.Monad.Reader
-import Data.Maybe (isJust, fromJust)
+import Data.Char (toLower)
+import Data.List (nub)
+import Data.Maybe (isJust, fromJust, catMaybes)
 import qualified Data.Map as Map
 
 import Data.Primitive
@@ -307,9 +309,21 @@ selectEsc e ns = selectWhenEsc e $ map (\(i, g) -> (i, g, True)) ns
 
 -- --------------------------------------------------------------------------
 addHiragana :: String -> [String]
-addHiragana s = case R2H.romajiToHiragana s of
-                  Just h | s /= h -> [s, h]
-                  _               -> [s]
+addHiragana s
+    | null s || s == "\n" || s == "\ESC" || all isSpaceChar s = [s]
+    | otherwise = nub $ filter (not . null) $
+        [s, trimmed, lowered, noSpace, katakanaToHiragana lowered, katakanaToHiragana noSpace]
+        ++ catMaybes [R2H.romajiToHiragana lowered, R2H.romajiToHiragana noSpace]
+  where
+    isSpaceChar c = c == ' ' || c == '\t' || c == '　'
+    isDecorChar c = isSpaceChar c || c `elem` ("《》「」『』\"'" :: String)
+    trimmed = reverse . dropWhile isDecorChar . reverse . dropWhile isDecorChar $ s
+    lowered = toLower <$> trimmed
+    noSpace = filter (not . isSpaceChar) lowered
+    katakanaToHiragana = map kataToHira
+    kataToHira c
+      | c >= 'ァ' && c <= 'ヶ' = toEnum (fromEnum c - 0x60)
+      | otherwise              = c
 
 -- --------------------------------------------------------------------------
 

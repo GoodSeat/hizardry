@@ -34,4 +34,16 @@ spec = do
     it "converts another complex case" $
       romajiToHiragana "sinnyuu" `shouldBe` Just "しんゆう"
 
+    it "handles small vowels like ririli -> りりぃ" $
+      romajiToHiragana "ririli" `shouldBe` Just "りりぃ"
+
+    it "handles extended foreign sounds and uppercase" $ do
+      romajiToHiragana "fi-ne" `shouldBe` Just "ふぃーね"
+      romajiToHiragana "seresuthia" `shouldBe` Just "せれすてぃあ"
+      romajiToHiragana "seresutelia" `shouldBe` Just "せれすてぃあ"
+      romajiToHiragana "varu" `shouldBe` Just "ゔぁる"
+      romajiToHiragana "hainoyoru" `shouldBe` Just "はいのよる"
+      romajiToHiragana "asshuwingu" `shouldBe` Just "あっしゅうぃんぐ"
+      romajiToHiragana "RIRILI" `shouldBe` Just "りりぃ"
+
     
