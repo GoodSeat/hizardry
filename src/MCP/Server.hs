@@ -7,7 +7,7 @@ import PreludeL
 import Control.Monad (forM, when)
 import Data.Char (toLower, toUpper)
 import Data.IORef (IORef, modifyIORef', newIORef, readIORef, writeIORef)
-import Data.List (delete, intercalate)
+import Data.List (delete, isPrefixOf)
 import qualified Data.Map as Map
 import Data.Maybe (fromMaybe)
 import System.IO
@@ -27,6 +27,7 @@ import Text.Read (readMaybe)
 
 import Control.CUI (Craphic)
 import Data.Characters as Chara
+import qualified Data.Enemies as Enemy
 import qualified Data.Items as Item
 import Data.Maze (Position (..))
 import qualified Data.Maze as Maze
@@ -39,6 +40,7 @@ import Engine.InCastle (inCastle)
 import Engine.InEdgeOfTown (inEdgeOfTown)
 import Engine.InMaze (encountEnemy, enterWithoutEncount)
 import MCP.Json
+import MCP.LiveLog
 import MCP.Serialize
 
 -- ==========================================================================
@@ -50,6 +52,7 @@ data McpConfig = McpConfig
   , cfgPicOf        :: Maybe PictureInf -> Craphic
   , cfgServerName   :: String
   , cfgServerVer    :: String
+  , cfgLiveDir      :: Maybe FilePath
   }
 
 data GameSession = GameSession
@@ -69,6 +72,7 @@ data ServerState = ServerState
   { stConfig    :: !McpConfig
   , stSession   :: !(Maybe GameSession)
   , stSnapshots :: !(Map.Map String GameSession)
+  , stLiveLog   :: !LiveLog
   }
 
 -- ==========================================================================
@@ -84,7 +88,8 @@ runMcpServer cfg = do
   hSetBuffering stdout LineBuffering
   hSetBuffering stderr LineBuffering
 
-  stRef <- newIORef (ServerState cfg Nothing Map.empty)
+  liveLog <- initLiveLog (cfgLiveDir cfg)
+  stRef <- newIORef (ServerState cfg Nothing Map.empty liveLog)
   loop stRef
   where
     loop stRef = do
@@ -333,6 +338,117 @@ buildScreenPayload cfg sess intermediates = do
     , "inputCount"         .= jIntVal (length (sessInputLog sess))
     ]
 
+-- | Emit a viewer-friendly frame snapshot and return the standard MCP payload.
+buildAndLogFrame :: IORef ServerState -> McpConfig -> GameSession -> String -> [JValue] -> String -> IO JValue
+buildAndLogFrame stRef cfg sess inputLabel intermediates fallbackNote = do
+  screenTxt <- renderEventText (sessScenario sess) (cfgPicOf cfg) (sessCurrentEvent sess) (sessWorld sess)
+  st <- readIORef stRef
+  let evJson = serializeEvent (sessCurrentEvent sess)
+      note   = pickNote intermediates fallbackNote
+  emitLiveFrame (stLiveLog st) (makeLiveFrame sess inputLabel screenTxt evJson note)
+  return $ JObj
+    [ "screen"             .= JStr screenTxt
+    , "event"              .= evJson
+    , "place"              .= serializePlace (place (sessWorld sess))
+    , "exited"             .= JBool (sessExited sess)
+    , "intermediateEvents" .= JArr intermediates
+    , "inputCount"         .= jIntVal (length (sessInputLog sess))
+    ]
+
+logLiveOnly :: IORef ServerState -> McpConfig -> GameSession -> String -> [JValue] -> String -> IO ()
+logLiveOnly stRef cfg sess inputLabel intermediates fallbackNote = do
+  screenTxt <- renderEventText (sessScenario sess) (cfgPicOf cfg) (sessCurrentEvent sess) (sessWorld sess)
+  st <- readIORef stRef
+  let evJson = serializeEvent (sessCurrentEvent sess)
+      note   = pickNote intermediates fallbackNote
+  emitLiveFrame (stLiveLog st) (makeLiveFrame sess inputLabel screenTxt evJson note)
+
+pickNote :: [JValue] -> String -> String
+pickNote evs fallback =
+  let raw = [ cleanStr m
+            | e <- evs
+            , Just d <- [jLookup "display" e]
+            , Just m <- [firstJust (jLookupStr "messageBox" d) (jLookupStr "flashBox" d)]
+            ]
+      nonEmpty = filter (not . null) raw
+      dedup = foldl mergeMsg [] nonEmpty
+  in case dedup of
+       [] -> fallback
+       _  -> take 120 (last dedup)
+  where
+    firstJust (Just x) _ = Just x
+    firstJust Nothing  y = y
+    cleanStr = unwords . words
+    mergeMsg [] m = [m]
+    mergeMsg acc m
+      | last acc `isPrefixOf` m = init acc ++ [m]
+      | last acc == m           = acc
+      | otherwise               = acc ++ [m]
+
+makeLiveFrame :: GameSession -> String -> String -> JValue -> String -> JValue
+makeLiveFrame sess inputLabel screenTxt evJson note =
+  let w = sessWorld sess
+      pName = case place w of
+        InCastle               -> "InCastle"
+        Gilgamesh'sTavern      -> "Gilgamesh'sTavern"
+        Adventure'sInn         -> "Adventure'sInn"
+        Boltac'sTradingPost    -> "Boltac'sTradingPost"
+        TempleOfCant           -> "TempleOfCant"
+        InEdgeOfTown           -> "InEdgeOfTown"
+        TrainingGrounds        -> "TrainingGrounds"
+        EnteringMaze           -> "EnteringMaze"
+        TotalAnnihilation      -> "TotalAnnihilation"
+        InMaze _               -> "InMaze"
+        InBattle _ _           -> "InBattle"
+        FindTreasureChest _ _  -> "FindTreasureChest"
+        Camping _ _            -> "Camping"
+      mPos = case place w of
+        InMaze p              -> Just p
+        InBattle p _          -> Just p
+        FindTreasureChest p _ -> Just p
+        Camping p _           -> Just p
+        _                     -> Nothing
+      posStr = maybe "" (\p -> show (x p) ++ "," ++ show (y p) ++ "," ++ show (z p) ++ " " ++ show (direction p)) mPos
+      partyArr =
+        [ JObj
+            [ "id"     .= jIntVal (characterId cid)
+            , "name"   .= JStr (Chara.name c)
+            , "job"    .= JStr (jobID (Chara.job c))
+            , "lv"     .= jIntVal (Chara.lv c)
+            , "hp"     .= jIntVal (Chara.hp c)
+            , "maxhp"  .= jIntVal (Chara.maxhp c)
+            , "gold"   .= jIntVal (Chara.gold c)
+            , "exp"    .= jIntVal (Chara.exp c)
+            , "status" .= JStr (unwords (map show (Chara.statusErrors c)))
+            ]
+        | cid <- party w
+        , Just c <- [Map.lookup cid (allCharacters w)]
+        ]
+      enemyArr = case place w of
+        InBattle _ ess ->
+          [ JObj
+              [ "line"   .= jIntVal lineNo
+              , "count"  .= jIntVal (length es)
+              , "active" .= jIntVal (length (filter (null . Enemy.statusErrors) es))
+              , "detail" .= JStr (unwords [langText w (if Enemy.determined e then Enemy.name (Enemy.define e) else Enemy.nameUndetermined (Enemy.define e)) ++ "(" ++ show (Enemy.hp e) ++ "/" ++ show (Enemy.maxhp e) ++ ")" | e <- es])
+              ]
+          | (lineNo, es) <- zip [1 :: Int ..] ess
+          ]
+        _ -> []
+  in JObj
+    [ "input"      .= JStr inputLabel
+    , "screen"     .= JStr screenTxt
+    , "place"      .= JStr pName
+    , "pos"        .= JStr posStr
+    , "time"       .= jIntVal (globalTime w)
+    , "inputCount" .= jIntVal (length (sessInputLog sess))
+    , "exited"     .= JBool (sessExited sess)
+    , "note"       .= JStr note
+    , "eventType"  .= JStr (fromMaybe "None" (jLookupStr "type" evJson))
+    , "party"      .= JArr partyArr
+    , "enemies"    .= JArr enemyArr
+    ]
+
 withSession :: IORef ServerState -> (McpConfig -> GameSession -> IO JValue) -> IO JValue
 withSession stRef f = do
   st <- readIORef stRef
@@ -558,7 +674,8 @@ dispatchTool stRef name args = case name of
       Left err -> return (toolErr err)
       Right sess -> do
         updateSession stRef sess
-        payload <- buildScreenPayload (stConfig st) sess []
+        emitLiveReset (stLiveLog st) "start_game"
+        payload <- buildAndLogFrame stRef (stConfig st) sess "START" [] "ゲーム開始"
         return (toolOk payload)
 
   "send_input" -> withSession stRef $ \cfg sess ->
@@ -569,7 +686,7 @@ dispatchTool stRef name args = case name of
             inp = parseInputString raw rawStr
         (sess', inter) <- applyGameInput sess inp
         updateSession stRef sess'
-        payload <- buildScreenPayload cfg sess' inter
+        payload <- buildAndLogFrame stRef cfg sess' rawStr inter ""
         return (toolOk payload)
 
   "send_inputs" -> withSession stRef $ \cfg sess ->
@@ -585,6 +702,7 @@ dispatchTool stRef name args = case name of
                 go cur acc (x:xs) = do
                   let inp = parseInputString raw x
                   (cur', inter) <- applyGameInput cur inp
+                  logLiveOnly stRef cfg cur' x inter ""
                   let stepSummary = JObj
                         [ "input" .= JStr x
                         , "place" .= serializePlace (place (sessWorld cur'))
@@ -613,7 +731,7 @@ dispatchTool stRef name args = case name of
               go (n - 1) cur' (serializeEvent (sessCurrentEvent cur') : acc)
     (sess', evs) <- go steps sess []
     updateSession stRef sess'
-    payload <- buildScreenPayload cfg sess' evs
+    payload <- buildAndLogFrame stRef cfg sess' ("CLOCK x" ++ show steps) evs ""
     return (toolOk payload)
 
   "get_screen" -> withSession stRef $ \cfg sess -> do
@@ -650,7 +768,7 @@ dispatchTool stRef name args = case name of
           Nothing -> return (toolErr ("Snapshot not found: " ++ nm))
           Just sess -> do
             updateSession stRef sess
-            payload <- buildScreenPayload (stConfig st) sess []
+            payload <- buildAndLogFrame stRef (stConfig st) sess ("load_snapshot:" ++ nm) [] "スナップショット復元"
             return (toolOk payload)
 
   "list_snapshots" -> do
@@ -677,7 +795,8 @@ dispatchTool stRef name args = case name of
           Left err -> return (toolErr err)
           Right sess -> do
             updateSession stRef sess
-            payload <- buildScreenPayload (stConfig st) sess []
+            emitLiveReset (stLiveLog st) "load_from_file"
+            payload <- buildAndLogFrame stRef (stConfig st) sess ("load_file:" ++ path) [] "セーブデータ読込"
             return (toolOk payload)
 
   "get_input_log" -> withSession stRef $ \_ sess ->
@@ -698,9 +817,12 @@ dispatchTool stRef name args = case name of
           case res of
             Left err -> return (toolErr err)
             Right sess0 -> do
+              emitLiveReset (stLiveLog st) "replay_inputs"
+              logLiveOnly stRef (stConfig st) sess0 "REPLAY START" [] ("seed=" ++ show seed)
               let go cur [] = return cur
                   go cur (x:xs) = do
-                    (cur', _) <- applyGameInput cur (parseInputString False x)
+                    (cur', inter) <- applyGameInput cur (parseInputString False x)
+                    logLiveOnly stRef (stConfig st) cur' x inter ""
                     go cur' xs
               sessFinal <- go sess0 strs
               updateSession stRef sessFinal
@@ -719,12 +841,12 @@ dispatchTool stRef name args = case name of
       "castle" -> do
         (sess', inter) <- stepToNextState True sess inCastle (sessCurrentEvent sess)
         updateSession stRef sess'
-        payload <- buildScreenPayload cfg sess' inter
+        payload <- buildAndLogFrame stRef cfg sess' "teleport:castle" inter "城下町へ移動"
         return (toolOk payload)
       "edge_of_town" -> do
         (sess', inter) <- stepToNextState True sess inEdgeOfTown (sessCurrentEvent sess)
         updateSession stRef sess'
-        payload <- buildScreenPayload cfg sess' inter
+        payload <- buildAndLogFrame stRef cfg sess' "teleport:edge_of_town" inter "町外れへ移動"
         return (toolOk payload)
       "maze" ->
         if null (party (sessWorld sess))
@@ -744,7 +866,7 @@ dispatchTool stRef name args = case name of
                 targetG = enterWithoutEncount None targetPos
             (sess', inter) <- stepToNextState True sess targetG (sessCurrentEvent sess)
             updateSession stRef sess'
-            payload <- buildScreenPayload cfg sess' inter
+            payload <- buildAndLogFrame stRef cfg sess' "teleport:maze" inter "迷宮へテレポート"
             return (toolOk payload)
       other -> return (toolErr ("Unknown destination: " ++ other))
 
@@ -770,7 +892,7 @@ dispatchTool stRef name args = case name of
                   battleG = encountEnemy eid isRB
               (sessFinal, inter) <- stepToNextState True sess' battleG (sessCurrentEvent sess)
               updateSession stRef sessFinal
-              payload <- buildScreenPayload cfg sessFinal inter
+              payload <- buildAndLogFrame stRef cfg sessFinal ("start_battle:" ++ show eidInt) inter "強制戦闘開始"
               return (toolOk payload)
 
   "update_character" -> withSession stRef $ \_ sess ->
@@ -807,7 +929,10 @@ dispatchTool stRef name args = case name of
                        else c2
                 w' = w { allCharacters = Map.insert cid c3 (allCharacters w) }
             in do
-              updateSession stRef (sess { sessWorld = w' })
+              let sess' = sess { sessWorld = w' }
+              updateSession stRef sess'
+              st <- readIORef stRef
+              logLiveOnly stRef (stConfig st) sess' ("update_character:" ++ show cidInt) [] ("キャラ編集: " ++ Chara.name c3)
               return (toolOk (serializeCharacter (sessScenario sess) w' cid c3))
 
   "give_item" -> withSession stRef $ \_ sess ->
@@ -828,7 +953,10 @@ dispatchTool stRef name args = case name of
                   let c' = c { Chara.items = Chara.items c ++ [ItemInf iid isId] }
                       w' = w { allCharacters = Map.insert cid c' (allCharacters w) }
                   in do
-                    updateSession stRef (sess { sessWorld = w' })
+                    let sess' = sess { sessWorld = w' }
+                    updateSession stRef sess'
+                    st <- readIORef stRef
+                    logLiveOnly stRef (stConfig st) sess' ("give_item:" ++ show iidInt) [] ("アイテム付与: " ++ Chara.name c')
                     return (toolOk (serializeCharacter (sessScenario sess) w' cid c'))
       _ -> return (toolErr "Missing required parameters: characterId and itemId")
 
@@ -850,7 +978,10 @@ dispatchTool stRef name args = case name of
                     c' = c { Chara.items = its', Chara.equips = eqs' }
                     w' = w { allCharacters = Map.insert cid c' (allCharacters w) }
                 in do
-                  updateSession stRef (sess { sessWorld = w' })
+                  let sess' = sess { sessWorld = w' }
+                  updateSession stRef sess'
+                  st <- readIORef stRef
+                  logLiveOnly stRef (stConfig st) sess' ("remove_item:" ++ show idx) [] ("アイテム削除: " ++ Chara.name c')
                   return (toolOk (serializeCharacter (sessScenario sess) w' cid c'))
       _ -> return (toolErr "Missing required parameters: characterId and index")
 
