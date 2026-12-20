@@ -8,6 +8,7 @@ import Control.Monad.State (runStateT)
 import Control.Monad.Except (runExceptT)
 import qualified Data.Map as Map
 import Data.Maybe (fromJust)
+import Data.String (IsString(..))
 import System.Random (mkStdGen)
 
 import Engine.GameAuto (GameState, Scenario(..), ScenarioOption(..), InitScenario(..), initScenario, GameMachine, defaultFormulas)
@@ -20,7 +21,7 @@ import qualified Data.Enemies as Enemy -- Added
 import qualified Data.Items as Item
 import qualified Data.Spells as Spell
 import Engine.CharacterAction (castResurrectionSpell, castAddStatusErrorSpell) -- Added castAddStatusErrorSpell
-import Engine.Utils (statusErrorMessage) -- Added
+import Engine.Utils (statusErrorMessage, switchL') -- Added
 
 -- Helper function to run GameState in tests
 runGame :: GameState a -> Scenario -> World -> (Either String a, World)
@@ -29,7 +30,8 @@ runGame state scenario initialWorld = runReader (runStateT (runExceptT state) in
 -- Test Data
 testRace :: Chara.Race
 testRace = Chara.Race {
-    Chara.raceName = "Human"
+    Chara.raceID   = "Human"
+  , Chara.raceName = fromString "Human"
   , Chara.initialParam = Parameter { strength = 8, iq = 8, piety = 8, vitality = 8, agility = 8, luck = 8 }
   , Chara.maxParam = Parameter { strength = 18, iq = 18, piety = 18, vitality = 18, agility = 18, luck = 18 }
   , Chara.initialBonus = parse' "6"
@@ -37,7 +39,8 @@ testRace = Chara.Race {
 
 testJob :: Chara.Job
 testJob = Chara.Job {
-      Chara.jobName              = "Fighter"
+      Chara.jobID                = "Fighter"
+    , Chara.jobName              = fromString "Fighter"
     , Chara.enableAlignments     = [Chara.G, Chara.N, Chara.E]
     , Chara.enableBattleCommands = [Chara.Fight, Chara.Parry, Chara.UseItem, Chara.Run]
     , Chara.inspectTrapAbility   = parse' "0"
@@ -147,12 +150,14 @@ deadTarget = initialCaster
     , Chara.statusErrors = [Dead]
     }
 
+testLanguage = ENG
+
 initialWorld :: World
 initialWorld = World {
       randomGen       = mkStdGen 42
     , guideOn         = False
     , statusOn        = False
-    , worldOption     = defaultWorldOption { language = ENG }
+    , worldOption     = defaultWorldOption { language = testLanguage }
     , allCharacters   = Map.fromList [(CharacterID 1, initialCaster), (CharacterID 2, deadTarget)]
     , party           = [CharacterID 1, CharacterID 2]
     , place           = InBattle (Position N 0 0 0) [[testEnemyInstance, resistantEnemyInstance]] -- Set place to InBattle with enemies
@@ -234,7 +239,7 @@ spec = describe "castResurrectionSpell" $ do
                 let updatedEnemy = case place finalWorldAfterUpdate of InBattle _ e -> head (head e); _ -> error "Not in battle"
 
                 let (Right expectedStatusMsg, _) = runGame (statusErrorMessage Sleep) testScenario initialWorld
-                msg `shouldBe` Enemy.name (Enemy.define targetEnemyInstance) ++ expectedStatusMsg
+                msg `shouldBe` switchL' testLanguage (Enemy.name (Enemy.define targetEnemyInstance)) ++ expectedStatusMsg
                 Enemy.statusErrors updatedEnemy `shouldBe` [Sleep]
 
             it "does not apply status effect to resistant enemy" $ do
@@ -250,7 +255,7 @@ spec = describe "castResurrectionSpell" $ do
 
                 let updatedEnemy = case place finalWorldAfterUpdate of InBattle _ e -> head (head e); _ -> error "Not in battle"
 
-                msg `shouldBe` Enemy.name (Enemy.define resistantTargetEnemyInstance) ++ " resisted."
+                msg `shouldBe` switchL' testLanguage (Enemy.name (Enemy.define resistantTargetEnemyInstance)) ++ " resisted."
                 Enemy.statusErrors updatedEnemy `shouldBe` []
 
         context "with 0% success rate" $ do
@@ -266,5 +271,5 @@ spec = describe "castResurrectionSpell" $ do
 
                 let updatedEnemy = case place finalWorldAfterUpdate of InBattle _ e -> head (head e); _ -> error "Not in battle"
 
-                msg `shouldBe` Enemy.name (Enemy.define targetEnemyInstance) ++ " resisted." -- Expected message for failure
+                msg `shouldBe` switchL' testLanguage (Enemy.name (Enemy.define targetEnemyInstance)) ++ " resisted." -- Expected message for failure
                 Enemy.statusErrors updatedEnemy `shouldBe` []
