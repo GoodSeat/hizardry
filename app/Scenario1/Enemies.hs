@@ -172,127 +172,129 @@ enemies = Map.fromList [
         , Enemy.lv = 5, Enemy.hpFormula = read "4d8+6", Enemy.ac = 4, Enemy.exp = 920, Enemy.numOfOccurrences = read "1d3"
         , Enemy.actions = [Enemy.Fight 2 (read "2d4") (read "1d3") []], Enemy.dropGold = read "10d10", Enemy.dropItem = [(7, read "313")], Enemy.attrLabels = [EnemyLabel "beast"]
     })
+    -- B3F: Silent Bazaar & Canals (Lv 7-11, rare drops 321-324)
     , (EnemyID 33, Enemy.emptyDefine {
-          Enemy.name = "Harpy", Enemy.nameUndetermined = "BEAST?", Enemy.pic = Single (PictureID 1355), Enemy.picUndetermined = Single (PictureID 2011)
-        , Enemy.lv = 3, Enemy.hpFormula = read "3d6", Enemy.ac = 7, Enemy.exp = 380, Enemy.numOfOccurrences = read "1d4"
-        , Enemy.actions = [Enemy.Fight 2 (read "1d6") (read "1d3") []], Enemy.dropGold = read "5d10", Enemy.attrLabels = [EnemyLabel "beast"]
+          Enemy.name = EnJp "Harpy" "ハーピー", Enemy.nameUndetermined = EnJp "WINGED BEAST?" "翼のある獣?", Enemy.pic = Single (PictureID 1355), Enemy.picUndetermined = Single (PictureID 2011)
+        , Enemy.lv = 6, Enemy.hpFormula = read "6d6", Enemy.ac = 5, Enemy.exp = 1050, Enemy.numOfOccurrences = read "1d4"
+        , Enemy.actions = [Enemy.Fight 2 (read "1d8+1") (read "1d3") []], Enemy.dropGold = read "12d10", Enemy.dropItem = [(6, read "323")], Enemy.attrLabels = [EnemyLabel "beast"]
     })
     , (EnemyID 34, Enemy.emptyDefine {
-          Enemy.name = "Werewolf", Enemy.nameUndetermined = "ANIMAL?", Enemy.pic = Single (PictureID 1416), Enemy.picUndetermined = Single (PictureID 2006)
-        , Enemy.lv = 4, Enemy.hpFormula = read "4d8", Enemy.ac = 5, Enemy.exp = 500, Enemy.numOfOccurrences = read "1d4"
-        , Enemy.actions = [Enemy.Fight 1 (read "2d6") (read "1d3") [(read "10", Poison 1, [])]], Enemy.dropGold = read "2d10", Enemy.attrLabels = [EnemyLabel "beast"]
+          Enemy.name = EnJp "Werewolf" "ワーウルフ", Enemy.nameUndetermined = EnJp "BEAST?" "毛深い獣?", Enemy.pic = Single (PictureID 1416), Enemy.picUndetermined = Single (PictureID 2006)
+        , Enemy.lv = 7, Enemy.hpFormula = read "7d8", Enemy.ac = 4, Enemy.exp = 1350, Enemy.numOfOccurrences = read "1d3"
+        , Enemy.actions = [Enemy.Fight 2 (read "2d6") (read "1d3") [(read "12", Poison 1, [])]], Enemy.dropGold = read "10d10", Enemy.dropItem = [(6, read "321")], Enemy.attrLabels = [EnemyLabel "beast"]
     })
     , (EnemyID 35, Enemy.emptyDefine {
-          Enemy.name = "Were Rat", Enemy.nameUndetermined = "ANIMAL?", Enemy.pic = Single (PictureID 1311), Enemy.picUndetermined = Single (PictureID 2006)
-        , Enemy.lv = 3, Enemy.hpFormula = read "3d6", Enemy.ac = 6, Enemy.exp = 350, Enemy.numOfOccurrences = read "2d4"
-        , Enemy.actions = [Enemy.Fight 1 (read "1d8") (read "1d3") [(read "10", Poison 1, [])]], Enemy.dropGold = read "2d10", Enemy.attrLabels = [EnemyLabel "beast"]
+          Enemy.name = EnJp "Were Rat" "ワーラット", Enemy.nameUndetermined = EnJp "MAN IN RAGS?" "ぼろ布の人影?", Enemy.pic = Single (PictureID 1311), Enemy.picUndetermined = Single (PictureID 2085)
+        , Enemy.lv = 6, Enemy.hpFormula = read "6d6", Enemy.ac = 5, Enemy.exp = 980, Enemy.numOfOccurrences = read "2d3"
+        , Enemy.actions = [Enemy.Fight 1 (read "2d5") (read "1d3") [(read "12", Poison 1, [])]], Enemy.dropGold = read "14d10", Enemy.dropItem = [(6, read "322")], Enemy.attrLabels = [EnemyLabel "beast"]
     })
     , (EnemyID 36, Enemy.emptyDefine {
-          Enemy.name = "Giant Bat", Enemy.nameUndetermined = "ANIMAL?", Enemy.pic = Single (PictureID 1302), Enemy.picUndetermined = Single (PictureID 2006)
-        , Enemy.lv = 3, Enemy.hpFormula = read "3d6", Enemy.ac = 8, Enemy.exp = 280, Enemy.numOfOccurrences = read "1d8"
-        , Enemy.actions = [Enemy.Fight 1 (read "1d6") (read "1d3") []], Enemy.dropGold = read "0", Enemy.attrLabels = [EnemyLabel "animal"]
+          Enemy.name = EnJp "Canal Bat" "水路コウモリ", Enemy.nameUndetermined = EnJp "ANIMAL?" "羽音?", Enemy.pic = Single (PictureID 1302), Enemy.picUndetermined = Single (PictureID 2006)
+        , Enemy.lv = 5, Enemy.hpFormula = read "5d6", Enemy.ac = 6, Enemy.exp = 860, Enemy.numOfOccurrences = read "2d4"
+        , Enemy.actions = [Enemy.Fight 1 (read "1d8") (read "1d3") []], Enemy.dropGold = read "6d10", Enemy.dropItem = [(5, read "323")], Enemy.attrLabels = [EnemyLabel "animal"]
     })
     , (EnemyID 37, Enemy.emptyDefine {
-          Enemy.name = "Cockatrice", Enemy.nameUndetermined = "BIRD?", Enemy.pic = Single (PictureID 1066), Enemy.picUndetermined = Single (PictureID 2132)
-        , Enemy.lv = 4, Enemy.hpFormula = read "4d6", Enemy.ac = 6, Enemy.exp = 700, Enemy.numOfOccurrences = read "1d4"
-        , Enemy.actions = [Enemy.Fight 1 (read "1d6") (read "1d3") [(read "20", Stoned, [])]], Enemy.dropGold = read "0", Enemy.attrLabels = [EnemyLabel "animal"]
+          Enemy.name = EnJp "Cockatrice" "コカトリス", Enemy.nameUndetermined = EnJp "BIRD?" "怪鳥?", Enemy.pic = Single (PictureID 1066), Enemy.picUndetermined = Single (PictureID 2132)
+        , Enemy.lv = 7, Enemy.hpFormula = read "6d8", Enemy.ac = 4, Enemy.exp = 1550, Enemy.numOfOccurrences = read "1d3"
+        , Enemy.actions = [Enemy.Fight 1 (read "1d8") (read "1d3") [(read "15", Stoned, [])]], Enemy.dropGold = read "12d10", Enemy.dropItem = [(6, read "324")], Enemy.attrLabels = [EnemyLabel "animal"]
     })
     , (EnemyID 38, Enemy.emptyDefine {
-          Enemy.name = "Medusa Lizard", Enemy.nameUndetermined = "ANIMAL?", Enemy.pic = Single (PictureID 1030), Enemy.picUndetermined = Single (PictureID 2006)
-        , Enemy.lv = 4, Enemy.hpFormula = read "4d8", Enemy.ac = 5, Enemy.exp = 750, Enemy.numOfOccurrences = read "1d3"
-        , Enemy.actions = [Enemy.Fight 1 (read "1d10") (read "1d3") [(read "15", Stoned, [])]], Enemy.dropGold = read "0", Enemy.attrLabels = [EnemyLabel "animal"]
+          Enemy.name = EnJp "Medusa Lizard" "メデューサリザード", Enemy.nameUndetermined = EnJp "LIZARD?" "大トカゲ?", Enemy.pic = Single (PictureID 1030), Enemy.picUndetermined = Single (PictureID 2006)
+        , Enemy.lv = 7, Enemy.hpFormula = read "7d8", Enemy.ac = 4, Enemy.exp = 1650, Enemy.numOfOccurrences = read "1d3"
+        , Enemy.actions = [Enemy.Fight 1 (read "2d6") (read "1d3") [(read "15", Stoned, [])]], Enemy.dropGold = read "15d10", Enemy.dropItem = [(7, read "321")], Enemy.attrLabels = [EnemyLabel "animal"]
     })
     , (EnemyID 39, Enemy.emptyDefine {
-          Enemy.name = "Minor Demon", Enemy.nameUndetermined = "DEMON?", Enemy.pic = Single (PictureID 1214), Enemy.picUndetermined = Single (PictureID 2031)
-        , Enemy.lv = 4, Enemy.hpFormula = read "4d10", Enemy.ac = 4, Enemy.exp = 850, Enemy.numOfOccurrences = read "1d2"
-        , Enemy.actions = [Enemy.Fight 1 (read "2d6") (read "1d3") [], Enemy.Spelling (read "21")], Enemy.dropGold = read "10d10", Enemy.attrLabels = [EnemyLabel "demon"]
+          Enemy.name = EnJp "Minor Demon" "レッサーデーモン", Enemy.nameUndetermined = EnJp "DEMON?" "悪魔の影?", Enemy.pic = Single (PictureID 1214), Enemy.picUndetermined = Single (PictureID 2031)
+        , Enemy.lv = 8, Enemy.hpFormula = read "7d10", Enemy.ac = 3, Enemy.exp = 1850, Enemy.numOfOccurrences = read "1d2"
+        , Enemy.actions = [Enemy.Fight 2 (read "2d6") (read "1d3") [], Enemy.Spelling (read "31")], Enemy.dropGold = read "20d10", Enemy.dropItem = [(7, read "324")], Enemy.attrLabels = [EnemyLabel "demon"]
     })
     , (EnemyID 40, Enemy.emptyDefine {
-          Enemy.name = "Pit Viper", Enemy.nameUndetermined = "ANIMAL?", Enemy.pic = Single (PictureID 1067), Enemy.picUndetermined = Single (PictureID 2006)
-        , Enemy.lv = 3, Enemy.hpFormula = read "3d4", Enemy.ac = 7, Enemy.exp = 400, Enemy.numOfOccurrences = read "1d6"
-        , Enemy.actions = [Enemy.Fight 1 (read "1d4") (read "1d3") [(read "50", Poison 3, [])]], Enemy.dropGold = read "0", Enemy.attrLabels = [EnemyLabel "animal"]
+          Enemy.name = EnJp "Canal Viper" "水路の毒蛇", Enemy.nameUndetermined = EnJp "SERPENT?" "蛇?", Enemy.pic = Single (PictureID 1067), Enemy.picUndetermined = Single (PictureID 2006)
+        , Enemy.lv = 6, Enemy.hpFormula = read "5d6", Enemy.ac = 6, Enemy.exp = 1020, Enemy.numOfOccurrences = read "1d5"
+        , Enemy.actions = [Enemy.Fight 1 (read "1d6+1") (read "1d3") [(read "35", Poison 2, [])]], Enemy.dropGold = read "8d10", Enemy.dropItem = [(5, read "322")], Enemy.attrLabels = [EnemyLabel "animal"]
     })
 
-    -- Enemy.lv 5-6 (B3F)
+    -- B3F/B4F Humanoid & Undead
     , (EnemyID 41, Enemy.emptyDefine {
-          Enemy.name = "High Mage", Enemy.nameUndetermined = "MAN IN ROBES?", Enemy.pic = Single (PictureID 1184), Enemy.picUndetermined = Single (PictureID 2099)
-        , Enemy.lv = 7, Enemy.hpFormula = read "7d4", Enemy.ac = 7, Enemy.exp = 1500, Enemy.numOfOccurrences = read "1d2"
-        , Enemy.actions = [Enemy.Spelling (read "31"), Enemy.Spelling (read "21")], Enemy.dropGold = read "20d10", Enemy.attrLabels = [EnemyLabel "humanoid"]
+          Enemy.name = EnJp "High Mage" "ハイメイジ", Enemy.nameUndetermined = EnJp "MAN IN ROBES?" "法衣の魔術師?", Enemy.pic = Single (PictureID 1184), Enemy.picUndetermined = Single (PictureID 2099)
+        , Enemy.lv = 8, Enemy.hpFormula = read "7d6", Enemy.ac = 5, Enemy.exp = 1950, Enemy.numOfOccurrences = read "1d2"
+        , Enemy.actions = [Enemy.Spelling (read "31"), Enemy.Spelling (read "42")], Enemy.dropGold = read "25d10", Enemy.dropItem = [(7, read "322")], Enemy.attrLabels = [EnemyLabel "humanoid"]
     })
     , (EnemyID 42, Enemy.emptyDefine {
-          Enemy.name = "High Priest", Enemy.nameUndetermined = "MAN IN ROBES?", Enemy.pic = Single (PictureID 1180), Enemy.picUndetermined = Single (PictureID 2099)
-        , Enemy.lv = 7, Enemy.hpFormula = read "7d6", Enemy.ac = 5, Enemy.exp = 1400, Enemy.numOfOccurrences = read "1d2"
-        , Enemy.actions = [Enemy.Spelling (read "153"), Enemy.Spelling (read "124")], Enemy.dropGold = read "20d10", Enemy.attrLabels = [EnemyLabel "humanoid"]
+          Enemy.name = EnJp "High Priest" "ハイプリースト", Enemy.nameUndetermined = EnJp "MAN IN ROBES?" "法衣の僧侶?", Enemy.pic = Single (PictureID 1180), Enemy.picUndetermined = Single (PictureID 2099)
+        , Enemy.lv = 8, Enemy.hpFormula = read "7d8", Enemy.ac = 4, Enemy.exp = 1900, Enemy.numOfOccurrences = read "1d2"
+        , Enemy.actions = [Enemy.Spelling (read "142"), Enemy.Spelling (read "124")], Enemy.dropGold = read "25d10", Enemy.dropItem = [(7, read "324")], Enemy.attrLabels = [EnemyLabel "humanoid"]
     })
     , (EnemyID 43, Enemy.emptyDefine {
-          Enemy.name = "Master Ninja", Enemy.nameUndetermined = "MAN IN BLACK?", Enemy.pic = Single (PictureID 1249), Enemy.picUndetermined = Single (PictureID 2106)
-        , Enemy.lv = 8, Enemy.hpFormula = read "8d8", Enemy.ac = 0, Enemy.exp = 2500, Enemy.numOfOccurrences = read "1d2"
-        , Enemy.actions = [Enemy.Fight 3 (read "1d12") (read "1d3") [(read "25", Dead, [])]], Enemy.dropGold = read "50d10", Enemy.attrLabels = [EnemyLabel "humanoid"]
+          Enemy.name = EnJp "Shadow Ninja" "シャドウニンジャ", Enemy.nameUndetermined = EnJp "MAN IN BLACK?" "黒装束?", Enemy.pic = Single (PictureID 1249), Enemy.picUndetermined = Single (PictureID 2106)
+        , Enemy.lv = 10, Enemy.hpFormula = read "9d8", Enemy.ac = 0, Enemy.exp = 3100, Enemy.numOfOccurrences = read "1d2"
+        , Enemy.actions = [Enemy.Fight 3 (read "2d6") (read "1d3") [(read "12", Dead, [])]], Enemy.dropGold = read "40d10", Enemy.dropItem = [(6, read "334")], Enemy.attrLabels = [EnemyLabel "humanoid"]
     })
     , (EnemyID 44, Enemy.emptyDefine {
-          Enemy.name = "Master Samurai", Enemy.nameUndetermined = "MAN IN ARMOR?", Enemy.pic = Single (PictureID 1267), Enemy.picUndetermined = Single (PictureID 2096)
-        , Enemy.lv = 8, Enemy.hpFormula = read "8d10", Enemy.ac = -2, Enemy.exp = 2300, Enemy.numOfOccurrences = read "1d2"
-        , Enemy.actions = [Enemy.Fight 3 (read "2d10") (read "1d3") [], Enemy.Spelling (read "22")], Enemy.dropGold = read "40d10", Enemy.attrLabels = [EnemyLabel "humanoid"]
+          Enemy.name = EnJp "Belfry Samurai" "鐘楼の侍", Enemy.nameUndetermined = EnJp "MAN IN ARMOR?" "武装した男?", Enemy.pic = Single (PictureID 1267), Enemy.picUndetermined = Single (PictureID 2096)
+        , Enemy.lv = 10, Enemy.hpFormula = read "9d10", Enemy.ac = -1, Enemy.exp = 3000, Enemy.numOfOccurrences = read "1d2"
+        , Enemy.actions = [Enemy.Fight 3 (read "2d8") (read "1d3") [], Enemy.Spelling (read "31")], Enemy.dropGold = read "40d10", Enemy.dropItem = [(7, read "333")], Enemy.attrLabels = [EnemyLabel "humanoid"]
     })
+    -- B4F: Inverted Belfry (Lv 11-14, rare drops 331-334)
     , (EnemyID 45, Enemy.emptyDefine {
-          Enemy.name = "Wight", Enemy.nameUndetermined = "UNDEAD?", Enemy.pic = Single (PictureID 1412), Enemy.picUndetermined = Single (PictureID 2129)
-        , Enemy.lv = 5, Enemy.hpFormula = read "5d6", Enemy.ac = 4, Enemy.exp = 1000, Enemy.numOfOccurrences = read "1d6"
-        , Enemy.actions = [Enemy.Fight 1 (read "1d8") (read "1d3") [(read "15", Drain 1, [])]], Enemy.dropGold = read "0", Enemy.attrLabels = [EnemyLabel "undead"]
+          Enemy.name = EnJp "Wight" "ワイト", Enemy.nameUndetermined = EnJp "UNDEAD?" "蒼白い屍?", Enemy.pic = Single (PictureID 1412), Enemy.picUndetermined = Single (PictureID 2129)
+        , Enemy.lv = 9, Enemy.hpFormula = read "8d8", Enemy.ac = 3, Enemy.exp = 2300, Enemy.numOfOccurrences = read "1d4"
+        , Enemy.actions = [Enemy.Fight 1 (read "2d6") (read "1d3") [(read "10", Drain 1, [])]], Enemy.dropGold = read "18d10", Enemy.dropItem = [(6, read "331")], Enemy.attrLabels = [EnemyLabel "undead"]
     })
     , (EnemyID 46, Enemy.emptyDefine {
-          Enemy.name = "Wraith", Enemy.nameUndetermined = "UNDEAD?", Enemy.pic = Single (PictureID 1419), Enemy.picUndetermined = Single (PictureID 2129)
-        , Enemy.lv = 6, Enemy.hpFormula = read "6d6", Enemy.ac = 3, Enemy.exp = 1500, Enemy.numOfOccurrences = read "1d4"
-        , Enemy.actions = [Enemy.Fight 1 (read "1d10") (read "1d3") [(read "20", Drain 1, [])]], Enemy.dropGold = read "0", Enemy.attrLabels = [EnemyLabel "undead"]
+          Enemy.name = EnJp "Wraith" "レイス", Enemy.nameUndetermined = EnJp "UNDEAD?" "漂う亡霊?", Enemy.pic = Single (PictureID 1419), Enemy.picUndetermined = Single (PictureID 2129)
+        , Enemy.lv = 10, Enemy.hpFormula = read "9d8", Enemy.ac = 2, Enemy.exp = 2900, Enemy.numOfOccurrences = read "1d3"
+        , Enemy.actions = [Enemy.Fight 1 (read "2d8") (read "1d3") [(read "12", Drain 1, [])]], Enemy.dropGold = read "22d10", Enemy.dropItem = [(7, read "332")], Enemy.attrLabels = [EnemyLabel "undead"]
     })
     , (EnemyID 47, Enemy.emptyDefine {
-          Enemy.name = "Ogre", Enemy.nameUndetermined = "GIANT?", Enemy.pic = Single (PictureID 1278), Enemy.picUndetermined = Single (PictureID 2069)
-        , Enemy.lv = 5, Enemy.hpFormula = read "5d10", Enemy.ac = 5, Enemy.exp = 1100, Enemy.numOfOccurrences = read "1d3"
-        , Enemy.actions = [Enemy.Fight 1 (read "2d8") (read "1d3") []], Enemy.dropGold = read "10d10", Enemy.attrLabels = [EnemyLabel "giant"]
+          Enemy.name = EnJp "Ogre" "オーガ", Enemy.nameUndetermined = EnJp "GIANT?" "巨人?", Enemy.pic = Single (PictureID 1278), Enemy.picUndetermined = Single (PictureID 2069)
+        , Enemy.lv = 8, Enemy.hpFormula = read "8d10", Enemy.ac = 4, Enemy.exp = 2100, Enemy.numOfOccurrences = read "1d3"
+        , Enemy.actions = [Enemy.Fight 2 (read "2d8") (read "1d3") []], Enemy.dropGold = read "20d10", Enemy.dropItem = [(6, read "321")], Enemy.attrLabels = [EnemyLabel "giant"]
     })
     , (EnemyID 48, Enemy.emptyDefine {
-          Enemy.name = "Ogre Lord", Enemy.nameUndetermined = "GIANT?", Enemy.pic = Single (PictureID 1112), Enemy.picUndetermined = Single (PictureID 2069)
-        , Enemy.lv = 7, Enemy.hpFormula = read "7d12", Enemy.ac = 3, Enemy.exp = 2000, Enemy.numOfOccurrences = read "1d2"
-        , Enemy.actions = [Enemy.Fight 2 (read "2d10") (read "1d3") []], Enemy.dropGold = read "25d10", Enemy.attrLabels = [EnemyLabel "giant"]
+          Enemy.name = EnJp "Ogre Lord" "オーガロード", Enemy.nameUndetermined = EnJp "GIANT?" "鎧の巨人?", Enemy.pic = Single (PictureID 1112), Enemy.picUndetermined = Single (PictureID 2069)
+        , Enemy.lv = 11, Enemy.hpFormula = read "10d12", Enemy.ac = 1, Enemy.exp = 3400, Enemy.numOfOccurrences = read "1d2"
+        , Enemy.actions = [Enemy.Fight 2 (read "2d10") (read "1d3") []], Enemy.dropGold = read "35d10", Enemy.dropItem = [(7, read "333")], Enemy.attrLabels = [EnemyLabel "giant"]
     })
     , (EnemyID 49, Enemy.emptyDefine {
-          Enemy.name = "Troll", Enemy.nameUndetermined = "GIANT?", Enemy.pic = Single (PictureID 1384), Enemy.picUndetermined = Single (PictureID 2069)
-        , Enemy.lv = 6, Enemy.hpFormula = read "6d10", Enemy.ac = 4, Enemy.exp = 1600, Enemy.healPerTurn = 5, Enemy.numOfOccurrences = read "1d3"
-        , Enemy.actions = [Enemy.Fight 2 (read "2d6") (read "1d3") []], Enemy.dropGold = read "10d10", Enemy.attrLabels = [EnemyLabel "giant"]
+          Enemy.name = EnJp "Troll" "トロール", Enemy.nameUndetermined = EnJp "GIANT?" "醜い巨人?", Enemy.pic = Single (PictureID 1384), Enemy.picUndetermined = Single (PictureID 2069)
+        , Enemy.lv = 10, Enemy.hpFormula = read "9d10", Enemy.ac = 3, Enemy.exp = 2800, Enemy.healPerTurn = 5, Enemy.numOfOccurrences = read "1d3"
+        , Enemy.actions = [Enemy.Fight 2 (read "2d8") (read "1d3") []], Enemy.dropGold = read "20d10", Enemy.dropItem = [(6, read "331")], Enemy.attrLabels = [EnemyLabel "giant"]
     })
     , (EnemyID 50, Enemy.emptyDefine {
-          Enemy.name = "Wyvern", Enemy.nameUndetermined = "DRAGON?", Enemy.pic = Single (PictureID 1420), Enemy.picUndetermined = Single (PictureID 2038)
-        , Enemy.lv = 6, Enemy.hpFormula = read "6d10", Enemy.ac = 3, Enemy.exp = 1800, Enemy.numOfOccurrences = read "1d3"
-        , Enemy.actions = [Enemy.Fight 2 (read "2d8") (read "1d3") [(read "20", Poison 2, [])], Enemy.Breath (read "lv*3") [EffectLabel "poison"]], Enemy.dropGold = read "0", Enemy.attrLabels = [EnemyLabel "dragon"]
+          Enemy.name = EnJp "Wyvern" "ワイバーン", Enemy.nameUndetermined = EnJp "DRAGON?" "翼竜?", Enemy.pic = Single (PictureID 1420), Enemy.picUndetermined = Single (PictureID 2038)
+        , Enemy.lv = 10, Enemy.hpFormula = read "9d10", Enemy.ac = 2, Enemy.exp = 3100, Enemy.numOfOccurrences = read "1d2"
+        , Enemy.actions = [Enemy.Fight 2 (read "2d8") (read "1d3") [(read "20", Poison 2, [])], Enemy.Breath (read "lv*2") [EffectLabel "poison"]], Enemy.dropGold = read "25d10", Enemy.dropItem = [(7, read "334")], Enemy.attrLabels = [EnemyLabel "dragon"]
     })
     , (EnemyID 51, Enemy.emptyDefine {
-          Enemy.name = "Basilisk", Enemy.nameUndetermined = "ANIMAL?", Enemy.pic = Single (PictureID 1030), Enemy.picUndetermined = Single (PictureID 2006)
-        , Enemy.lv = 6, Enemy.hpFormula = read "6d8", Enemy.ac = 4, Enemy.exp = 1700, Enemy.numOfOccurrences = read "1d3"
-        , Enemy.actions = [Enemy.Fight 1 (read "1d12") (read "1d3") [(read "25", Stoned, [])]], Enemy.dropGold = read "0", Enemy.attrLabels = [EnemyLabel "animal"]
+          Enemy.name = EnJp "Basilisk" "バジリスク", Enemy.nameUndetermined = EnJp "REPTILE?" "怪獣?", Enemy.pic = Single (PictureID 1030), Enemy.picUndetermined = Single (PictureID 2006)
+        , Enemy.lv = 10, Enemy.hpFormula = read "9d8", Enemy.ac = 3, Enemy.exp = 2900, Enemy.numOfOccurrences = read "1d3"
+        , Enemy.actions = [Enemy.Fight 1 (read "2d8") (read "1d3") [(read "20", Stoned, [])]], Enemy.dropGold = read "20d10", Enemy.dropItem = [(6, read "333")], Enemy.attrLabels = [EnemyLabel "animal"]
     })
     , (EnemyID 52, Enemy.emptyDefine {
-          Enemy.name = "Manticore", Enemy.nameUndetermined = "BEAST?", Enemy.pic = Single (PictureID 1246), Enemy.picUndetermined = Single (PictureID 2011)
-        , Enemy.lv = 6, Enemy.hpFormula = read "6d8+6", Enemy.ac = 3, Enemy.exp = 1900, Enemy.numOfOccurrences = read "1d2"
-        , Enemy.actions = [Enemy.Fight 3 (read "1d8") (read "1d3") [(read "15", Poison 2, [])]], Enemy.dropGold = read "0", Enemy.attrLabels = [EnemyLabel "beast"]
+          Enemy.name = EnJp "Manticore" "マンティコア", Enemy.nameUndetermined = EnJp "BEAST?" "有翼の獣?", Enemy.pic = Single (PictureID 1246), Enemy.picUndetermined = Single (PictureID 2011)
+        , Enemy.lv = 10, Enemy.hpFormula = read "9d8+8", Enemy.ac = 2, Enemy.exp = 3200, Enemy.numOfOccurrences = read "1d2"
+        , Enemy.actions = [Enemy.Fight 3 (read "2d6") (read "1d3") [(read "15", Poison 2, [])]], Enemy.dropGold = read "25d10", Enemy.dropItem = [(6, read "331")], Enemy.attrLabels = [EnemyLabel "beast"]
     })
     , (EnemyID 53, Enemy.emptyDefine {
-          Enemy.name = "Chimera", Enemy.nameUndetermined = "BEAST?", Enemy.pic = Single (PictureID 1058), Enemy.picUndetermined = Single (PictureID 2011)
-        , Enemy.lv = 7, Enemy.hpFormula = read "7d8+7", Enemy.ac = 2, Enemy.exp = 2200, Enemy.numOfOccurrences = read "1d2"
-        , Enemy.actions = [Enemy.Fight 3 (read "1d10") (read "1d3") [], Enemy.Spelling (read "22"), Enemy.Breath (read "lv*4") [EffectLabel "fire"]], Enemy.dropGold = read "0", Enemy.attrLabels = [EnemyLabel "beast"]
+          Enemy.name = EnJp "Chimera" "キメラ", Enemy.nameUndetermined = EnJp "BEAST?" "合成獣?", Enemy.pic = Single (PictureID 1058), Enemy.picUndetermined = Single (PictureID 2011)
+        , Enemy.lv = 11, Enemy.hpFormula = read "10d8+10", Enemy.ac = 1, Enemy.exp = 3600, Enemy.numOfOccurrences = read "1d2"
+        , Enemy.actions = [Enemy.Fight 3 (read "2d8") (read "1d3") [], Enemy.Breath (read "lv*3") [EffectLabel "fire"]], Enemy.dropGold = read "30d10", Enemy.dropItem = [(7, read "334")], Enemy.attrLabels = [EnemyLabel "beast"]
     })
     , (EnemyID 54, Enemy.emptyDefine {
-          Enemy.name = "Medusa", Enemy.nameUndetermined = "WOMAN?", Enemy.pic = Single (PictureID 1109), Enemy.picUndetermined = Single (PictureID 2044)
-        , Enemy.lv = 7, Enemy.hpFormula = read "7d6", Enemy.ac = 5, Enemy.exp = 2100, Enemy.numOfOccurrences = read "1d2"
-        , Enemy.actions = [Enemy.Fight 1 (read "1d4") (read "1d3") [(read "40", Stoned, [])], Enemy.Spelling (read "21")], Enemy.dropGold = read "15d10", Enemy.attrLabels = [EnemyLabel "humanoid"]
+          Enemy.name = EnJp "Medusa" "メデューサ", Enemy.nameUndetermined = EnJp "WOMAN?" "蛇髪の女?", Enemy.pic = Single (PictureID 1109), Enemy.picUndetermined = Single (PictureID 2044)
+        , Enemy.lv = 11, Enemy.hpFormula = read "9d8", Enemy.ac = 3, Enemy.exp = 3300, Enemy.numOfOccurrences = read "1d2"
+        , Enemy.actions = [Enemy.Fight 1 (read "2d6") (read "1d3") [(read "30", Stoned, [])], Enemy.Spelling (read "41")], Enemy.dropGold = read "30d10", Enemy.dropItem = [(7, read "332")], Enemy.attrLabels = [EnemyLabel "humanoid"]
     })
     , (EnemyID 55, Enemy.emptyDefine {
-          Enemy.name = "Vampire Bat", Enemy.nameUndetermined = "ANIMAL?", Enemy.pic = Single (PictureID 1302), Enemy.picUndetermined = Single (PictureID 2006)
-        , Enemy.lv = 5, Enemy.hpFormula = read "5d6", Enemy.ac = 6, Enemy.exp = 900, Enemy.numOfOccurrences = read "2d4"
-        , Enemy.actions = [Enemy.Fight 1 (read "1d8") (read "1d3") [(read "10", Drain 1, [])]], Enemy.dropGold = read "0", Enemy.attrLabels = [EnemyLabel "animal"]
+          Enemy.name = EnJp "Vampire Bat" "吸血コウモリ", Enemy.nameUndetermined = EnJp "BAT?" "黒い羽影?", Enemy.pic = Single (PictureID 1302), Enemy.picUndetermined = Single (PictureID 2006)
+        , Enemy.lv = 9, Enemy.hpFormula = read "8d6", Enemy.ac = 4, Enemy.exp = 2100, Enemy.numOfOccurrences = read "2d3"
+        , Enemy.actions = [Enemy.Fight 1 (read "2d5") (read "1d3") [(read "8", Drain 1, [])]], Enemy.dropGold = read "15d10", Enemy.dropItem = [(6, read "332")], Enemy.attrLabels = [EnemyLabel "animal"]
     })
     , (EnemyID 56, Enemy.emptyDefine {
-          Enemy.name = "Hell Hound", Enemy.nameUndetermined = "ANIMAL?", Enemy.pic = Single (PictureID 1176), Enemy.picUndetermined = Single (PictureID 2006)
-        , Enemy.lv = 5, Enemy.hpFormula = read "5d8", Enemy.ac = 4, Enemy.exp = 1200, Enemy.numOfOccurrences = read "1d4"
-        , Enemy.actions = [Enemy.Fight 1 (read "2d6") (read "1d3") [], Enemy.Breath (read "lv*3") [EffectLabel "fire"]], Enemy.dropGold = read "0", Enemy.attrLabels = [EnemyLabel "beast"]
+          Enemy.name = EnJp "Hell Hound" "ヘルハウンド", Enemy.nameUndetermined = EnJp "HOUND?" "黒い猟犬?", Enemy.pic = Single (PictureID 1176), Enemy.picUndetermined = Single (PictureID 2006)
+        , Enemy.lv = 9, Enemy.hpFormula = read "8d8", Enemy.ac = 3, Enemy.exp = 2500, Enemy.numOfOccurrences = read "1d3"
+        , Enemy.actions = [Enemy.Fight 1 (read "2d8") (read "1d3") [], Enemy.Breath (read "lv*2") [EffectLabel "fire"]], Enemy.dropGold = read "18d10", Enemy.dropItem = [(6, read "331")], Enemy.attrLabels = [EnemyLabel "beast"]
     })
     , (EnemyID 57, Enemy.emptyDefine {
           Enemy.name = "Fire Giant", Enemy.nameUndetermined = "GIANT?", Enemy.pic = Single (PictureID 1241), Enemy.picUndetermined = Single (PictureID 2069)
@@ -538,7 +540,16 @@ enemies = Map.fromList [
         , Enemy.lv = 12, Enemy.hpFormula = read "12d8+40", Enemy.ac = 0, Enemy.exp = 5200, Enemy.numOfOccurrences = read "1"
         , Enemy.actions = [Enemy.Fight 2 (read "3d6") (read "1d3") [(read "20", Stoned, [])], Enemy.Breath (read "3d6") [EffectLabel "ice"]]
         , Enemy.vsEffectLabels = [(EffectLabel "fire", read "value*2")]
-        , Enemy.dropGold = read "40d10", Enemy.dropItem = [(15, read "313")]
+        , Enemy.dropGold = read "40d10", Enemy.dropItem = [(12, read "332")]
         , Enemy.attrLabels = [EnemyLabel "beast"]
+    })
+    , (EnemyID 203, Enemy.emptyDefine {
+          Enemy.name = EnJp "Mordo's Guard" "モルドの用心棒"
+        , Enemy.nameUndetermined = EnJp "ARMED THUG?" "武装した男?"
+        , Enemy.pic = Single (PictureID 1311), Enemy.picUndetermined = Single (PictureID 2085)
+        , Enemy.lv = 8, Enemy.hpFormula = read "8d8+20", Enemy.ac = 2, Enemy.exp = 2400, Enemy.numOfOccurrences = read "2"
+        , Enemy.actions = [Enemy.Fight 2 (read "2d6+2") (read "1d3") []]
+        , Enemy.dropGold = read "30d10", Enemy.dropItem = [(10, read "322")]
+        , Enemy.enableRun = True, Enemy.attrLabels = [EnemyLabel "humanoid"]
     })
     ]

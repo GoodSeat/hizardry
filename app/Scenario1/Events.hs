@@ -15,11 +15,19 @@ import Data.Maze
 import Data.Formula
 import Data.PlayEvent
 import Scenario1.NpcDialogs (npcEventsPhase1)
+import Scenario1.NpcDialogsPhase2 (npcEventsPhase2)
 
 mazeEvents :: Ev.DB
-mazeEvents = Map.union npcEventsPhase1 $ Map.fromList
+mazeEvents = Map.unions
+  [ npcEventsPhase1
+  , npcEventsPhase2
+  , floorEvents
+  ]
+
+floorEvents :: Ev.DB
+floorEvents = Map.fromList
   [ -- ========================================================================
-    -- Stairs / Transitions
+    -- Stairs / Transitions (B1F <-> B2F <-> B3F <-> B4F -> B5F)
     -- ========================================================================
     (GameEventID 10100, Ev.Events
       [ Ev.Select
@@ -49,9 +57,54 @@ mazeEvents = Map.union npcEventsPhase1 $ Map.fromList
           ]
       ])
   , (GameEventID 10210, Ev.Events
+      [ Ev.Select
+          (EnJp "Stone stairs descend to B3F.\nGo down?\n\n(^Y/^N)"
+                "地下3階へ続く石の階段がある。\n降りますか？\n\n(^Y/^N)")
+          Nothing
+          [ ("y", Ev.StairsToLower (-8, 8, 2) <> Ev.End)
+          , ("n", Ev.Escape)
+          ]
+      ])
+  , (GameEventID 10300, Ev.Events
+      [ Ev.Select
+          (EnJp "Stone stairs ascend to B2F.\nGo up?\n\n(^Y/^N)"
+                "地下2階へ続く石の階段がある。\n登りますか？\n\n(^Y/^N)")
+          Nothing
+          [ ("y", Ev.StairsToUpper (18, 10, 1) <> Ev.End)
+          , ("n", Ev.Escape)
+          ]
+      ])
+  , (GameEventID 10305, Ev.Events
+      [ Ev.Select
+          (EnJp "An old lift shaft ascends directly to B1F.\nRide up?\n\n(^Y/^N)"
+                "地下1階へ直通する古い昇降路がある。\n登りますか？\n\n(^Y/^N)")
+          Nothing
+          [ ("y", Ev.StairsToUpper (0, 0, 0) <> Ev.End)
+          , ("n", Ev.Escape)
+          ]
+      ])
+  , (GameEventID 10310, Ev.Events
+      [ Ev.Select
+          (EnJp "Stone stairs descend to B4F.\nGo down?\n\n(^Y/^N)"
+                "地下4階へ続く石の階段がある。\n降りますか？\n\n(^Y/^N)")
+          Nothing
+          [ ("y", Ev.StairsToLower (6, -11, 3) <> Ev.End)
+          , ("n", Ev.Escape)
+          ]
+      ])
+  , (GameEventID 10400, Ev.Events
+      [ Ev.Select
+          (EnJp "Stone stairs ascend to B3F.\nGo up?\n\n(^Y/^N)"
+                "地下3階へ続く石の階段がある。\n登りますか？\n\n(^Y/^N)")
+          Nothing
+          [ ("y", Ev.StairsToUpper (10, 8, 2) <> Ev.End)
+          , ("n", Ev.Escape)
+          ]
+      ])
+  , (GameEventID 10410, Ev.Events
       [ Ev.Message
-          (EnJp "Stone stairs descend into white mist.\nThe path ahead is sealed."
-                "白い霧の立ち込める下り階段がある。\n先へは進めない。")
+          (EnJp "Stone stairs descend into white mist.\nThe path to B5F is sealed."
+                "白い霧の立ち込める下り階段がある。\n地下5階への道はまだ閉ざされている。")
           Nothing
       ])
 
@@ -117,7 +170,7 @@ mazeEvents = Map.union npcEventsPhase1 $ Map.fromList
                   , Ev.Events []
                   )
                 , ( Ev.Otherwise
-                  , Ev.GetItem Ev.Leader (read "202") True
+                  , Ev.GetItem Ev.All (read "202") True
                       [ Ev.PlayBGM (EventBGMOnce "getItem")
                         <> Ev.Message
                              (EnJp "You picked up Torn Star Chart B."
@@ -136,7 +189,7 @@ mazeEvents = Map.union npcEventsPhase1 $ Map.fromList
                   , Ev.Events []
                   )
                 , ( Ev.Otherwise
-                  , Ev.GetItem Ev.Leader (read "211") True
+                  , Ev.GetItem Ev.All (read "211") True
                       [ Ev.PlayBGM (EventBGMOnce "getItem")
                         <> Ev.Message
                              (EnJp "You picked up Charred Codex 1."
@@ -153,27 +206,158 @@ mazeEvents = Map.union npcEventsPhase1 $ Map.fromList
             ]
         )
       ])
+
+    -- ========================================================================
+    -- B3F: Silent Bazaar & Canals Fountain Tablet
+    -- ========================================================================
+  , (GameEventID 10320, Ev.Events
+      [ Ev.Message
+          (EnJp "A dry stone fountain bears worn directions:\n'North: Bazaar. East: Mirror Canals.\nSouthwest: Festival Square. West: B1F Lift.'"
+                "涸れた噴水の縁に案内が刻まれている。\n『北：市場　東：水鏡の水路\n南西：祝祭広場　西：地下1階への昇降路』")
+          Nothing
+      ])
+
+    -- ========================================================================
+    -- B4F: Inverted Belfry Tablet & Echo Ritual (eventMapDir on (6, 0, 3))
+    -- Sequence from Lily's lullaby: N -> E -> S -> W -> E
+    --   evf.8: 0 -> N(1) -> E(2) -> S(3) -> W(4) -> [pass N/S] -> E(5, evf.9=1)
+    -- ========================================================================
+  , (GameEventID 10420, Ev.Events
+      [ Ev.Message
+          (EnJp "A bronze plaque stands by the center stone:\n'Stand on the Echo Stone and turn in the order\nof the Bellkeeper's lullaby.'"
+                "中央の床の傍らに青銅の碑文がある。\n『反響の床に立ち、鐘守の子守唄の順に\n四方へ向きを合わせよ。』")
+          Nothing
+      ])
+  -- Echo Floor facing North
+  , (GameEventID 10430, Ev.Switch
+      [ ( Ev.FormulaCheckParty (parse' "(evf.9>=1)*100"), Ev.Events [] )
+      , ( Ev.FormulaCheckParty (parse' "(evf.8=4)*100"), Ev.Events [] ) -- pass-through W -> N -> E
+      , ( Ev.FormulaCheckParty (parse' "(evf.8=0)*100")
+        , Ev.ChangeEventFlag 8 (parse' "1")
+          <> Ev.Message
+               (EnJp "A faint chime echoes from the north."
+                     "北の方角から微かな鐘の音が響いた。")
+               Nothing
+        )
+      , ( Ev.FormulaCheckParty (parse' "(evf.8=1)*100"), Ev.Events [] )
+      , ( Ev.Otherwise
+        , Ev.ChangeEventFlag 8 (parse' "0")
+          <> Ev.Message
+               (EnJp "The echo turns dull and fades."
+                     "響きが濁って消えた。")
+               Nothing
+        )
+      ])
+  -- Echo Floor facing East
+  , (GameEventID 10431, Ev.Switch
+      [ ( Ev.FormulaCheckParty (parse' "(evf.9>=1)*100"), Ev.Events [] )
+      , ( Ev.FormulaCheckParty (parse' "(evf.8=1)*100")
+        , Ev.ChangeEventFlag 8 (parse' "2")
+          <> Ev.Message
+               (EnJp "A clear note drifts across from the east."
+                     "東から澄んだ音が流れた。")
+               Nothing
+        )
+      , ( Ev.FormulaCheckParty (parse' "(evf.8=4)*100")
+        , Ev.ChangeEventFlag 8 (parse' "5")
+          <> Ev.ChangeEventFlag 9 (parse' "1")
+          <> Ev.PlaySoundEffect KickDoor
+          <> Ev.Message
+               (EnJp "A single pure bell note rings through B4F.\nFar to the north, a stone door opens."
+                     "澄んだ鐘の音が一度だけ鐘楼に響いた。\n北の奥で石の扉が開く音がした。")
+               Nothing
+        )
+      , ( Ev.FormulaCheckParty (parse' "(evf.8=2)*100"), Ev.Events [] )
+      , ( Ev.FormulaCheckParty (parse' "(evf.8=0)*100"), Ev.Events [] )
+      , ( Ev.Otherwise
+        , Ev.ChangeEventFlag 8 (parse' "0")
+          <> Ev.Message
+               (EnJp "The echo turns dull and fades."
+                     "響きが濁って消えた。")
+               Nothing
+        )
+      ])
+  -- Echo Floor facing South
+  , (GameEventID 10432, Ev.Switch
+      [ ( Ev.FormulaCheckParty (parse' "(evf.9>=1)*100"), Ev.Events [] )
+      , ( Ev.FormulaCheckParty (parse' "(evf.8=4)*100"), Ev.Events [] ) -- pass-through W -> S -> E
+      , ( Ev.FormulaCheckParty (parse' "(evf.8=2)*100")
+        , Ev.ChangeEventFlag 8 (parse' "3")
+          <> Ev.Message
+               (EnJp "A low bell tone resonates to the south."
+                     "南の方角で低い鐘の音が唸った。")
+               Nothing
+        )
+      , ( Ev.FormulaCheckParty (parse' "(evf.8=3)*100"), Ev.Events [] )
+      , ( Ev.FormulaCheckParty (parse' "(evf.8=0)*100"), Ev.Events [] )
+      , ( Ev.Otherwise
+        , Ev.ChangeEventFlag 8 (parse' "0")
+          <> Ev.Message
+               (EnJp "The echo turns dull and fades."
+                     "響きが濁って消えた。")
+               Nothing
+        )
+      ])
+  -- Echo Floor facing West
+  , (GameEventID 10433, Ev.Switch
+      [ ( Ev.FormulaCheckParty (parse' "(evf.9>=1)*100"), Ev.Events [] )
+      , ( Ev.FormulaCheckParty (parse' "(evf.8=3)*100")
+        , Ev.ChangeEventFlag 8 (parse' "4")
+          <> Ev.Message
+               (EnJp "A hush settles toward the west."
+                     "西の静寂に音が吸い込まれた。")
+               Nothing
+        )
+      , ( Ev.FormulaCheckParty (parse' "(evf.8=4)*100"), Ev.Events [] )
+      , ( Ev.FormulaCheckParty (parse' "(evf.8=0)*100"), Ev.Events [] )
+      , ( Ev.Otherwise
+        , Ev.ChangeEventFlag 8 (parse' "0")
+          <> Ev.Message
+               (EnJp "The echo turns dull and fades."
+                     "響きが濁って消えた。")
+               Nothing
+        )
+      ])
   ]
 
 eventMap :: Map.Map Coord GameEventID
 eventMap = Map.fromList
   [ -- B1F (z = 0)
-    ((0,  0, 0), GameEventID 10100)  -- Stairs up to Astoria
-  , ((2,  2, 0), GameEventID 100100) -- NPC #1: Bernard
-  , ((6,  6, 0), GameEventID 10120)  -- Central Mausoleum Tablet
-  , ((2, 12, 0), GameEventID 10121)  -- Knights' Monument (oath hint)
-  , ((12,11, 0), GameEventID 100200) -- NPC #2: Gareth's Checkpoint
-  , ((12,13, 0), GameEventID 10110)  -- Stairs down to B2F
+    ((0,   0, 0), GameEventID 10100)  -- Stairs up to Astoria
+  , ((2,   2, 0), GameEventID 100100) -- NPC #1: Bernard
+  , ((6,   6, 0), GameEventID 10120)  -- Central Mausoleum Tablet
+  , ((2,  12, 0), GameEventID 10121)  -- Knights' Monument (oath hint)
+  , ((12, 11, 0), GameEventID 100200) -- NPC #2: Gareth's Checkpoint
+  , ((12, 13, 0), GameEventID 10110)  -- Stairs down to B2F
     -- B2F (z = 1)
-  , ((-2, 1, 1), GameEventID 10200)  -- Stairs up to B1F
-  , ((7,  6, 1), GameEventID 10220)  -- Archive Guide Tablet
-  , ((8,  6, 1), GameEventID 100300) -- NPC #3: Fine the Archivist
-  , ((18, 6, 1), GameEventID 10222)  -- Secret Vault (Star Chart B + Charred Codex 1)
-  , ((18,10, 1), GameEventID 10210)  -- Stairs down to B3F (Phase 2)
+  , ((-2,  1, 1), GameEventID 10200)  -- Stairs up to B1F
+  , ((7,   6, 1), GameEventID 10220)  -- Archive Guide Tablet
+  , ((8,   6, 1), GameEventID 100300) -- NPC #3: Fine the Archivist
+  , ((18,  6, 1), GameEventID 10222)  -- Secret Vault (Star Chart B + Charred Codex 1)
+  , ((18, 10, 1), GameEventID 10210)  -- Stairs down to B3F
+    -- B3F (z = 2)
+  , ((-8,  8, 2), GameEventID 10300)  -- Stairs up to B2F
+  , ((-8,  0, 2), GameEventID 10305)  -- Express Lift up to B1F
+  , ((0,   0, 2), GameEventID 10320)  -- Central Canal Fountain Tablet
+  , ((-2,  4, 2), GameEventID 100400) -- NPC #4: Mordo the Peddler
+  , ((6,  -3, 2), GameEventID 100500) -- NPC #5: Lily of the Reflection
+  , ((-6, -5, 2), GameEventID 100600) -- NPC #6: Piccolo the Automaton
+  , ((10,  8, 2), GameEventID 10310)  -- Stairs down to B4F
+    -- B4F (z = 3)
+  , ((6, -11, 3), GameEventID 10400)  -- Stairs up to B3F
+  , ((10, -8, 3), GameEventID 100900) -- NPC #9: Nix the Kobold Scribe
+  , ((5,   0, 3), GameEventID 10420)  -- Echo Belfry Tablet
+  , ((6,  10, 3), GameEventID 100700) -- NPC #7: Elder Olga (Hidden Chapel)
+  , ((10, 11, 3), GameEventID 10410)  -- Stairs down to B5F (Phase 3)
   ]
 
 eventMapDir :: Map.Map Position GameEventID
-eventMapDir = Map.empty
+eventMapDir = Map.fromList
+  [ (Position N 6 0 3, GameEventID 10430)
+  , (Position E 6 0 3, GameEventID 10431)
+  , (Position S 6 0 3, GameEventID 10432)
+  , (Position W 6 0 3, GameEventID 10433)
+  ]
 
 eventInspect :: Map.Map Position GameEventID
 eventInspect = Map.fromList

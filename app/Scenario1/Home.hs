@@ -77,15 +77,23 @@ initScenario = return (s, w)
         , initRacies           = SampleRacies.racies
         , initJobs             = SampleJobs.jobs
         , initMazes            = [
-              ("B1F: 灰の霊廟",         Just ((0, 0),  (14, 14)), SampleMaze.maze1F)
-            , ("B2F: 時計仕掛けの書庫", Just ((-4, 0), (24, 12)), SampleMaze.maze2F)
+              ("B1F: 灰の霊廟",         Just ((0, 0),    (14, 14)), SampleMaze.maze1F)
+            , ("B2F: 時計仕掛けの書庫", Just ((-4, 0),   (24, 12)), SampleMaze.maze2F)
+            , ("B3F: 沈黙の市場と水路", Just ((-10,-10), (22, 20)), SampleMaze.maze3F)
+            , ("B4F: 逆さの鐘楼",       Just ((0, -13),  (12, 26)), SampleMaze.maze4F)
             ]
         , initEncountMap       = Map.fromList []
         , initRoomBattleMap    = Map.fromList [
-              ((5,  9, 0), (75, [EnemyID 2, EnemyID 3, EnemyID 8, EnemyID 9]))
-            , ((10, 3, 0), (75, [EnemyID 4, EnemyID 5, EnemyID 7, EnemyID 11]))
-            , ((14, 2, 1), (75, [EnemyID 21, EnemyID 22, EnemyID 23, EnemyID 28, EnemyID 29]))
-            , ((14, 9, 1), (75, [EnemyID 24, EnemyID 25, EnemyID 30, EnemyID 31, EnemyID 32]))
+              ((5,   9, 0), (75, [EnemyID 2, EnemyID 3, EnemyID 8, EnemyID 9]))
+            , ((10,  3, 0), (75, [EnemyID 4, EnemyID 5, EnemyID 7, EnemyID 11]))
+            , ((14,  2, 1), (75, [EnemyID 21, EnemyID 22, EnemyID 23, EnemyID 28, EnemyID 29]))
+            , ((14,  9, 1), (75, [EnemyID 24, EnemyID 25, EnemyID 30, EnemyID 31, EnemyID 32]))
+            , ((8,   6, 2), (75, [EnemyID 33, EnemyID 34, EnemyID 37, EnemyID 38, EnemyID 47]))
+            , ((-8, -8, 2), (75, [EnemyID 35, EnemyID 36, EnemyID 40, EnemyID 41, EnemyID 42]))
+            , ((8,  -8, 2), (75, [EnemyID 34, EnemyID 38, EnemyID 39, EnemyID 41, EnemyID 47]))
+            , ((2,  -5, 3), (75, [EnemyID 45, EnemyID 46, EnemyID 49, EnemyID 55, EnemyID 56]))
+            , ((9,  -2, 3), (75, [EnemyID 43, EnemyID 44, EnemyID 48, EnemyID 50, EnemyID 51]))
+            , ((2,   7, 3), (75, [EnemyID 52, EnemyID 53, EnemyID 54, EnemyID 202]))
             ]
         , initRoomDefine       = []
         , initMazeEvents       = SampleEvents.mazeEvents
@@ -130,7 +138,7 @@ initScenario = return (s, w)
         , Character.items    = [ItemInf (ItemID 13) True  -- LONG SWORD
                                ,ItemInf (ItemID 52) True  -- CHAIN MAIL
                                ,ItemInf (ItemID 70) True  -- SMALL SHIELD
-                               ,ItemInf (ItemID 1) False  -- POTION OF DIOS
+                               ,ItemInf (ItemID 1) True   -- POTION OF DIOS (identified)
                                ]
         , Character.equips   = [ItemInf (ItemID 13) True
                                ,ItemInf (ItemID 52) True
@@ -181,7 +189,7 @@ initScenario = return (s, w)
         , Character.alignment= Character.N
         , Character.items    = [ItemInf (ItemID 14) True  -- MACE
                                ,ItemInf (ItemID 51) True  -- LEATHER ARMOR
-                               ,ItemInf (ItemID 1) False  -- POTION OF DIOS
+                               ,ItemInf (ItemID 1) True   -- POTION OF DIOS (identified)
                                ]
         , Character.equips   = [ItemInf (ItemID 14) True
                                ,ItemInf (ItemID 51) True
@@ -225,12 +233,16 @@ initScenario = return (s, w)
 modScenario :: Scenario -> Scenario
 modScenario s = s {
       mazes = \z -> do
-       flg1 <- evFlag 1
-       flg3 <- evFlag 3
+       flg1  <- evFlag 1
+       flg3  <- evFlag 3
+       flg9  <- evFlag 9
+       flg11 <- evFlag 11
        if      z == 0 && flg1 >= 1
          then return $ Just ("B1F: 灰の霊廟", Just ((0, 0), (14, 14)), SampleMaze.maze1F')
        else if z == 1 && flg3 >= 1
          then return $ Just ("B2F: 時計仕掛けの書庫", Just ((-4, 0), (24, 12)), SampleMaze.maze2F')
+       else if z == 3 && (flg9 >= 1 || flg11 >= 1)
+         then return $ Just ("B4F: 逆さの鐘楼", Just ((0, -13), (12, 26)), SampleMaze.maze4FWith (flg9 >= 1) (flg11 >= 1))
        else orgMazes z
     , encountMap = \c -> case thd3 c of
         0 -> if      fst3 c + snd3 c < 8  then Just (6, [EnemyID x | x <- [1..4]])
@@ -238,6 +250,10 @@ modScenario s = s {
              else                              Just (8, [EnemyID x | x <- [4..11]])
         1 -> if fst3 c < 8 then Just (7, [EnemyID x | x <- [21..29]])
                            else Just (8, [EnemyID x | x <- [21..32]])
+        2 -> if snd3 c >= 0 then Just (7, [EnemyID x | x <- [33..40]])
+                            else Just (8, [EnemyID x | x <- [34..42] ++ [47]])
+        3 -> if snd3 c < 0  then Just (7, [EnemyID x | x <- [45, 46, 49, 55, 56]])
+                            else Just (8, [EnemyID x | x <- [43, 44, 48, 50, 51, 52, 53, 54, 202]])
         _ -> orgEncountMap c
     }
   where

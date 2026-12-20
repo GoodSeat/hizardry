@@ -683,4 +683,218 @@ items = Map.fromList [
                                         "毒を完全に防ぐ護符。\n使うとLATUMOFISを発動する。"
                                   , Null)
     })
+
+    -- =========================================================================
+    -- Phase 2 Quest Items (222-225)
+    -- =========================================================================
+    , (ItemID 222, Item.Define {
+          Item.name             = EnJp "DRIED MEAT" "干し肉"
+        , Item.nameUndetermined = EnJp "RATION?" "食料?"
+        , Item.itemType         = Item.Misc
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Nothing
+        , Item.valueInShop      = 500
+        , Item.enableToEquip    = Item.All
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 3
+        , Item.itemInformation  = (EnJp "Seasoned dried meat bought from Mordo.\nSmells savory."
+                                        "モルドから買った味付けの干し肉。\n香ばしい匂いがする。"
+                                  , Null)
+    })
+    , (ItemID 223, Item.Define {
+          Item.name             = EnJp "OLD TUNING FORK" "古い音叉"
+        , Item.nameUndetermined = EnJp "METAL?" "金属片?"
+        , Item.itemType         = Item.Misc
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = [Item.CantDrop]
+        , Item.equipType        = Nothing
+        , Item.valueInShop      = 400
+        , Item.enableToEquip    = Item.All
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 3
+        , Item.itemInformation  = (EnJp "A silver tuning fork used by bellkeepers.\nHums softly when struck."
+                                        "かつて鐘守が用いていた銀の音叉。\n軽く叩くと澄んだ音が響く。"
+                                  , Null)
+    })
+    , (ItemID 224, Item.Define {
+          Item.name             = EnJp "PRESSED FLOWER" "記憶の押し花"
+        , Item.nameUndetermined = EnJp "FLOWER?" "花?"
+        , Item.itemType         = Item.Misc
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = [Item.CantDrop]
+        , Item.equipType        = Nothing
+        , Item.valueInShop      = 0
+        , Item.enableToEquip    = Item.All
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 3
+        , Item.itemInformation  = (EnJp "A pale pressed flower entrusted by Lily.\nStill faintly warm."
+                                        "リリィから預かった淡い色の押し花。\nほのかな温もりが残っている。"
+                                  , Null)
+    })
+    , (ItemID 225, Item.Define {
+          Item.name             = EnJp "SILVER LOCKET" "銀のロケット"
+        , Item.nameUndetermined = EnJp "LOCKET?" "首飾り?"
+        , Item.itemType         = Item.Misc
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = [Item.CantDrop]
+        , Item.equipType        = Nothing
+        , Item.valueInShop      = 0
+        , Item.enableToEquip    = Item.All
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 5
+        , Item.itemInformation  = (EnJp "Commander Albert's silver locket.\nEngraved inside: 'For Celestia.'"
+                                        "アルベルト団長の銀のロケット。\n内側に『セレスティアへ』と刻まれている。"
+                                  , Null)
+    })
+
+    -- =========================================================================
+    -- B3F Rare Drops (321-324)
+    -- =========================================================================
+    , (ItemID 321, Item.Define {
+          Item.name             = EnJp "MIRRORWATER SHIELD" "水鏡の盾"
+        , Item.nameUndetermined = EnJp "SHIELD?" "盾?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Just $ Item.Shield
+                                         Item.EquipBaseAttr { Item.ac = read "-3", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [(EffectLabel "fire", read "value/2"), (EffectLabel "ice", read "value/2")] }
+        , Item.valueInShop      = 5500
+        , Item.enableToEquip    = Item.Only ["Fighter", "Priest", "Bishop", "Samurai", "Lord"]
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 5
+        , Item.itemInformation  = (EnJp "A mirror-polished shield from the canals.\nAC -3; halves fire and ice damage."
+                                        "水鏡のように磨かれた盾。\nACを3下げ、炎と冷気のダメージを半減する。"
+                                  , Null)
+    })
+    , (ItemID 322, Item.Define {
+          Item.name             = EnJp "GILDED MERCHANT KNIFE" "商人の黄金短剣"
+        , Item.nameUndetermined = EnJp "KNIFE?" "短剣?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Just $ Item.Weapon
+                                         Item.EquipBaseAttr { Item.ac = read "0", Item.st = read "1", Item.at = read "3", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
+                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "1d8+3", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = amPatternSword, Item.targetRange = Item.ToSingle }
+        , Item.valueInShop      = 6000
+        , Item.enableToEquip    = Item.Only ["Fighter", "Mage", "Thief", "Bishop", "Samurai", "Lord", "Ninja"]
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 5
+        , Item.itemInformation  = (EnJp "An ornate gold-inlaid knife.\nHigh accuracy and high resale value."
+                                        "金細工の施された短剣。\n命中が高く、商店でも高値で売れる。"
+                                  , Null)
+    })
+    , (ItemID 323, Item.Define {
+          Item.name             = EnJp "SHADOWSTEP BOOTS" "忍びの革靴"
+        , Item.nameUndetermined = EnJp "BOOTS?" "靴?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Just $ Item.Accessory
+                                         Item.EquipBaseAttr { Item.ac = read "-2", Item.st = read "0", Item.at = read "1", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
+        , Item.valueInShop      = 4200
+        , Item.enableToEquip    = Item.Only ["Thief", "Ninja"]
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 5
+        , Item.itemInformation  = (EnJp "Soft black leather boots.\nAC -2; usable by Thieves and Ninjas."
+                                        "足音を消す黒革の靴。\nACを2下げる。盗賊と忍者のみ装備可能。"
+                                  , Null)
+    })
+    , (ItemID 324, Item.Define {
+          Item.name             = EnJp "SIGIL OF MENDING" "癒やしの聖印"
+        , Item.nameUndetermined = EnJp "SIGIL?" "聖印?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Just (Item.EqSpell $ SpellID 141, (0, Item.Lost)) -- DIAL
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Just $ Item.Accessory
+                                         Item.EquipBaseAttr { Item.ac = read "-1", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
+        , Item.valueInShop      = 6500
+        , Item.enableToEquip    = Item.All
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 6
+        , Item.itemInformation  = (EnJp "A worn silver holy sigil.\nAC -1; casts DIAL when used."
+                                        "古びた銀の聖印。\nACを1下げ、使うとDIALを発動する。"
+                                  , Null)
+    })
+
+    -- =========================================================================
+    -- B4F Rare Drops (331-334)
+    -- =========================================================================
+    , (ItemID 331, Item.Define {
+          Item.name             = EnJp "BELFRY HOLY MACE" "鐘楼の聖鎚"
+        , Item.nameUndetermined = EnJp "MACE?" "メイス?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Just $ Item.Weapon
+                                         Item.EquipBaseAttr { Item.ac = read "0", Item.st = read "2", Item.at = read "2", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
+                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "2d6+2", Item.doubleLabels = [EnemyLabel "undead", EnemyLabel "demon"], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = amPatternMace, Item.targetRange = Item.ToSingle }
+        , Item.valueInShop      = 9500
+        , Item.enableToEquip    = Item.Only ["Fighter", "Priest", "Bishop", "Lord"]
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 6
+        , Item.itemInformation  = (EnJp "A bronze mace blessed in the Belfry.\nDeals double damage to undead and demons."
+                                        "鐘楼で清められた青銅の戦鎚。\nアンデッドと悪魔に2倍のダメージを与える。"
+                                  , Null)
+    })
+    , (ItemID 332, Item.Define {
+          Item.name             = EnJp "EVERLIGHT LANTERN" "常夜のランタン"
+        , Item.nameUndetermined = EnJp "LANTERN?" "ランタン?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Just (Item.EqSpell $ SpellID 131, (0, Item.Lost)) -- LOMILWA
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Just $ Item.Accessory
+                                         Item.EquipBaseAttr { Item.ac = read "-1", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
+        , Item.valueInShop      = 8000
+        , Item.enableToEquip    = Item.All
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 6
+        , Item.itemInformation  = (EnJp "A lantern holding pale starlight.\nAC -1; casts LOMILWA when used."
+                                        "淡い星明かりを灯すランタン。\nACを1下げ、使うとLOMILWAを発動する。"
+                                  , Null)
+    })
+    , (ItemID 333, Item.Define {
+          Item.name             = EnJp "ECHOING BREASTPLATE" "反響の胸当て"
+        , Item.nameUndetermined = EnJp "ARMOR?" "鎧?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Just $ Item.Armour
+                                         Item.EquipBaseAttr { Item.ac = read "-5", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [(Paralysis, read "100"), (Sleep, read "100")], Item.vsEffectLabels = [] }
+        , Item.valueInShop      = 9000
+        , Item.enableToEquip    = Item.Only ["Fighter", "Priest", "Samurai", "Lord"]
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 6
+        , Item.itemInformation  = (EnJp "Resonant steel breastplate from B4F.\nAC -5; blocks Paralysis and Sleep."
+                                        "鐘の響きを宿す鋼の胸当て。\nACを5下げ、麻痺と睡眠を防ぐ。"
+                                  , Null)
+    })
+    , (ItemID 334, Item.Define {
+          Item.name             = EnJp "SPELLWARD GAUNTLETS" "封魔の小手"
+        , Item.nameUndetermined = EnJp "GLOVES?" "小手?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Just $ Item.Gauntlet
+                                         Item.EquipBaseAttr { Item.ac = read "-2", Item.st = read "0", Item.at = read "1", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [(EffectLabel "fire", read "value/2"), (EffectLabel "ice", read "value/2")] }
+        , Item.valueInShop      = 8500
+        , Item.enableToEquip    = Item.Only ["Fighter", "Samurai", "Lord"]
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 6
+        , Item.itemInformation  = (EnJp "Engraved gauntlets that dampen spells.\nAC -2; halves fire and ice damage."
+                                        "魔除けの紋が刻まれた小手。\nACを2下げ、炎と冷気のダメージを半減する。"
+                                  , Null)
+    })
     ]

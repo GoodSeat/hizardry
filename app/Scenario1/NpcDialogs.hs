@@ -8,7 +8,9 @@ module Scenario1.NpcDialogs
   , kwLocket, kwPendulum, kwEndless, kwOathSecret, kwOathTopic
   , kwMeat, kwAstoria, kwTomorrow, kwRestore
   , kwMaze, kwArchive, kwArmor, kwSearch
-    -- Event builders
+  , kwBuy, kwFlower, kwFork, kwRiddle, kwDark
+    -- Event builders & shared helpers
+  , say, talkReply, npcMenu
   , npcEventsPhase1
     -- Pictures
   , picBernard, picGareth, picFine
@@ -165,6 +167,21 @@ kwArmor = "armor\nrust\nrusted\nsword\nweapon\n鎧\nよろい\n錆\nさび\n錆�
 kwSearch :: String
 kwSearch = "search\nmissing\nlost\nfind\n探す\nさがす\n探し物\nさがしもの\n行方\nゆくえ\n行方不明\nゆくえふめい\n消えた\nきえた"
 
+kwBuy :: String
+kwBuy = "buy\nshop\ntrade\ndeal\ngoods\nsell\nitem\n買う\nかう\n買い物\nかいもの\n取引\nとりひき\n商売\nしょうばい\n品物\nしなもの\n売る\nうる\n掘り出し物\nほりだしもの"
+
+kwFlower :: String
+kwFlower = "flower\npressed flower\n花\nはな\n押し花\nおしばな\n記憶の押し花\nきおくのおしばな"
+
+kwFork :: String
+kwFork = "fork\ntuning fork\n音叉\nおんさ\n古い音叉\nふるいおんさ"
+
+kwRiddle :: String
+kwRiddle = "riddle\nquiz\npuzzle\nなぞなぞ\n謎々\n謎\nなぞ\n問題\nもんだい\nくいず\nクイズ"
+
+kwDark :: String
+kwDark = "dark\ndarkness\nlantern\nlomilwa\n闇\nやみ\n暗闇\nくらやみ\nだーくぞーん\nダークゾーン\nらんたん\nランタン\n光\nひかり"
+
 -- ==========================================================================
 -- Helpers
 -- ==========================================================================
@@ -247,6 +264,32 @@ bernardEvents =
                "Coordinates in the Endless Field...\nEven a mapmaker shudders at such a place."
                "無辺の記憶野の座標か……。\n地図師としては背筋が寒くなるわい。"
              <> Ev.Reference (GameEventID 100101)
+           )
+         , ( Just (read "224")
+           , Ev.Switch
+               [ ( Ev.PartyHasItem (ItemID 221) False
+                 , say picBernard
+                     "Keep this flower with care.\nI know now that Lily is at peace."
+                     "その押し花は大切に持っておいてくれ。\nリリィが今も唄っておると知れただけで十分じゃ。"
+                   <> Ev.Reference (GameEventID 100101)
+                 )
+               , ( Ev.Otherwise
+                 , Ev.ChangeEventFlag 2 (parse' "1")
+                   <> say picBernard
+                        "Lily's pressed flower...\nSo she truly lingered by the B3F canals.\nThank you. Take my old brass compass."
+                        "これはリリィの押し花……。\nやはりB3Fの水路に留まっておったのか。\n礼を言う。わしの古い羅針盤を持っていけ。"
+                   <> Ev.GetItem Ev.All (read "221") True
+                        [ Ev.PlayBGM (EventBGMOnce "getItem")
+                          <> Ev.Message
+                               (EnJp "Received Bernard's Compass."
+                                     "ベルナールの羅針盤を受け取った。")
+                               picBernard
+                          <> Ev.PlayBGM (EventBGM "themeOfSoleil")
+                        , Ev.Message (EnJp "Inventory is full." "荷物が一杯だ。") picBernard
+                        ]
+                   <> Ev.Reference (GameEventID 100101)
+                 )
+               ]
            )
          , ( Nothing
            , say picBernard
@@ -331,7 +374,7 @@ bernardEvents =
                   , say picBernard
                       "This? A torn edge of an old star chart\nI picked up nearby. Take it if you are\nheaded deeper. Fine on B2F knows old charts."
                       "これか。近くで拾った古い星図の切れ端じゃ。\n下へ降りるなら持っていくがよい。\nB2Fのフィーネなら扱い方を知っておるかもしれん。"
-                    <> Ev.GetItem Ev.Leader (read "201") True
+                    <> Ev.GetItem Ev.All (read "201") True
                          [ Ev.PlayBGM (EventBGMOnce "getItem")
                            <> Ev.Message
                                 (EnJp "Received Torn Star Chart A."
@@ -401,6 +444,30 @@ bernardEvents =
          , (kwSearch,     talkReply (GameEventID 100102) picBernard
                             "I am searching for my granddaughter Lily.\nShe vanished on the Night of Ashes."
                             "探しておるのは孫娘のリリィじゃ。\n10年前の《灰の夜》に姿を消したきりでの。")
+         , (kwBuy,        talkReply (GameEventID 100102) picBernard
+                            "I am a mapmaker, not a peddler.\nIf you want wares, see Mordo on B3F."
+                            "わしは地図師であって商人ではない。\n品物が要るならB3Fのモルドに当たれ。")
+         , (kwFlower,     Ev.Switch
+                            [ ( Ev.PartyHasItem (ItemID 224) False
+                              , talkReply (GameEventID 100102) picBernard
+                                  "You have a pressed flower from Lily?\nShow it to me."
+                                  "リリィの押し花を持っておるのか。\nぜひ見せてくれんか。"
+                              )
+                            , ( Ev.Otherwise
+                              , talkReply (GameEventID 100102) picBernard
+                                  "Lily loved pressing wildflowers between pages\nof my old atlases."
+                                  "リリィはよくわしの古い地図帳に\n野の花を挟んで押し花にしておったよ。"
+                              )
+                            ])
+         , (kwFork,       talkReply (GameEventID 100102) picBernard
+                            "A tuning fork? Bellkeepers used them\nto pitch the Belfry's echoes."
+                            "音叉か。鐘守たちが鐘楼の響きを\n確かめるのに使っておった道具じゃ。")
+         , (kwRiddle,     talkReply (GameEventID 100102) picBernard
+                            "Piccolo on B3F loves riddles.\nHe knows the laws of coordinate surveying."
+                            "B3Fのピッコロはなぞなぞ好きでの。\n座標の法則も覚えておるらしい。")
+         , (kwDark,       talkReply (GameEventID 100102) picBernard
+                            "The Belfry on B4F holds pitch-black halls.\nKeep LOMILWA ready before descending."
+                            "B4Fの鐘楼には真っ暗な回廊がある。\n降りるならLOMILWAの備えを忘れるな。")
          , (kwBye,        say picBernard "Watch your step." "足元に気をつけよ。"
                           <> Ev.Reference (GameEventID 100101))
          , ("\n",         Ev.Reference (GameEventID 100101))
@@ -618,6 +685,21 @@ garethEvents =
          , (kwSearch,     talkReply (GameEventID 100202) picGareth
                             "Many vanished on that night.\nCommander Albert himself led the search below."
                             "あの夜、多くの者が行方を絶った。\nアルベルト団長も自ら地下へ捜索に向かわれたのだ。")
+         , (kwBuy,        talkReply (GameEventID 100202) picGareth
+                            "I have nothing to sell.\nGo to Boltac's in Astoria or Mordo on B3F."
+                            "売るものなどない。\n城下町の商店か、B3Fの闇商人に当たれ。")
+         , (kwFlower,     talkReply (GameEventID 100202) picGareth
+                            "Flowers do not bloom in this ashen mausoleum."
+                            "この灰の霊廟に花など咲かぬ。")
+         , (kwFork,       talkReply (GameEventID 100202) picGareth
+                            "A bellkeeper's tuning fork? Ask Elder Olga."
+                            "鐘守の音叉か。オルガ殿の持ち物であろう。")
+         , (kwRiddle,     talkReply (GameEventID 100202) picGareth
+                            "A soldier has no time for jester's riddles."
+                            "道化のなぞなぞに付き合う暇はない。")
+         , (kwDark,       talkReply (GameEventID 100202) picGareth
+                            "Darkness hides ambushes in the B4F Belfry.\nCarry light."
+                            "B4Fの鐘楼には光を呑む暗闇がある。\n明かりの備えを怠るな。")
          , (kwBye,        say picGareth "Go with honor." "武運を祈る。" <> Ev.Reference (GameEventID 100201))
          , ("\n",         Ev.Reference (GameEventID 100201))
          , ("",           talkReply (GameEventID 100202) picGareth
@@ -687,7 +769,7 @@ fineEvents =
                         "復元された星図はすでに持っていますね。"
                     )
                   , ( Ev.Otherwise
-                    , Ev.GetItem Ev.Leader (read "204") True
+                    , Ev.GetItem Ev.All (read "204") True
                         [ Ev.Message
                             (EnJp "Received Restored Star Chart."
                                   "復元された星図を受け取った。")
@@ -733,7 +815,7 @@ fineEvents =
                         "復元された魔物写本はすでに持っていますね。"
                     )
                   , ( Ev.Otherwise
-                    , Ev.GetItem Ev.Leader (read "214") True
+                    , Ev.GetItem Ev.All (read "214") True
                         [ Ev.Message
                             (EnJp "Received Restored Bestiary."
                                   "復元された魔物写本を受け取った。")
@@ -852,6 +934,12 @@ fineEvents =
                    <> Ev.Reference (GameEventID 100301)
                  )
                ]
+           )
+         , ( Just (read "224")
+           , say picFine
+               "Lily's pressed flower...\nMaster Bernard on B1F would cherish this."
+               "リリィちゃんの押し花ですね……。\nB1Fのベルナール先生に見せてあげてください。"
+             <> Ev.Reference (GameEventID 100301)
            )
          , ( Nothing
            , say picFine
@@ -1003,6 +1091,21 @@ fineEvents =
          , (kwSearch,     talkReply (GameEventID 100302) picFine
                             "Everyone down here is looking for something\nlost on the Night of Ashes."
                             "この地下にいる誰もが、《灰の夜》に失われた\n何かを探し続けています。")
+         , (kwBuy,        talkReply (GameEventID 100302) picFine
+                            "I do not sell books or supplies.\nMordo on B3F runs a bazaar stall."
+                            "ここは書庫ですので売買はしていません。\n物資ならB3Fのモルドさんが扱っています。")
+         , (kwFlower,     talkReply (GameEventID 100302) picFine
+                            "A pressed flower... Lily used to leave them\nin the archive's old star books."
+                            "押し花……リリィちゃんがよくこの書庫の\n古い星図帳に挟んでいました。")
+         , (kwFork,       talkReply (GameEventID 100302) picFine
+                            "A silver tuning fork resonates with the Bell.\nElder Olga used to carry one."
+                            "銀の音叉は星鐘と共鳴します。\nかつてオルガ様が持ち歩いていました。")
+         , (kwRiddle,     talkReply (GameEventID 100302) picFine
+                            "Piccolo's riddles on B3F guard an old codex\npage and the coordinate rules for B6F."
+                            "B3Fのピッコロのなぞなぞを解くと、\n古い写本やB6Fの座標の法則を教えてくれます。")
+         , (kwDark,       talkReply (GameEventID 100302) picFine
+                            "B4F has dark corridors that blind the eye.\nLOMILWA or a lantern will help."
+                            "B4Fには視界を奪う暗闇の回廊があります。\nLOMILWAかランタンがあると安心です。")
          , (kwBye,        say picFine "May the stars guide you." "星の導きがありますように。"
                           <> Ev.Reference (GameEventID 100301))
          , ("\n",         Ev.Reference (GameEventID 100301))
