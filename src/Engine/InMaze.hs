@@ -1,5 +1,5 @@
 {-# LANGUAGE TupleSections #-}
-module Engine.InMaze (openCamp) where
+module Engine.InMaze (openCamp, enterWithoutEncount, encountEnemy) where
 
 import PreludeL
 import Control.Monad (when)

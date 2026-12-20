@@ -50,6 +50,19 @@ executables:
     dependencies:
     - hizardry
 
+  hizardry-mcp:
+    main:                Main.hs
+    source-dirs:
+    - mcp
+    - app
+    ghc-options:
+    - -threaded
+    - -rtsopts
+    - -with-rtsopts
+    - --io-manager=native
+    dependencies:
+    - hizardry
+
 tests:
   hizardry-test:
     main:                HspecRunner.hs
