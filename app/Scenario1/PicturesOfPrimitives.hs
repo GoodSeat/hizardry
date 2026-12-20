@@ -146,4 +146,54 @@ txtOf 0051 = -- flame
   ,"###########################################################################"   --   40
   ,"###########################################################################"]  --   41
 
+txtOf 101 = -- Torn Star Chart A (left piece)
+  replicate 11 (replicate 75 ' ') ++
+  [ "                 +=============                                            "
+  , "                 |  ASTRAL                                                 "
+  , "                 |                                                         "
+  , "                 |   [BELL]                                                "
+  , "                 |                                                         "
+  , "                 |    * . . .                                              "
+  , "                 |                                                         "
+  , "                 |   [MEMO]  (-8,                                          "
+  , "                 +=============                                            "
+  ] ++ replicate 20 (replicate 75 ' ')
+
+txtOf 102 = -- Torn Star Chart B (center piece)
+  replicate 11 (replicate 75 ' ') ++
+  [ "                               =============                               "
+  , "                           CHART   *                                       "
+  , "                                 /   \\                                     "
+  , "                                *  O  *                                    "
+  , "                                 \\   /                                     "
+  , "                              . .  *  . .                                  "
+  , "                                   |                                       "
+  , "                                  +15)                                     "
+  , "                               =============                               "
+  ] ++ replicate 20 (replicate 75 ' ')
+
+txtOf 103 = -- Torn Star Chart C (right piece)
+  replicate 11 (replicate 75 ' ') ++
+  [ "                                            =============+                 "
+  , "                                       ENDLESS FIELD     |                 "
+  , "                                                         |                 "
+  , "                                              X = +12    |                 "
+  , "                                              Y =  -7    |                 "
+  , "                                          . . . *        |                 "
+  , "                                                         |                 "
+  , "                                        \"A-SHI-?\"        |                 "
+  , "                                            =============+                 "
+  ] ++ replicate 20 (replicate 75 ' ')
+
+-- 3-piece vertical-diagonal tear masks (left / center / right) so each fragment
+-- remains clearly visible above and below the item-inspection flash box!
+txtOf 111 = -- Charred Codex Mask 1 (left diagonal piece)
+  [ [ if c * 2 + r < 76 then '*' else ' ' | c <- [1..75] ] | r <- [1..40] ]
+
+txtOf 112 = -- Charred Codex Mask 2 (center diagonal piece)
+  [ [ if c * 2 + r >= 76 && c * 2 + r < 104 then '*' else ' ' | c <- [1..75] ] | r <- [1..40] ]
+
+txtOf 113 = -- Charred Codex Mask 3 (right diagonal piece)
+  [ [ if c * 2 + r >= 104 then '*' else ' ' | c <- [1..75] ] | r <- [1..40] ]
+
 txtOf _ = []

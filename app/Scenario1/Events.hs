@@ -1,5 +1,10 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Scenario1.Events where
+module Scenario1.Events
+  ( mazeEvents
+  , eventMap
+  , eventMapDir
+  , eventInspect
+  ) where
 
 import PreludeL
 import qualified Data.Map as Map
@@ -9,263 +14,168 @@ import Data.Primitive
 import Data.Maze
 import Data.Formula
 import Data.PlayEvent
+import Scenario1.NpcDialogs (npcEventsPhase1)
 
 mazeEvents :: Ev.DB
-mazeEvents = Map.fromList [
-      (GameEventID 000100, Ev.Events [
-         Ev.ChangeJob Ev.Leader "Ninja"
+mazeEvents = Map.union npcEventsPhase1 $ Map.fromList
+  [ -- ========================================================================
+    -- Stairs / Transitions
+    -- ========================================================================
+    (GameEventID 10100, Ev.Events
+      [ Ev.Select
+          (EnJp "Stone stairs ascend to Astoria.\nGo up?\n\n(^Y/^N)"
+                "アストリアへ続く上り階段がある。\n登りますか？\n\n(^Y/^N)")
+          Nothing
+          [ ("y", Ev.ReturnCastle)
+          , ("n", Ev.Escape)
+          ]
+      ])
+  , (GameEventID 10110, Ev.Events
+      [ Ev.Select
+          (EnJp "Stone stairs descend to B2F.\nGo down?\n\n(^Y/^N)"
+                "地下2階へ続く石の階段がある。\n降りますか？\n\n(^Y/^N)")
+          Nothing
+          [ ("y", Ev.StairsToLower (-2, 1, 1) <> Ev.End)
+          , ("n", Ev.Escape)
+          ]
+      ])
+  , (GameEventID 10200, Ev.Events
+      [ Ev.Select
+          (EnJp "Stone stairs ascend to B1F.\nGo up?\n\n(^Y/^N)"
+                "地下1階へ続く石の階段がある。\n登りますか？\n\n(^Y/^N)")
+          Nothing
+          [ ("y", Ev.StairsToUpper (12, 13, 0) <> Ev.End)
+          , ("n", Ev.Escape)
+          ]
+      ])
+  , (GameEventID 10210, Ev.Events
+      [ Ev.Message
+          (EnJp "Stone stairs descend into white mist.\nThe path ahead is sealed."
+                "白い霧の立ち込める下り階段がある。\n先へは進めない。")
+          Nothing
       ])
 
-    , (GameEventID 000102, Ev.Events [
-         Ev.ChangeHP Ev.All (parse' "10d10")
+    -- ========================================================================
+    -- B1F: Ashen Mausoleum Monuments
+    -- ========================================================================
+  , (GameEventID 10120, Ev.Events
+      [ Ev.Message
+          (EnJp "An old stone tablet is inscribed:\n'Here sleeps Astoria's Night of Ashes.\nWhen the Astral Bell stopped, time broke.'"
+                "古びた石碑に刻まれている。\n『ここにアストリア《灰の夜》を記す。\n《星鐘》が止みし夜、地下の時空は砕けた。』")
+          Nothing
+      ])
+  , (GameEventID 10121, Ev.Events
+      [ Ev.Message
+          (EnJp "A knights' monument stands in the room.\n'In honor of Albert, Val, and Gareth.\nOur oath: SWEAR BY THE STARS, shield the dawn.'"
+                "小部屋に騎士団の碑文がある。\n『アルベルト、ヴァル、ガレスの名を刻む。\n我らの誓い――「星に誓う」、夜明けを護る。』")
+          Nothing
       ])
 
-    , (GameEventID 010100, Ev.Events [
-         Ev.Select "there is climbing stairs.\n...climbing?\n\n(^Y/^N)" Nothing [
-           ("y", Ev.ReturnCastle), ("n", Ev.Escape)]
-       ])
-    , (GameEventID 020400, Ev.Events [
-         Ev.Select "there is ladder to go down.\n...go down?\n\n(^Y/^N)" Nothing [
-           ("y", Ev.StairsToLower (1, 3, 1) <> Ev.End)
-         , ("n", Ev.Escape)
-         ]
-       ])
-    , (GameEventID 020401, Ev.Events [
-         Ev.Select "there is ladder to go up.\n...go up?\n\n(^Y/^N)" Nothing [
-           ("y", Ev.StairsToUpper (1, 3, 0) <> Ev.End)
-         , ("n", Ev.Escape)
-         ]
-       ])
-
-    , (GameEventID 000401, Ev.Events [
-         Ev.Select "there is ladder to go down.\n...go down?\n\n(^Y/^N)" Nothing [
-           ("y", Ev.StairsToLower (0, 4, 2) <> Ev.End)
-         , ("n", Ev.Escape)
-         ]
-       ])
-    , (GameEventID 000402, Ev.Events [
-         Ev.Select "there is ladder to go up.\n...go up?\n\n(^Y/^N)" Nothing [
-           ("y", Ev.StairsToUpper (0, 4, 1) <> Ev.End)
-         , ("n", Ev.Escape)
-         ]
-       ])
-
-    , (GameEventID 010101, Ev.Events [
-         Ev.Ask "what's your name?" (Just $ Single $ PictureID 1001) [
-           ("werdna", Ev.Message "OH MY GOD!" (Just $ Single $ PictureID 1002))
-         , ("", Ev.Message "who?" (Just $ Single $ PictureID 1001))
-         ]
-       ])
-
-    , (GameEventID 000003, 
-         Ev.Message "綺麗な水だ。"
-         (Just $ List [Clip (Trans 0 (-10) (Single $ PictureID 0002)) (Single $ PictureID 0051), Single (PictureID 0051)])
-      )
-
-    -- like NPC
-    , (GameEventID 010102, 
---       Ev.Message "何者かが近づいてきた。" Nothing
-         Ev.PlayBGM Encounter <> Ev.FlashMessageTime  "    Encounter!!    " (-1000)
-      <> Ev.PlayBGM (EventBGM "themeOfSoleil")
-      <> Ev.MessageT (-15) "私はデバッグ用NPC\n\nHaskellを賛美せよ!!" (Just $ Single $ PictureID 1002)
-      <> Ev.Reference (GameEventID 010104)
-       )
-    , (GameEventID 010104, 
-         Ev.SelectC "デバッグ用NPC" "Party's Option\n\n  ^T)alk\n  ^G)ive Item\n  ^L)eave" (Just $ Single $ PictureID 1002)
-         [("l", Ev.MessageT (-15) "さらばだ！！" (Just $ Single $ PictureID 1002) <> Ev.PlayBGM Ambient <> Ev.Escape)
-         ,("g", Ev.Reference (GameEventID 010105))
-         ,("t", Ev.Reference (GameEventID 010103))
-         ]
-       )
-    , (GameEventID 010105, 
-         Ev.SelectItem "デバッグ用NPC" (Just $ Single $ PictureID 1002)
-         [(Just (read "3")
-              , Ev.MessageT (-15) "私があげた水じゃないか・・・\nまぁ、貰っておくけど。" (Just $ Single $ PictureID 1002)
-             <> Ev.LostItem Ev.Leader (read "3") [Ev.Reference (GameEventID 010105)]
-             <> Ev.Reference (GameEventID 010105))
-         ,(Nothing
-              , Ev.MessageT (-15) "それがどうしたのだ？" (Just $ Single $ PictureID 1002)
-             <> Ev.Reference (GameEventID 010105))
-         ]
-         <> Ev.Reference (GameEventID 010104)
-       )
-    , (GameEventID 010103, Ev.Ask "何について話す？ (say \"bye\" to exit.)" (Just $ Single $ PictureID 1002)
-         [ ("hello\nhi\nこんにちは", Ev.MessageT (-15) "私はデバッグ用NPC\n\nHaskellを賛美せよ!!" (Just $ Single $ PictureID 1002)
-                      <> Ev.Reference (GameEventID 010103))
-         , ("name" , Ev.MessageT (-15) "名前はまだない。" (Just $ Single $ PictureID 1002)
-                  <> Ev.Reference (GameEventID 010103))
-         , ("haskell", Ev.MessageT (-15) "Haskellはこの世界を作っている言語だ。\nつまり神の言語だ!!" (Just $ Single $ PictureID 1002)
-                    <> Ev.Reference (GameEventID 010103))
-         , ("god\n神\nかみ", Ev.MessageT (-15) "まぁ私もよく分からず言っている。" (Just $ Single $ PictureID 1002)
-                    <> Ev.Reference (GameEventID 010103))
-         , ("fight", Ev.MessageT (-15) "私は平和主義者だ。\n戦いは好まない。" (Just $ Single $ PictureID 1002)
-                  <> Ev.Reference (GameEventID 010103))
-         , ("battle", Ev.MessageT (-15) "戦いたいのなら仕方ない。" (Just $ Single $ PictureID 1002)
-                   <> Ev.StartBattle (read "3")
-                      (Ev.PlayBGM TurnOff <>
-                       Ev.MessageT (-15) "暴力反対!" (Just $ Single $ PictureID 1002) <>
-                       Ev.PlayBGM Ambient <>
-                       Ev.Escape
-                       )
-                      (Ev.PlayBGM TurnOff <>
-                       Ev.MessageT (-15) "逃げるくらいなら挑むな。" (Just $ Single $ PictureID 1002) <>
-                       Ev.PlayBGM (EventBGM "themeOfSoleil") <>
-                       Ev.Reference (GameEventID 010103))
-                       )
-         , ("dance"  , Ev.MessageTimeT (-15) "\nそれなら知っている.\n" (Just $ Single $ PictureID 1002) (-500)
-                    <> Ev.MessageTime        "\nそれなら知っている..\n" (Just $ Single $ PictureID 1002) (-500)
-                    <> Ev.MessageTime        "\nそれなら知っている...\n" (Just $ Single $ PictureID 1002) (-500)
-                    <> Ev.MessageTime        "\nWNWSEENE\n\nだ。" (Just $ Single $ PictureID 1002) 500
-                    <> Ev.MessageT (-15) "これをある場所で踏むのだ。" (Just $ Single $ PictureID 1002)
-                    <> Ev.Reference (GameEventID 010103))
-         , ("place" ,  Ev.MessageT (-15) "自分で探すのだ!" (Just $ Single $ PictureID 1002)
-                    <> Ev.Reference (GameEventID 010103))
-         , ("くれ" ,  Ev.MessageT (-15) "強欲な奴だ、これをやろう。" (Just $ Single $ PictureID 1002)
-                    <> Ev.GetItem Ev.Leader (read "3") True [
-                         Ev.PlayBGM (EventBGMOnce "getitem")
-                      <> Ev.Message "あなたは水を手に入れた。"
-                         (Just $ List [Clip (Trans 0 (-10) (Single $ PictureID 0002)) (Single $ PictureID 0051), Single (PictureID 0051), Single (PictureID 1002)])
-                      <> Ev.PlayBGM (EventBGM "themeOfSoleil")
-                       , Ev.MessageT (-15) "お前、もう持てないぞ、強欲すぎるだろ" (Just $ Single $ PictureID 1002)
-                       ]
-                    <> Ev.Reference (GameEventID 010103))
-         , ("みず" ,  Ev.MessageT (-15) "強欲な奴だ、これをやろう。" (Just $ Single $ PictureID 1002)
-                    <> Ev.GetItem Ev.All (read "3") True [
-                         Ev.PlayBGM (EventBGMOnce "getitem")
-                      <> Ev.Message "あなたは水を手に入れた。"
-                         (Just $ List [Clip (Trans 0 (-10) (Single $ PictureID 0002)) (Single $ PictureID 0051), Single (PictureID 0051), Single (PictureID 1002)])
-                      <> Ev.PlayBGM (EventBGM "themeOfSoleil")
-                       , Ev.MessageT (-15) "お前、もう持てないぞ、強欲すぎるだろ" (Just $ Single $ PictureID 1002)
-                       ]
-                    <> Ev.Reference (GameEventID 010103))
-
-         , ("goodbye\nbye", Ev.MessageT (-15) "またいつでも来ると良い!!" (Just $ Single $ PictureID 1002) <> Ev.Reference (GameEventID 010104))
-         , ("castle\nしろ" , Ev.SelectT (-15) "なんだ、城に帰りたいのか？\n(^Y/^N)" (Just $ Single $ PictureID 1002)
-                       [("y",
-                            Ev.MessageTimeT (-15) "\nちょっと待っとれ."   (Just $ Single $ PictureID 1002) (500)
-                         <> Ev.MessageTime        "\nちょっと待っとれ.."  (Just $ Single $ PictureID 1002) (500)
-                         <> Ev.MessageTime        "\nちょっと待っとれ..." (Just $ Single $ PictureID 1002) (500)
-                         <> Ev.MessageTimeT (-10) "\nMAPILO MAHAMA DILOMAT!!" (Just $ Single $ PictureID 1002) 750
-                         <> Ev.MessageTime        "\nMAPILO MAHAMA DILOMAT!! だったかな?" (Just $ Single $ PictureID 1002) 300
-                         <> Ev.PlayBGM Ambient <> Ev.ReturnCastle)
-                       ,("n",
-                           Ev.MessageT (-15) "そうなの?" (Just $ Single $ PictureID 1002) <> Ev.Reference (GameEventID 010103))
-                       ])
-         , ("\n", Ev.MessageT (-15) "またいつでも来ると良い!!" (Just $ Single $ PictureID 1002) <> Ev.Reference (GameEventID 010104))
-         , ("", Ev.MessageT (-15) "それは知らない..." (Just $ Single $ PictureID 1002) <> Ev.Reference (GameEventID 010103))
-         ]
-      )
-
-    -- spell
-    , (GameEventID 070001, 
-         Ev.MessageT 10 "you call me?" (Just $ Single $ PictureID 1002)
-      <> Ev.Select "you call me?\n  ^Y)es  ^N)o" (Just $ Single $ PictureID 1002)
-         [("n", Ev.MessageT (-15) "good by!" (Just $ Single $ PictureID 1002) <> Ev.End)
-         ,("y", Ev.Switch [(Ev.PartyPositionIs [Position E 1 2 0], 
-                            Ev.AsSpell (SpellID 73) <> Ev.MessageT (-15) "how about this spell!?       \n...bye!" (Just $ Single $ PictureID 1002)
-                            )
-                          ,(Ev.Otherwise, Ev.MessageT 10 "this position is Invalid..." (Just $ Single $ PictureID 1002))]
-          )
-         ]
-       )
-    , (GameEventID 070002, 
-         Ev.MessageT 10 "you call me?" (Just $ Single $ PictureID 1002)
-      <> Ev.Select "you call me?\n  ^Y)es  ^N)o" (Just $ Single $ PictureID 1002)
-         [("n", Ev.MessageT (-15) "good by!" (Just $ Single $ PictureID 1002) <> Ev.End)
-         ,("y", Ev.Switch [(Ev.PartyPositionIs [Position E 1 2 0], 
-                            Ev.MessageT (-15) "how about this spell!?       \n...bye!" (Just $ Single $ PictureID 0) <> Ev.ReturnCastle
-                            )
-                          ,(Ev.Otherwise, Ev.MessageT 10 "this position is Invalid..." (Just $ Single $ PictureID 1002))]
-          )
-         ]
-       )
-
-    -- dance event on (1, 5, 0)
-    --         WNWSE->NE
-    --    step:123456 78
-    -- reset flags
-    , (GameEventID 01050100, Ev.Events [
-         Ev.ChangeEventFlag 1 (parse' "0")
-       , Ev.ChangeEventFlag 2 (parse' "0")
-       ])
-    -- dance stap1, 3
-    , (GameEventID 01050101, Ev.Switch [
-         ( Ev.FormulaCheckParty (parse' "(evf.1=2)*100")
-         , Ev.ChangeEventFlag 1 (parse' "3")
-         ),
-         ( Ev.Otherwise
-         , Ev.ChangeEventFlag 1 (parse' "1")
-         )
+    -- ========================================================================
+    -- B2F: Clockwork Archive Guide Tablet, Hidden Door & Secret Vault
+    -- ========================================================================
+  , (GameEventID 10220, Ev.Events
+      [ Ev.Message
+          (EnJp "A plaque hangs on the shelf.\n'View the west shelves from above.\nInspect the east wall where the arrow points.'"
+                "書棚に案内板が掛けられている。\n『西の書棚を上から見渡せ。\n矢印の先、東端の壁を調べよ。』")
+          Nothing
       ])
-    -- dance stap2
-    , (GameEventID 01050102, Ev.Switch [
-         ( Ev.FormulaCheckParty (parse' "(evf.1=1)*100")
-         , Ev.ChangeEventFlag 1 (parse' "2")
-         ),
-         ( Ev.Otherwise, Ev.Reference (GameEventID 01050100))
-       ])
-    -- dance stap4
-    , (GameEventID 01050103, Ev.Switch [
-         ( Ev.FormulaCheckParty (parse' "(evf.1=3)*100")
-         , Ev.ChangeEventFlag 1 (parse' "4")
-         ),
-         ( Ev.Otherwise, Ev.Reference (GameEventID 01050100))
-       ])
-    -- dance stap5
-    , (GameEventID 01050104, Ev.Switch [
-         ( Ev.FormulaCheckParty (parse' "(evf.1=4)*100")
-         , Ev.ChangeEventFlag 1 (parse' "5")
-         ),
-         ( Ev.Otherwise, Ev.Reference (GameEventID 01050100))
-       ])
-    -- dance stap6,8
-    , (GameEventID 01050105, Ev.Switch [
-         ( Ev.FormulaCheckParty (parse' "(evf.1=5)*100")
-         , Ev.ChangeEventFlag 1 (parse' "6")
-         ),
-         ( Ev.FormulaCheckParty (parse' "(evf.1=7)*100")
-         , Ev.Events [
-             Ev.Message "Your dance is NICE!!!" (Just $ Single $ PictureID 1002)
-           , Ev.Reference (GameEventID 01050100)
-         ]
-         ),
-         ( Ev.Otherwise, Ev.Reference (GameEventID 01050100))
-       ])
-    -- dance stap7
-    , (GameEventID 01050106, Ev.Switch [
-         ( Ev.FormulaCheckParty (parse' "(evf.1=6)*100")
-         , Ev.ChangeEventFlag 1 (parse' "7")
-         ),
-         ( Ev.Otherwise, Ev.Reference (GameEventID 01050100))
-       ])
-
-    -- find secret door
-    , (GameEventID 03000101, Ev.ChangeEventFlag 2 (parse' "1") <> Ev.Message "Wow!?" Nothing)
-    , (GameEventID 02010101, Ev.Switch [
-         ( Ev.FormulaCheckParty (parse' "(evf.2=0)*100"), Ev.ChangeEventFlag 2 (parse' "1") <> Ev.Message "You found door." Nothing)
-        ,( Ev.Otherwise, Ev.Message "You found nothing." Nothing)
+  , (GameEventID 10221, Ev.Switch
+      [ ( Ev.FormulaCheckParty (parse' "(evf.3=0)*100")
+        , Ev.ChangeEventFlag 3 (parse' "1")
+          <> Ev.PlaySoundEffect KickDoor
+          <> Ev.Message
+               (EnJp "A brass gear is recessed in the east wall.\nYou press it. A door opens to the east."
+                     "東の壁に真鍮の歯車が埋め込まれている。\n押し込むと、東の壁に扉が開いた。")
+               Nothing
+        )
+      , ( Ev.Otherwise
+        , Ev.Message
+            (EnJp "The gear in the wall has already been pressed."
+                  "壁の歯車はすでに押し込まれている。")
+            Nothing
+        )
       ])
-      ]
+  , (GameEventID 10222, Ev.Switch
+      [ ( Ev.And
+            [ Ev.Or [Ev.PartyHasItem (ItemID 202) False, Ev.PartyHasItem (ItemID 204) False]
+            , Ev.Or [Ev.PartyHasItem (ItemID 211) False, Ev.PartyHasItem (ItemID 214) False]
+            ]
+        , Ev.Message
+            (EnJp "Nothing remains on the lectern."
+                  "書見台には何もない。")
+            Nothing
+        )
+      , ( Ev.Otherwise
+        , Ev.Events
+            [ Ev.Message
+                (EnJp "Old parchment lies on a dusty lectern."
+                      "埃をかぶった書見台に古い紙片がある。")
+                Nothing
+            , Ev.Switch
+                [ ( Ev.Or [Ev.PartyHasItem (ItemID 202) False, Ev.PartyHasItem (ItemID 204) False]
+                  , Ev.Events []
+                  )
+                , ( Ev.Otherwise
+                  , Ev.GetItem Ev.Leader (read "202") True
+                      [ Ev.PlayBGM (EventBGMOnce "getItem")
+                        <> Ev.Message
+                             (EnJp "You picked up Torn Star Chart B."
+                                   "破れた星図の欠片Bを拾った。")
+                             (Just $ List [Single (PictureID 102), Single (PictureID 51)])
+                        <> Ev.PlayBGM Ambient
+                      , Ev.Message
+                          (EnJp "The leader's pack is full."
+                                "先頭の荷物が一杯だ。")
+                          Nothing
+                      ]
+                  )
+                ]
+            , Ev.Switch
+                [ ( Ev.Or [Ev.PartyHasItem (ItemID 211) False, Ev.PartyHasItem (ItemID 214) False]
+                  , Ev.Events []
+                  )
+                , ( Ev.Otherwise
+                  , Ev.GetItem Ev.Leader (read "211") True
+                      [ Ev.PlayBGM (EventBGMOnce "getItem")
+                        <> Ev.Message
+                             (EnJp "You picked up Charred Codex 1."
+                                   "焼け焦げた写本1を拾った。")
+                             (Just $ List [Clip (Single (PictureID 1144)) (Single (PictureID 111)), Single (PictureID 51)])
+                        <> Ev.PlayBGM Ambient
+                      , Ev.Message
+                          (EnJp "The leader's pack is full."
+                                "先頭の荷物が一杯だ。")
+                          Nothing
+                      ]
+                  )
+                ]
+            ]
+        )
+      ])
+  ]
 
 eventMap :: Map.Map Coord GameEventID
-eventMap = Map.fromList [
-      ((0, 0, 0), GameEventID 010100)
-    , ((1, 3, 0), GameEventID 020400)
-    , ((1, 3, 1), GameEventID 020401)
-    , ((0, 4, 1), GameEventID 000401)
-    , ((0, 4, 2), GameEventID 000402)
-    , ((0, 0, 1), GameEventID 010101)
-    , ((3, 0, 1), GameEventID 010102)
-    ]
+eventMap = Map.fromList
+  [ -- B1F (z = 0)
+    ((0,  0, 0), GameEventID 10100)  -- Stairs up to Astoria
+  , ((2,  2, 0), GameEventID 100100) -- NPC #1: Bernard
+  , ((6,  6, 0), GameEventID 10120)  -- Central Mausoleum Tablet
+  , ((2, 12, 0), GameEventID 10121)  -- Knights' Monument (oath hint)
+  , ((12,11, 0), GameEventID 100200) -- NPC #2: Gareth's Checkpoint
+  , ((12,13, 0), GameEventID 10110)  -- Stairs down to B2F
+    -- B2F (z = 1)
+  , ((-2, 1, 1), GameEventID 10200)  -- Stairs up to B1F
+  , ((7,  6, 1), GameEventID 10220)  -- Archive Guide Tablet
+  , ((8,  6, 1), GameEventID 100300) -- NPC #3: Fine the Archivist
+  , ((18, 6, 1), GameEventID 10222)  -- Secret Vault (Star Chart B + Charred Codex 1)
+  , ((18,10, 1), GameEventID 10210)  -- Stairs down to B3F (Phase 2)
+  ]
 
 eventMapDir :: Map.Map Position GameEventID
-eventMapDir = Map.fromList [
-      (Position W 0 4 0, GameEventID 01050101)
-    , (Position N 0 4 0, GameEventID 01050102)
-    , (Position S 0 4 0, GameEventID 01050103)
-    , (Position E 0 4 0, GameEventID 01050104)
-    , (Position E 1 4 0, GameEventID 01050105)
-    , (Position N 1 4 0, GameEventID 01050106)
-    , (Position W 3 0 0, GameEventID 03000101)
-    ]
+eventMapDir = Map.empty
 
+eventInspect :: Map.Map Position GameEventID
+eventInspect = Map.fromList
+  [ (Position E 17 6 1, GameEventID 10221) -- Inspect East at B2F (17, 6) -> opens secret vault
+  ]

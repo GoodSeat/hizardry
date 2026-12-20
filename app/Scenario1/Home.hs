@@ -70,27 +70,28 @@ initScenario = return (s, w)
         , enableMinimapType   = [Disable, Normal, AlwaysN]
         }
     s = InitScenario {
-          initScenarioName     = "Scenario1"
+          initScenarioName     = "EchoesOfTheEndless"
         , initScenarioVersion  = [0,1,0,0]
         , initScenarioOption   = option
-        , initEnteringMazeMessage = "\n\n  *** Entering Proving Grounds of the Mad Overlord... *** \n\n\n"
+        , initEnteringMazeMessage = "\n\n  *** 忘却の星鐘 ― Echoes of the Endless *** \n\n\n"
         , initRacies           = SampleRacies.racies
         , initJobs             = SampleJobs.jobs
         , initMazes            = [
-              ("B1F", Just ((0, 0), (40, 40)), SampleMaze.maze1F)
---          , ("B2F", Just ((0, 0), (26, 25)), SampleMaze.maze2F)
-            , ("B2F", Just ((-1, -2), (7, 7)), SampleMaze.maze2F)
-            , ("B3F", Nothing, const $ Grid (Passage, Passage, Passage, Passage) [])
+              ("B1F: 灰の霊廟",         Just ((0, 0),  (14, 14)), SampleMaze.maze1F)
+            , ("B2F: 時計仕掛けの書庫", Just ((-4, 0), (24, 12)), SampleMaze.maze2F)
             ]
         , initEncountMap       = Map.fromList []
         , initRoomBattleMap    = Map.fromList [
-              ((25, 25, 0), (75, [EnemyID 1, EnemyID 2]))
+              ((5,  9, 0), (75, [EnemyID 2, EnemyID 3, EnemyID 8, EnemyID 9]))
+            , ((10, 3, 0), (75, [EnemyID 4, EnemyID 5, EnemyID 7, EnemyID 11]))
+            , ((14, 2, 1), (75, [EnemyID 21, EnemyID 22, EnemyID 23, EnemyID 28, EnemyID 29]))
+            , ((14, 9, 1), (75, [EnemyID 24, EnemyID 25, EnemyID 30, EnemyID 31, EnemyID 32]))
             ]
         , initRoomDefine       = []
         , initMazeEvents       = SampleEvents.mazeEvents
         , initEventMap         = SampleEvents.eventMap
         , initEventMapDir      = SampleEvents.eventMapDir
-        , initEventInspect     = Map.fromList [ (Position E 1 1 0, GameEventID 02010101) ]
+        , initEventInspect     = SampleEvents.eventInspect
         , initEnemies          = SampleEnemies.enemies
         , initSpells           = SampleSpells.spells
         , initItems            = SampleItems.items
@@ -131,7 +132,10 @@ initScenario = return (s, w)
                                ,ItemInf (ItemID 70) True  -- SMALL SHIELD
                                ,ItemInf (ItemID 1) False  -- POTION OF DIOS
                                ]
-        , Character.equips   = []
+        , Character.equips   = [ItemInf (ItemID 13) True
+                               ,ItemInf (ItemID 52) True
+                               ,ItemInf (ItemID 70) True
+                               ]
 
         , Character.spells   = []
         , Character.mp       = (replicate 7 0, replicate 7 0)
@@ -145,6 +149,9 @@ initScenario = return (s, w)
         , Character.items    = [ItemInf (ItemID 12) True  -- SHORT SWORD
                                ,ItemInf (ItemID 51) True  -- LEATHER ARMOR
                                ]
+        , Character.equips   = [ItemInf (ItemID 12) True
+                               ,ItemInf (ItemID 51) True
+                               ]
         }
     testChara3 = testChara1 {
           Character.name     = "SAM1"
@@ -156,6 +163,9 @@ initScenario = return (s, w)
         , Character.alignment= Character.N
         , Character.items    = [ItemInf (ItemID 18) True  -- KATANA
                                ,ItemInf (ItemID 51) True  -- LEATHER ARMOR
+                               ]
+        , Character.equips   = [ItemInf (ItemID 18) True
+                               ,ItemInf (ItemID 51) True
                                ]
         , Character.spells   = []
         , Character.mp       = (replicate 7 0, replicate 7 0)
@@ -173,6 +183,9 @@ initScenario = return (s, w)
                                ,ItemInf (ItemID 51) True  -- LEATHER ARMOR
                                ,ItemInf (ItemID 1) False  -- POTION OF DIOS
                                ]
+        , Character.equips   = [ItemInf (ItemID 14) True
+                               ,ItemInf (ItemID 51) True
+                               ]
         , Character.spells   = [SpellID 111, SpellID 112] -- KALKI, DIOS
         , Character.mp       = (replicate 7 2, replicate 7 2)
         , Character.maxmp    = (replicate 7 2, replicate 7 2)
@@ -187,6 +200,9 @@ initScenario = return (s, w)
         , Character.items    = [ItemInf (ItemID 10) True  -- DAGGER
                                ,ItemInf (ItemID 51) True  -- LEATHER ARMOR
                                ]
+        , Character.equips   = [ItemInf (ItemID 10) True
+                               ,ItemInf (ItemID 51) True
+                               ]
         }
     testChara6 = testChara1 {
           Character.name     = "MAG1"
@@ -198,7 +214,10 @@ initScenario = return (s, w)
         , Character.items    = [ItemInf (ItemID 11) True  -- STAFF
                                ,ItemInf (ItemID 50) True  -- ROBES
                                ]
-        , Character.spells   = [SpellID 11, SpellID 14] -- HALITO, KATINO
+        , Character.equips   = [ItemInf (ItemID 11) True
+                               ,ItemInf (ItemID 50) True
+                               ]
+        , Character.spells   = [SpellID 11, SpellID 13, SpellID 14] -- HALITO, KATINO, DUMAPIC
         , Character.mp       = (replicate 7 2, replicate 7 2)
         , Character.maxmp    = (replicate 7 2, replicate 7 2)
         }
@@ -206,16 +225,20 @@ initScenario = return (s, w)
 modScenario :: Scenario -> Scenario
 modScenario s = s {
       mazes = \z -> do
-       flg2 <- evFlag 2
-       if z == 0 && flg2 == 1
-         then return $ Just ("B1F", Just ((0, 0), (40, 40)), SampleMaze.maze1F')
-         else orgMazes z
-    , encountMap = \c -> if thd3 c == 0 then -- B1F
-                           if      fst3 c + snd3 c < 10 then Just (3, [EnemyID x | x <- [1..4]])
-                           else if fst3 c + snd3 c < 20 then Just (3, [EnemyID x | x <- [1..8]])
-                           else                              Just (3, [EnemyID x | x <- [1..9]])
-                         else 
-                           orgEncountMap c 
+       flg1 <- evFlag 1
+       flg3 <- evFlag 3
+       if      z == 0 && flg1 >= 1
+         then return $ Just ("B1F: 灰の霊廟", Just ((0, 0), (14, 14)), SampleMaze.maze1F')
+       else if z == 1 && flg3 >= 1
+         then return $ Just ("B2F: 時計仕掛けの書庫", Just ((-4, 0), (24, 12)), SampleMaze.maze2F')
+       else orgMazes z
+    , encountMap = \c -> case thd3 c of
+        0 -> if      fst3 c + snd3 c < 8  then Just (6, [EnemyID x | x <- [1..4]])
+             else if fst3 c + snd3 c < 16 then Just (7, [EnemyID x | x <- [1..8]])
+             else                              Just (8, [EnemyID x | x <- [4..11]])
+        1 -> if fst3 c < 8 then Just (7, [EnemyID x | x <- [21..29]])
+                           else Just (8, [EnemyID x | x <- [21..32]])
+        _ -> orgEncountMap c
     }
   where
     orgMazes      = mazes s
