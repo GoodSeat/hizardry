@@ -200,12 +200,15 @@ selectBattleCommand i cmds con surprise = GameAuto $ do
             return $ Chara.canUse c def && identified inf
       let next a  = selectBattleCommand (i + 1) ((cid, a) : cmds) con surprise
           cancel  = selectBattleCommand i cmds con surprise
-      msgItem <- switchL (EnJp ("Select item (" ++ textItemCandidate c ++ ")  ^L)eave")
-                               ("アイテムを選択(" ++ textItemCandidate c ++ ")  ^L)離れる"))
+      msgItem    <- switchL (EnJp ("Select item (" ++ textItemCandidate c ++ ")  ^L)eave")
+                                  ("アイテムを選択(" ++ textItemCandidate c ++ ")  ^L)離れる"))
+      msgInspect <- switchL (EnJp "^R)ead Spell   ^?)Check Item   ^L)eave `[`E`S`C`]"
+                                  "^R)呪文書を読む  ^?)アイテム確認  ^L)離れる `[`E`S`C`]")
+      inENG      <- switchL (EnJp True False)
       if isCantFight c then
         run $ next CantMove
       else
-        let inspect = selectEsc (showStatus cid "^R)ead Spell   ^?)Check Item   ^L)eave `[`E`S`C`]")
+        let inspect = selectEsc (showStatus cid msgInspect)
                                 [(Key "l", cancel)
                                 ,(Key "r", readSpell inspect cid)
                                 ,(Key "\16128", selectItem (const $ showStatus cid msgItem) (const $ return True) checkItem c cancel)
@@ -229,16 +232,23 @@ selectBattleCommand i cmds con surprise = GameAuto $ do
                   ,( Key "\ESC", events [None] cancel, True)
                   ,( Key "b", with [resetCommand] $ selectBattleCommand (i - 1) (drop 1 cmds) con surprise, i > 1)
                   ]
-            toMsg cmd = case cmd of Chara.Fight          -> if Chara.Ambush `elem` cs' then "^F)ight\n" else "^F)ight`*\n"
-                                    Chara.Spell          -> "^S)pell\n"
-                                    Chara.Hide           -> if Chara.Fight `elem` cs' then "^H)ide\n" else"^H)ide`*\n" 
-                                    Chara.Ambush         -> "^A)mbush`*\n"
-                                    Chara.Dispell _      -> "^D)ispell\n"
-                                    Chara.Run            -> "^R)un\n"
-                                    Chara.Parry          -> if Chara.Fight `elem` cs' || Chara.Hide `elem` cs' || Chara.Ambush `elem` cs' then "^P)arry\n" else "^P)arry`*\n"
-                                    Chara.UseItem        -> "^U)se Item\n"
-                                    Chara.EnableWhen _ _ -> error "logic error"
-        in run $ selectWhen1 (battleCommand $ Chara.name c ++ "'s Option\n\n" ++ concatMap toMsg cs' ++ (if i == 1 then "" else "^B)ack\n")) cms
+            toMsg cmd = case cmd of
+              Chara.Fight          -> let lbl = if inENG then "^F)ight" else "^F)戦う"
+                                      in if Chara.Ambush `elem` cs' then lbl ++ "\n" else lbl ++ "`*\n"
+              Chara.Spell          -> if inENG then "^S)pell\n"    else "^S)呪文\n"
+              Chara.Hide           -> let lbl = if inENG then "^H)ide" else "^H)隠れる"
+                                      in if Chara.Fight `elem` cs' then lbl ++ "\n" else lbl ++ "`*\n"
+              Chara.Ambush         -> if inENG then "^A)mbush`*\n" else "^A)奇襲`*\n"
+              Chara.Dispell _      -> if inENG then "^D)ispell\n"  else "^D)解呪\n"
+              Chara.Run            -> if inENG then "^R)un\n"      else "^R)逃げる\n"
+              Chara.Parry          -> let lbl = if inENG then "^P)arry" else "^P)防御"
+                                      in if Chara.Fight `elem` cs' || Chara.Hide `elem` cs' || Chara.Ambush `elem` cs'
+                                           then lbl ++ "\n" else lbl ++ "`*\n"
+              Chara.UseItem        -> if inENG then "^U)se Item\n" else "^U)アイテム\n"
+              Chara.EnableWhen _ _ -> error "logic error"
+            hdr  = if inENG then Chara.name c ++ "'s Option\n\n" else Chara.name c ++ " の行動\n\n"
+            back = if i == 1 then "" else if inENG then "^B)ack\n" else "^B)戻る\n"
+        in run $ selectWhen1 (battleCommand $ hdr ++ concatMap toMsg cs' ++ back) cms
   where
     toValidCommand :: Chara.Character -> Chara.BattleCommand -> GameState [Chara.BattleCommand]
     toValidCommand c (Chara.EnableWhen cmd judge) = do
@@ -260,16 +270,20 @@ selectFightTarget c fts next cancel = GameAuto $ do
     let cmds = cmdNumsWhen (length ess) $ \i -> ((next . Fight . toEnemyLine) i, toEnemyLine i `elem` fts)
         minl = enemyLineToNum $ minimum fts
         maxl = enemyLineToNum $ maximum fts
+    msg <- switchL (EnJp ("Target group?\n(^" ++ show minl ++ "`*~^" ++ show maxl ++ ")\n\n^L)eave `[`E`S`C`]")
+                         ("どのグループを攻撃？\n(^" ++ show minl ++ "`*~^" ++ show maxl ++ ")\n\n^L)戻る `[`E`S`C`]"))
     run $ if length ess == 1 || Item.targetRange wattr == Item.ToAll then next (Fight L1)
-          else selectWhen1 (battleCommand $ "Target group?\n(^" ++ show minl ++ "`*~^" ++ show maxl ++ ")\n\n^L)eave `[`E`S`C`]")
+          else selectWhen1 (battleCommand msg)
                            (cmds ++ [(Key "l", cancel, True), (Key "\ESC", cancel, True)])
 
 selectDispellTarget :: Chara.Character -> Formula -> (Action -> GameMachine) -> GameMachine -> GameMachine
 selectDispellTarget c f next cancel = GameAuto $ do
     el <- length <$> lastEnemies
     let cmds = cmdNums el (next . Dispell f . toEnemyLine)
+    msg <- switchL (EnJp ("Target group?\n(^1`*~^" ++ show el ++ ")\n\n^L)eave `[`E`S`C`]")
+                         ("どのグループを解呪？\n(^1`*~^" ++ show el ++ ")\n\n^L)戻る `[`E`S`C`]"))
     run $ if el == 1 then next (Dispell f L1)
-          else select1 (battleCommand $ "Target group?\n(^1`*~^" ++ show el ++ ")\n\n^L)eave `[`E`S`C`]")
+          else select1 (battleCommand msg)
                        (cmds ++ [(Key "l", cancel), (Key "\ESC", cancel)])
 
 tryRun :: Chara.Character -> Condition -> Maybe Surprise -> GameMachine
@@ -281,9 +295,10 @@ tryRun c con surprised = GameAuto $ do
     let canFlee = all (Enemy.enableRun . Enemy.define) es
     suc <- if isJust surprised then return True
            else happens =<< evalWith m . parse' =<< asks (fleeSucceedProb . scenarioFormulas)
-    let bm = Chara.name c ++ " flees."
+    bm      <- switchL (EnJp (Chara.name c ++ " flees.") (Chara.name c ++ " たちは逃げ出した。"))
+    failMsg <- switchL (EnJp "\n\nBut failed!!" "\n\nしかし逃げ切れなかった！")
     if suc && canFlee then run $ events [msgF bm] (afterRun con)
-                      else run $ events [msgF bm, msgF $ bm ++ "\n\nBut failed!!"] (startProgressBattle [] con surprised)
+                      else run $ events [msgF bm, msgF $ bm ++ failMsg] (startProgressBattle [] con surprised)
 
 resetCommand :: GameState ()
 resetCommand = do
@@ -293,29 +308,32 @@ resetCommand = do
 updateCommand :: [(CharacterID, Action)] -> GameState ()
 updateCommand [] = return ()
 updateCommand ((cid, act):cs) = do
-    let s = toS act
+    s <- switchL (toS act)
     c <- characterByID cid
     unless (null s) $ updateCharacterWith cid (addStatusError (Command s))
     updateCommand cs
   where
-    toS (Fight _)     = "Fight"
-    toS (Dispell _ _) = "Dispell"
-    toS (Spell s _)   = s
-    toS Hide          = "Hide"
-    toS (Ambush _)    = "Ambush"
-    toS Parry         = "Parry"
-    toS (UseItem _ _) = "Item"
-    toS _             = ""
+    toS (Fight _)     = EnJp "Fight"   "戦う"
+    toS (Dispell _ _) = EnJp "Dispell" "解呪"
+    toS (Spell s _)   = EnJp s s
+    toS Hide          = EnJp "Hide"    "隠れる"
+    toS (Ambush _)    = EnJp "Ambush"  "奇襲"
+    toS Parry         = EnJp "Parry"   "防御"
+    toS (UseItem _ _) = EnJp "Item"    "アイテム"
+    toS _             = EnJp ""        ""
 
 
 confirmBattle :: [(CharacterID, Action)]
               -> Condition
               -> Maybe Surprise
               -> GameMachine
-confirmBattle cmds con surprise = select1 (battleCommand "Are you OK?\n\n^F)ight`*\n^T)ake Back")
-                                 [(Key "f", startProgressBattle cmds con surprise)
-                                 ,(Key "t", selectBattleCommand 1 [] con surprise)
-                                 ]
+confirmBattle cmds con surprise = GameAuto $ do
+    msg <- switchL (EnJp "Are you OK?\n\n^F)ight`*\n^T)ake Back"
+                         "これでよろしいですか？\n\n^F)戦う`*\n^T)やり直す")
+    run $ select1 (battleCommand msg)
+                  [(Key "f", startProgressBattle cmds con surprise)
+                  ,(Key "t", selectBattleCommand 1 [] con surprise)
+                  ]
 
 -- ==========================================================================
 
@@ -339,12 +357,13 @@ nextTurn con = GameAuto $ do
 
     msgF <- messageF
     (msgs1, ess') <- (\(a, b, _) -> (a, b)) <$> foldM (\(msgac, ess0, l) e -> do
-                         mf <- happens $ Enemy.moveFrontProb $ Enemy.define (head e)
-                         en <- switchL $ nameOf (head e)
+                         mf      <- happens $ Enemy.moveFrontProb $ Enemy.define (head e)
+                         en      <- switchL $ nameOf (head e)
+                         stepMsg <- switchL (EnJp (en ++ " has stepped forward.") (en ++ " が前に出てきた。"))
                          return $ if l <= 0 || not mf then
                            (msgac, ess0, l + 1)
                          else
-                           (msgac ++ [msgF $ en ++ " has stepped forward."], [ess0 !! l] ++ take l ess0 ++ drop (l + 1) ess0, l + 1)
+                           (msgac ++ [msgF stepMsg], [ess0 !! l] ++ take l ess0 ++ drop (l + 1) ess0, l + 1)
                      ) ([], ess, 0) ess
 
     ess'' <- tryDetermineEnemies ess'
@@ -359,8 +378,9 @@ nextTurn con = GameAuto $ do
       return $ hasStatusError c Found /= hasStatusError c' Found
 
     msgs2 <- forM fcs $ \cid -> do
-      cn <- switchL . nameOf =<< characterByID cid
-      return $ msgF (cn ++ " was found by enemies.")
+      cn       <- switchL . nameOf =<< characterByID cid
+      foundMsg <- switchL (EnJp (cn ++ " was found by enemies.") (cn ++ " は敵に見つかってしまった。"))
+      return $ msgF foundMsg
 
     sortPartyAutoWith (defaultOrder con)
 
@@ -394,7 +414,9 @@ wonBattle con = GameAuto $ do
     let e  = gotExps con `div` length ps
         ft = isRoomBattle con && (dropGold con > 0 || not (null $ dropItems con))
     forM_ ps $ flip updateCharacterWith (Chara.getExp e)
-    run $ events [withBGM WinBattle $ message $ "Each survivor got " ++ show e ++ " E.P."]
+    epMsg <- switchL (EnJp ("Each survivor got " ++ show e ++ " E.P.")
+                           ("生存者はそれぞれ " ++ show e ++ " の経験値を得た。"))
+    run $ events [withBGM WinBattle $ message epMsg]
                  (if ft then findTreasureChest con else findTreasures con)
 
 findTreasureChest :: Condition -> GameMachine
@@ -468,9 +490,10 @@ act escape (ByEnemies l e a) next = GameAuto $ do
                 Nothing -> run $ asSpell castUnknown "?" (Right e') (Left cp) next
 
           Enemy.Breath f attrs   -> do
-              ps <- party <$> world
-              ts <- castDamageSpell f attrs (Right e') (Left $ toPartyPos <$> [1..length ps])
-              let acc (_, t, d, _) = let msg = (en ++ " spit out a breath.\n") ++ t
+              ps        <- party <$> world
+              ts        <- castDamageSpell f attrs (Right e') (Left $ toPartyPos <$> [1..length ps])
+              breathHdr <- switchL (EnJp (en ++ " breathes!\n") (en ++ " はブレスを吐いた！\n"))
+              let acc (_, t, d, _) = let msg = breathHdr ++ t
                                      in if d then toEffect True msg else events [msgF msg] 
               run $ foldr acc (with (fst4 <$> ts) next) ((undefined, "", False, False) : ts)
 
@@ -486,13 +509,15 @@ act escape (ByEnemies l e a) next = GameAuto $ do
                   nes' = (\ei -> ei { Enemy.noID = noID', Enemy.determined = Enemy.determined e' }) <$> nes
                   ess'' = take (l - 1) ess ++ [(ess !! (l - 1)) ++ nes'] ++ drop l ess
               moveToBattle ess''
-              let msg1 = en ++ " called for backup."
-                  msg2 = if null nes' then " -- but, no one came." else " -- and the backup arrived."
+              msg1 <- switchL (EnJp (en ++ " called for backup.") (en ++ " は仲間を呼んだ。"))
+              msg2 <- switchL (if null nes' then EnJp " -- but no one came." " しかし誰も来なかった。"
+                                            else EnJp " -- and backup arrived!" " 仲間が現れた！")
               run $ events [msgF msg1, msgF (unlines [msg1, msg2])] next
 
           Enemy.Run              -> do
               updateEnemy e' $ const e' { Enemy.hp = 0 }
-              run $ events [msgF $ en ++ " flees."] next
+              runMsg <- switchL (EnJp (en ++ " flees.") (en ++ " は逃げ出した。"))
+              run $ events [msgF runMsg] next
 
 
 -- ==========================================================================

@@ -129,6 +129,24 @@ toStatusText ss = let ss' = sort ss; ts = filter (not . null) (t <$> ss') in
     t Lost        = "消失"
     t _           = ""
 
+toStatusTextEN :: [StatusError] -> String
+toStatusTextEN ss = let ss' = sort ss; ts = filter (not . null) (t <$> ss') in
+    if null ts then ""
+    else if any (`areSameStatusError` Command "") ss then head ts
+    else intercalate "/" ts
+  where
+    t (Command s) = s
+    t Silence     = "SILNT"
+    t (Poison _)  = "POISN"
+    t (Fear _)    = "FEAR"
+    t Sleep       = "SLEEP"
+    t Paralysis   = "PARAL"
+    t Stoned      = "STONE"
+    t Dead        = "DEAD"
+    t Ash         = "ASH"
+    t Lost        = "LOST"
+    t _           = ""
+
 
 -- | define of character's parameter.
 data Parameter = Parameter {

@@ -23,25 +23,25 @@ import qualified Data.Items as Item
 
 
 statusErrorMessage :: StatusError -> GameState String
-statusErrorMessage Silence    = switchL $ EnJp " become unable to speak !"
+statusErrorMessage Silence    = switchL $ EnJp " became unable to speak!"
                                                " は発声できなくなった !"
-statusErrorMessage Paralysis  = switchL $ EnJp " is paralyzed !"
+statusErrorMessage Paralysis  = switchL $ EnJp " is paralyzed!"
                                                " は麻痺してしまった !"
-statusErrorMessage Stoned     = switchL $ EnJp " become petrified !"
+statusErrorMessage Stoned     = switchL $ EnJp " became petrified!"
                                                " は石化してしまった !"
-statusErrorMessage (Poison _) = switchL $ EnJp " is poisoned !"
+statusErrorMessage (Poison _) = switchL $ EnJp " is poisoned!"
                                                " は毒に冒された !"
-statusErrorMessage (Fear _)   = switchL $ EnJp " is horrified !"
+statusErrorMessage (Fear _)   = switchL $ EnJp " is horrified!"
                                                " は恐怖した !"
-statusErrorMessage Sleep      = switchL $ EnJp " is fell asleep !"
+statusErrorMessage Sleep      = switchL $ EnJp " fell asleep!"
                                                " は眠ってしまった !"
-statusErrorMessage (Drain n)  = switchL $ EnJp (" is drained " ++ show n ++ " Level !")
+statusErrorMessage (Drain n)  = switchL $ EnJp (" is drained " ++ show n ++ (if n == 1 then " level!" else " levels!"))
                                                (" は " ++ show n ++ " レベル下げられた !")
-statusErrorMessage Dead       = switchL $ EnJp " is decapitated !"
+statusErrorMessage Dead       = switchL $ EnJp " is decapitated!"
                                                " は首をはねられた !"
-statusErrorMessage Ash        = switchL $ EnJp " became to ash !"
+statusErrorMessage Ash        = switchL $ EnJp " turned to ash!"
                                                " は灰になってしまった !"
-statusErrorMessage Lost       = switchL $ EnJp " is losted !"
+statusErrorMessage Lost       = switchL $ EnJp " was lost forever!"
                                                " は消失した !"
 
 -- =================================================================================
@@ -304,7 +304,7 @@ selectItem' cancelKey msgForSelect isTarget next c cancel = GameAuto $ do
     let msg = (\(t, inf) -> Chara.itemPosToText t ++ ")" ++ switchL' l (nameOf inf)) <$> cs
         next' = selectItem' cancelKey msgForSelect isTarget next c cancel
     txt1 <- switchL $ EnJp ("Select item(" ++ textItemCandidate c ++ ").\n^L)eave `[`E`S`C`]\n\n")
-                           ("選択(" ++ textItemCandidate c ++ ").\n^L)離れる `[`E`S`C`]\n\n")
+                           ("選択(" ++ textItemCandidate c ++ ")\n^L)離れる `[`E`S`C`]\n\n")
     return (msgForSelect $ txt1 ++ unlines msg,
             \(Key s) -> if s == cancelKey || s == "\ESC" then cancel
                         else case Chara.itemPosByChar s of
@@ -334,8 +334,8 @@ lvup c = do
     hp' <- evalWith m (Chara.hpFormula $ Chara.job c)
     let maxhp' = max (Chara.maxhp c + 1) hp'
         uphp   = maxhp' - Chara.maxhp c
-    ln1 <- switchL $ EnJp "You made the next level !\n\n" "レベルが上がった !\n\n"
-    ln2 <- switchL $ EnJp ("You gained " ++ show uphp ++ " HitPoitns.") ("HPが " ++ show uphp ++ " 上がった。")
+    ln1 <- switchL $ EnJp "You made the next level!\n\n" "レベルが上がった !\n\n"
+    ln2 <- switchL $ EnJp ("You gained " ++ show uphp ++ " Hit Points.") ("HPが " ++ show uphp ++ " 上がった。")
     lnS <- switchL $ EnJp "\nYou have learned a new spell." "\n新しい呪文を覚えた。"
     let txt = ln1 ++ ln2 ++ foldl1 (++) (fst <$> changes) ++ if null sn' then "" else lnS
     return (txt, c' { Chara.maxhp = Chara.maxhp c + uphp
@@ -345,8 +345,8 @@ lvup c = do
                     , Chara.spells = ss'
                     })
   where
-    toTextENG p (-1) = "\nYou lost "   ++ p ++ " ."
-    toTextENG p   1  = "\nYou gained " ++ p ++ " ."
+    toTextENG p (-1) = "\nYou lost "   ++ p ++ "."
+    toTextENG p   1  = "\nYou gained " ++ p ++ "."
     toTextENG _   _  = ""
 
     toTextJPN p (-1) = "\n" ++ p ++ " を失った。"

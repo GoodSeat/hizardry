@@ -289,7 +289,7 @@ selectNewJob h cid = GameAuto $ do
             msgEng = "Select new class for " ++ Character.name c ++ ".\n\n"
                   ++ unlines (map (\(i, name) -> "  ^" ++ i ++ ") " ++ name) jobItems)
                   ++ "\n^L)eave `[`E`S`C`]"
-            msgJpn = Character.name c ++ " の新しいクラスを選択してください。" ++ ".\n\n"
+            msgJpn = Character.name c ++ " の新しいクラスを選択してください。\n\n"
                   ++ unlines (map (\(i, name) -> "  ^" ++ i ++ ") " ++ name) jobItems)
                   ++ "\n^L)離れる `[`E`S`C`]"
         msg' <- message <$> switchL (EnJp msgEng msgJpn)

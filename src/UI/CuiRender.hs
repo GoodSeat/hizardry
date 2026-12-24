@@ -48,8 +48,8 @@ cuiRender rm picOf s (General            (Display m c f t p n _ _)) w = renderin
 cuiRender rm picOf s (ShowStatus cid his (Display m c f t p n _ _)) w = rendering rm picOf s (toT m) (toT f) (toT c) (Just (cid, his)) p w
 cuiRender rm picOf s None                                           w = cuiRender rm picOf s (wait 0 Nothing) w
 cuiRender rm _ s (ShowMap m trans z mark) w = rm (debugMode w) (mapView m (place w) z trans mark (visitHitory w) $ mazeInfZ z s w)
-cuiRender rm _ _ (SaveGame _ _)           w = rm (debugMode w) (flashMsgBox "  ** NOW SAVING ... **  ")
-cuiRender rm _ _ (LoadGame _  )           w = rm (debugMode w) (flashMsgBox "  ** NOW LOADING... **  ")
+cuiRender rm _ _ (SaveGame _ _)           w = rm (debugMode w) (flashMsgBox $ choiceLang w $ EnJp "  ** NOW SAVING ... **  " "  ** セーブ中 ... **  ")
+cuiRender rm _ _ (LoadGame _  )           w = rm (debugMode w) (flashMsgBox $ choiceLang w $ EnJp "  ** NOW LOADING... **  " "  ** ロード中 ... **  ")
 cuiRender rm _ _ Exit                     w = undefined
 cuiRender rm _ _ (Resume _)               w = undefined
 
@@ -140,7 +140,7 @@ rendering rm picOf s mMsg fMsg cMsg cid' picInf w = rm (debugMode w) $
          ename      = choiceLang w $ if determined then Enemy.name edef else Enemy.nameUndetermined edef
          nAll       = show $ length es
          nActive    = show $ length . filter (null . Enemy.statusErrors) $ es
-      in show l ++ ") " ++ nAll ++ " " ++ ename ++ replicate (43 - length ename) ' '  ++ " (" ++ nActive ++ ")"
+      in show l ++ ") " ++ nAll ++ " " ++ ename ++ replicate (max 1 (43 - len ename)) ' '  ++ " (" ++ nActive ++ ")"
     itemDefOf = (Map.!) (Engine.GameAuto.items s)
     locationText = if isJust cid' then "" else
                    case place w of InCastle            -> choiceLang w $ EnJp "Castle"                "城下町"
@@ -270,7 +270,7 @@ status s w p = foldl1 (<>) $ fmap toStatusLine (zip [1..] p) ++
                                   | hasStatusError c (Fear 0)       = 'B'
                                   | otherwise                       = ' '
                               sgrs = replicate windowW sgr
-                              stxt = toStatusText (statusErrorsOf c)
+                              stxt = choiceLang w $ EnJp (toStatusTextEN $ statusErrorsOf c) (toStatusText $ statusErrorsOf c)
                         in textSGR (6,  windowH - 6 + n)
                                    ( replaceLine "[NAME]"  (name c) (Left 26)
                                    . replaceLine "#"       (show n) (Left 1)
@@ -298,7 +298,8 @@ statusView s w msg altContent his itemDefOf c = foldl1 (<>) (fmap toText (zip [1
       where toText' (n, t) = textSGR (8, 4 + n) (toTextMessage t) (toTextSGR t)
     statusDetailView = translate (5, 4) (fromTextsSGR ' ' (toTextMessage <$> statusDetailText) (toTextSGR <$> statusDetailText))
                     <> rect (6, 4) (65, 22) (Draw ' ')
-    stxt = toStatusText (statusErrorsOf $ removeStatusError (Command "") c)
+    stxt = let ss = statusErrorsOf $ removeStatusError (Command "") c
+           in choiceLang w $ EnJp (toStatusTextEN ss) (toStatusText ss)
     statusDetailText = replaceText "[Name]"   (name c) (Left 30)
                      . replaceText "[Item1]"  (itemN 0) (Left inMax)
                      . replaceText "[Item2]"  (itemN 1) (Left inMax)
@@ -335,7 +336,7 @@ statusView s w msg altContent his itemDefOf c = foldl1 (<>) (fmap toText (zip [1
                      . replaceText "[AC]"    (show $ ac)              (Right 4)
                      . replaceText "[Marks]" (show $ marks c)         (Right 4)
                      . replaceText "[RIPs]"  (show $ rips c)          (Right 4)
-                     . replaceText "[Status]" (if null stxt then "正常" else stxt) (Left 11)
+                     . replaceText "[Status]" (if null stxt then choiceLang w (EnJp "OK" "正常") else stxt) (Left 11)
                      . replaceText "M1"  (show $ (fst (mp c) ++ repeat 0) !! 0) (Right 2)
                      . replaceText "M2"  (show $ (fst (mp c) ++ repeat 0) !! 1) (Right 2)
                      . replaceText "M3"  (show $ (fst (mp c) ++ repeat 0) !! 2) (Right 2)

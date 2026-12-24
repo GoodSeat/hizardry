@@ -200,14 +200,15 @@ runGameE ei render cmd updateBackupList saving loading s = runGame' True ei
         case e1 of
           Exit -> return w'
           _ -> do
+            let isENG = language (worldOption w') == ENG
             (wn, emsg) <- case e1 of SaveGame i tag -> do
                                        wh <- saving i tag s w'
                                        return $ case wh of Just wh' -> (wh', "")
-                                                           Nothing  -> (w' , "* failed data saving *")
+                                                           Nothing  -> (w' , if isENG then "* Failed to save data *" else "* データのセーブに失敗しました *")
                                      LoadGame i     -> do
                                        wh <- loading i s
                                        return $ case wh of Just wh' -> (wh', "")
-                                                           Nothing  -> (w' , "* failed data loading *")
+                                                           Nothing  -> (w' , if isENG then "* Failed to load data *" else "* データのロードに失敗しました *")
                                      _              -> return (w', "")
 
             let e2 | not (null emsg) = changeFlashTime emsg 3000 e0

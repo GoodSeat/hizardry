@@ -133,7 +133,8 @@ fightMessage c e (h, d, ses) = do
     en  <- switchL $ nameOf e
     m1 <- switchL (EnJp (Chara.name c ++ " " ++ v ++ "\n " ++ en ++ "\n")
                         (Chara.name c ++ " は " ++ en ++ " に\n" ++ v ++ "。\n"))
-    m2 <- switchL (EnJp (if h == 0 then " and misses.\n" else " and hits " ++ show h ++ " times for " ++ show d ++ ".\n")
+    let timesEn = if h == 1 then "1 time" else show h ++ " times"
+    m2 <- switchL (EnJp (if h == 0 then " and misses.\n" else " and hits " ++ timesEn ++ " for " ++ show d ++ ".\n")
                         (if h == 0 then "しかし外れた。" else show h ++ " 回当たって、" ++ show d ++ " のダメージを与えた。\n"))
     m3 <- if Enemy.hp e <= 0 then switchL (EnJp [en ++ " is killed."] [en ++ " は死んだ。"])
                              else mapM (fmap (en ++) . statusErrorMessage) (sort ses)
@@ -166,7 +167,9 @@ dispellOfCharacter f id el next = GameAuto $ do
       en <- switchL $ nameOf (head es)
       bm <- switchL (EnJp (Chara.name c ++ " attempted to dispel " ++ en ++ ".\n")
                           (Chara.name c ++ " は " ++ en ++ " を解呪しようとした。\n"))
-      rm <- switchL (EnJp (if n == 0 then "but failed." else show n ++ " " ++ en ++ " have been purified.")
+      rm <- switchL (EnJp (if n == 0 then "But failed."
+                           else if n == 1 then "1 " ++ en ++ " has been purified."
+                           else show n ++ " " ++ en ++ " have been purified.")
                           (if n == 0 then "しかし失敗した。" else show n ++ " 体の " ++ en ++ " を解呪した。"))
       let ts = [bm, bm ++ rm]
       run $ events (msgF <$> ts) next
@@ -214,14 +217,15 @@ ambushMessage c e (h, d, ses) = do
     en <- switchL $ nameOf e
     m1 <- switchL (EnJp (Chara.name c ++ " " ++ v ++ "\n " ++ en ++ "\n")
                         (Chara.name c ++ " は " ++ en ++ " に\n" ++ v ++ "。\n"))
-    m2 <- switchL (EnJp (if h == 0 then " and misses." else " and hits " ++ show h ++ " times for " ++ show d ++ ".\n")
+    let timesEn = if h == 1 then "1 time" else show h ++ " times"
+    m2 <- switchL (EnJp (if h == 0 then " and misses." else " and hits " ++ timesEn ++ " for " ++ show d ++ ".\n")
                         (if h == 0 then "しかし外れた。" else show h ++ " 回当たって、" ++ show d ++ " のダメージを与えた。\n"))
     m3 <- if Enemy.hp e <= 0 then switchL (EnJp [en ++ " is killed."] [en ++ " は死んだ。"])
                              else mapM (fmap (en ++) . statusErrorMessage) (sort ses)
     return $ (m1 ++ m2) : [m1 ++ x | x <- m3]
   where
     vsENG = ["tries to ambush"]
-    vsJPN = ["飛びかかった", "体当たりした", "殴りつけた", "突進した"]
+    vsJPN = ["奇襲を仕掛けた", "背後から襲いかかった", "死角から斬りつけた"]
 
 -- ================================================================================
 
@@ -297,7 +301,8 @@ fightMessageE e c (h, d, ses) = do
     en <- switchL $ nameOf e
     m1 <- switchL (EnJp (en ++ " " ++ v ++ "\n " ++ cn ++ "\n")
                         (en ++ " は " ++ cn ++ " に\n" ++ v ++ "。\n"))
-    m2 <- switchL (EnJp (if h == 0 then " and misses.\n" else " and hits " ++ show h ++ " times for " ++ show d ++ ".\n")
+    let timesEn = if h == 1 then "1 time" else show h ++ " times"
+    m2 <- switchL (EnJp (if h == 0 then " and misses.\n" else " and hits " ++ timesEn ++ " for " ++ show d ++ ".\n")
                         (if h == 0 then "しかし外れた。" else show h ++ " 回当たって、" ++ show d ++ " のダメージを与えた。\n"))
     m3 <- if hpOf c <= 0 then switchL (EnJp [cn  ++ " is killed."] [cn ++ " は死んだ。"])
                          else mapM (fmap (cn ++) . statusErrorMessage) (sort ses)
@@ -387,20 +392,28 @@ cast escape v name def = let as cast = cast v in case Spell.effect def of
       Spell.OpponentAll    -> castToAll    as name (castDamageSpell f $ Spell.attrLabels def)
       _                    -> undefined
     Spell.Cure f ss -> case Spell.target def of
+      Spell.AllyOwn        -> castToSelf   as name (castCureSpell f ss)
       Spell.AllySingle     -> castToSingle as name (castCureSpell f ss)
+      Spell.AllyGroup      -> castToAll    as name (castCureSpell f ss)
       Spell.AllyAll        -> castToAll    as name (castCureSpell f ss)
       Spell.Party          -> castToAll    as name (castCureSpell f ss)
       _                    -> undefined
     Spell.Resurrection hp ts -> case Spell.target def of
+      Spell.AllyOwn        -> castToSelf   as name (castResurrectionSpell hp ts)
       Spell.AllySingle     -> castToSingle as name (castResurrectionSpell hp ts)
+      Spell.AllyGroup      -> castToAll    as name (castResurrectionSpell hp ts)
       Spell.AllyAll        -> castToAll    as name (castResurrectionSpell hp ts)
       Spell.Party          -> castToAll    as name (castResurrectionSpell hp ts)
       _                    -> undefined
     Spell.ChangeParam ad term etxt -> case Spell.target def of
+      Spell.AllyOwn        -> castToSelf   as name (castParamChangeSpell ad term etxt)
       Spell.AllySingle     -> castToSingle as name (castParamChangeSpell ad term etxt)
+      Spell.AllyGroup      -> castToGroup  as name (castParamChangeSpell ad term etxt)
       Spell.AllyAll        -> castToAll    as name (castParamChangeSpell ad term etxt)
       Spell.Party          -> castToNull   as name (castParamChangeSpell ad term etxt)
-      _                    -> undefined
+      Spell.OpponentSingle -> castToSingle as name (castParamChangeSpell ad term etxt)
+      Spell.OpponentGroup  -> castToGroup  as name (castParamChangeSpell ad term etxt)
+      Spell.OpponentAll    -> castToAll    as name (castParamChangeSpell ad term etxt)
     Spell.AddStatusError ts -> case Spell.target def of
       Spell.OpponentSingle -> castToSingle as name (castAddStatusErrorSpell ts)
       Spell.OpponentGroup  -> castToGroup  as name (castAddStatusErrorSpell ts)
@@ -422,6 +435,14 @@ eventSpell escape eid s o next = addEff (withSE Spelled) $ GameAuto $ do
                     Just edef -> doEvent cid edef (const next) (const next) (\sdef n -> spell' escape sdef s o n)
 
 -- --------------------------------------------------------------------------------
+
+castToSelf :: CastAs -> String -> CastAction -> SpellEffect
+castToSelf as n ca (Left cid) _ next = addEff (withSE Spelled) $ GameAuto $ do
+    ps <- party <$> world
+    case elemIndex cid ps of
+      Just idx -> run $ as castInBattle n ca (Left cid) (Left [toPartyPos (idx + 1)]) next
+      Nothing  -> run next
+castToSelf as n ca (Right e) _ next = addEff (withSE Spelled) $ as castInBattle n ca (Right e) (Right [e]) next
 
 castToNull :: CastAs -> String -> CastAction -> SpellEffect
 castToNull as n ca src (Left l)  next = addEff (withSE Spelled) $ as castInBattle n ca src (Left []) next
@@ -465,24 +486,30 @@ type Cast = String -- object (spell name or item name).
          -> Either [PartyPos] [Enemy.Instance] -- dst
          -> GameMachine -> GameMachine
 
+castHeader :: Verb -> String -> String -> GameState String
+castHeader vs actorName objName = do
+    v <- switchL vs
+    switchL $ EnJp (actorName ++ " " ++ v ++ " " ++ objName ++ ".\n")
+                   (actorName ++ " は " ++ objName ++ " " ++ v ++ "。\n")
+
 castInBattle :: Verb -> Cast
-castInBattle vs n ca (Left cid) dst next = GameAuto $ do
+castInBattle vs objName ca (Left cid) dst next = GameAuto $ do
     msgF <- messageF
-    src <- characterByID cid
-    ts  <- ca (Left src) dst
-    n   <- switchL $ nameOf src
-    v   <- switchL vs
-    let acc (_, t, d, k) = let msg = (n ++ " " ++ v ++ " " ++ n ++ ".\n") ++ t
+    src  <- characterByID cid
+    ts   <- ca (Left src) dst
+    srcN <- switchL $ nameOf src
+    mb   <- castHeader vs srcN objName
+    let acc (_, t, d, k) = let msg = mb ++ t
                            in with [when k (addMarks cid)] . (if d then toEffect False msg else events [msgF msg])
     run $ foldr acc (with (fst4 <$> ts) next) ((undefined, "", False, False) : ts)
 
-castInBattle vs n ca (Right e) dst next = GameAuto $ do
+castInBattle vs objName ca (Right e) dst next = GameAuto $ do
     msgF <- messageF
-    ts <- ca (Right e) dst
-    v  <- switchL vs
-    n  <- switchL $ nameOf e
-    let acc (_, t, d, _) = let msg = (n ++ " " ++ v ++ " " ++ n ++ ".\n") ++ t
-                           in if d then toEffect True msg else events [msgF msg] 
+    ts   <- ca (Right e) dst
+    srcN <- switchL $ nameOf e
+    mb   <- castHeader vs srcN objName
+    let acc (_, t, d, _) = let msg = mb ++ t
+                           in if d then toEffect True msg else events [msgF msg]
     run $ foldr acc (with (fst4 <$> ts) next) ((undefined, "", False, False) : ts)
 
 
@@ -494,26 +521,24 @@ asItem  cast = cast verbForItem
 -- --------------------------------------------------------------------------------
 
 castUnknown :: Verb -> String -> SpellEffect
-castUnknown vs = castNoEffect vs ("nothing happened.", "何も起こらなかった。")
+castUnknown vs = castNoEffect vs ("Nothing happened.", "何も起こらなかった。")
 
 castNoMP :: Verb -> String -> SpellEffect
-castNoMP vs = castNoEffect vs ("not enough MP.", "MPが足りなかった。")
+castNoMP vs = castNoEffect vs ("Not enough MP.", "MPが足りなかった。")
 
 castButSilent :: Verb -> String -> SpellEffect
-castButSilent vs = castNoEffect vs ("but is silenced.", "しかし声にならなかった。")
+castButSilent vs = castNoEffect vs ("But is silenced.", "しかし声にならなかった。")
 
 castButFear :: Verb -> String -> SpellEffect
-castButFear vs = castNoEffect vs ("but was too frightened to cast.", "しかし恐怖でうまく声を出せなかった。")
+castButFear vs = castNoEffect vs ("But was too frightened to cast.", "しかし恐怖でうまく声を出せなかった。")
 
 castNoEffect :: Verb -> (String, String) -> String -> SpellEffect
 castNoEffect vs (msgENG, msgJPN) n src _ next = GameAuto $ do
     msgF <- messageF
     msg  <- switchL (EnJp msgENG msgJPN)
-    v    <- switchL vs
     name <- case src of Left id -> Chara.name <$> characterByID id
                         Right e -> switchL . Enemy.name =<< enemyDefineByID (Enemy.id e)
-    bm   <- switchL (EnJp (name ++ " " ++ v ++ " " ++ n ++ ".\n")
-                          (name ++ " は " ++ n ++ " に " ++ v ++ "。\n"))
+    bm   <- castHeader vs name n
     let ts      = ["", msg]
         toMsg t = msgF $ bm ++ t
     run $ events (toMsg <$> ts) next
@@ -521,21 +546,19 @@ castNoEffect vs (msgENG, msgJPN) n src _ next = GameAuto $ do
 castCheckLocation :: Spell.CheckLocationType -> Verb -> String -> SpellEffect
 castCheckLocation t vs n src _ next = GameAuto $ do
     msgF <- messageF
-    v    <- switchL vs
     name <- case src of Left id -> Chara.name <$> characterByID id
                         Right e -> switchL . Enemy.name =<< enemyDefineByID (Enemy.id e)
-    run $ events [msgF $ name ++ " " ++ v ++ " " ++ n ++ ".\n"] (checkLocation t next)
+    bm   <- castHeader vs name n
+    run $ events [msgF bm] (checkLocation t next)
 
 castMalor :: GameMachine -> Verb -> String -> SpellEffect
 castMalor escape vs n src _ next = GameAuto $ do
     msgF <- messageF
     txt1 <- switchL (EnJp " has disappeared." " は消え失せた。")
-    v    <- switchL vs
     case src of
         Right e -> do
             name <- switchL . Enemy.name =<< enemyDefineByID (Enemy.id e)
-            bm   <- switchL (EnJp (name ++ " " ++ v ++ " " ++ n ++ ".\n")
-                                  (name ++ " は " ++ n ++ " に " ++ v ++ "。\n"))
+            bm   <- castHeader vs name n
             let ts      = ["", name ++ txt1]
                 toMsg t = msgF $ bm ++ t
             updateEnemy e $ const e { Enemy.hp = 0 }
@@ -546,8 +569,7 @@ castMalor escape vs n src _ next = GameAuto $ do
             size    <- mazeSizeAt $ Maze.z p
             (x',y') <- case size of Just ((x0, y0), (w, h)) -> (,) <$> randomIn [x0..(x0+w-1)] <*> randomIn [y0..(y0+h-1)]
                                     Nothing                 -> (,) <$> randomIn [(Maze.x p-100)..(Maze.x p+100)] <*> randomIn [(Maze.y p-100)..(Maze.y p+100)]
-            bm   <- switchL (EnJp (name ++ " " ++ v ++ " " ++ n ++ ".\n")
-                                  (name ++ " は " ++ n ++ " に " ++ v ++ "。\n"))
+            bm   <- castHeader vs name n
             run $ events [msgF bm] $ with [movePlace $ InBattle (p { Maze.x = x', Maze.y = y' }) []] escape
 
 -- ==========================================================================

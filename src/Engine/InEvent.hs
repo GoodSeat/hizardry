@@ -126,9 +126,11 @@ doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle = doEvent
 
     doEvent' (Ev.SelectItem msg picID cds) next = GameAuto $ do
         m <- switchL msg
+        cmdTxt <- switchL $ EnJp "^#)Select character.\n^L)eave `[`E`S`C`]"
+                                 "^#)キャラクターを選択\n^L)離れる `[`E`S`C`]"
         cmds <- cmdNumParties $ \(i, c) -> selectItem (withPicture picID . changeMessage m . battleCommand) (const $ return True)
                                            (onItem i) c (doEvent' (Ev.SelectItem msg picID cds) next)
-        run $ selectEsc (withPicture picID . changeMessage m $ battleCommand "^#)Select character.\n^L)eave `[`E`S`C`]")
+        run $ selectEsc (withPicture picID . changeMessage m $ battleCommand cmdTxt)
                       $ (Key "l", next isHidden) : cmds
       where
         findEv :: [(Maybe Formula, Ev.Define)] -> Chara.Character -> ItemID -> GameState (Maybe Ev.Define)

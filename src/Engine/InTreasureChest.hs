@@ -2,7 +2,7 @@ module Engine.InTreasureChest
 where
 
 import PreludeL
-import Control.Monad (forM, forM_, when, join)
+import Control.Monad (forM, forM_, when, unless, join)
 import Control.Monad.Reader (asks)
 import Engine.GameAuto
 import Engine.Utils
@@ -66,13 +66,44 @@ inspectTreasureChestBy i ps con = GameAuto $ do
     invokeTrap <- happens =<< evalWith m . parse' =<< asks (invokeTrapInspectProb . scenarioFormulas)
     trap'      <- randomIn [Enemy.NoTrap .. Enemy.Alarm]
     let afterInspect = actionForTreasureChest con $ i:ps
-    run $ if      successed  then events [message $ inspectMessage (trap con)] afterInspect
+    msgTrue  <- inspectMessage (trap con)
+    msgFalse <- inspectMessage trap'
+    run $ if      successed  then events [message msgTrue] afterInspect
           else if invokeTrap then invokingTrap con i
-          else                    events [message $ inspectMessage trap'] afterInspect
+          else                    events [message msgFalse] afterInspect
 
-inspectMessage :: Enemy.Trap -> String
-inspectMessage trap = case trap of Enemy.NoTrap -> "No traps."
-                                   _            -> show trap ++ "."
+trapName :: Enemy.Trap -> LanguageSet String
+trapName Enemy.NoTrap        = EnJp "No traps"       "罠なし"
+trapName Enemy.DropDirectly  = EnJp "No traps"       "罠なし"
+trapName Enemy.PoisonNeedle  = EnJp "Poison Needle"  "毒針"
+trapName Enemy.GasBomb       = EnJp "Gas Bomb"       "ガス爆弾"
+trapName Enemy.CrossbowBolt  = EnJp "Crossbow Bolt"  "石弓の矢"
+trapName Enemy.ExplodingBox  = EnJp "Exploding Box"  "爆弾"
+trapName Enemy.Stunner       = EnJp "Stunner"        "スタナー"
+trapName Enemy.Teleporter    = EnJp "Teleporter"     "テレポーター"
+trapName Enemy.MageBlaster   = EnJp "Mage Blaster"   "メイジブラスター"
+trapName Enemy.PriestBlaster = EnJp "Priest Blaster" "プリーストブラスター"
+trapName Enemy.Alarm         = EnJp "Alarm"          "警報"
+
+trapAliases :: Enemy.Trap -> [String]
+trapAliases Enemy.NoTrap        = ["notrap", "no trap", "no traps", "罠なし", "わななし", "なし"]
+trapAliases Enemy.DropDirectly  = ["notrap", "no trap", "no traps", "罠なし", "わななし", "なし"]
+trapAliases Enemy.PoisonNeedle  = ["poisonneedle", "poison needle", "毒針", "どくばり"]
+trapAliases Enemy.GasBomb       = ["gasbomb", "gas bomb", "ガス爆弾", "がすばくだん"]
+trapAliases Enemy.CrossbowBolt  = ["crossbowbolt", "crossbow bolt", "石弓の矢", "いしゆみのや"]
+trapAliases Enemy.ExplodingBox  = ["explodingbox", "exploding box", "爆弾", "ばくだん"]
+trapAliases Enemy.Stunner       = ["stunner", "スタナー", "すたなー"]
+trapAliases Enemy.Teleporter    = ["teleporter", "テレポーター", "てれぽーたー"]
+trapAliases Enemy.MageBlaster   = ["mageblaster", "mage blaster", "メイジブラスター", "めいじぶらすたー"]
+trapAliases Enemy.PriestBlaster = ["priestblaster", "priest blaster", "プリーストブラスター", "ぷりーすとぶらすたー"]
+trapAliases Enemy.Alarm         = ["alarm", "警報", "けいほう"]
+
+inspectMessage :: Enemy.Trap -> GameState String
+inspectMessage Enemy.NoTrap       = switchL $ EnJp "No traps." "罠は仕掛けられていない。"
+inspectMessage Enemy.DropDirectly = switchL $ EnJp "No traps." "罠は仕掛けられていない。"
+inspectMessage trap = do
+    tn <- switchL $ trapName trap
+    switchL $ EnJp (tn ++ ".") (tn ++ "。")
 
 spellToTreasureChest :: [PartyPos] -> TreasureCondition -> GameMachine
 spellToTreasureChest ps con = GameAuto $ do
@@ -94,17 +125,17 @@ spellToTreasureChestBy i ps con = GameAuto $ do
       spellDef <- spellByName s
       case spellDef of
         Nothing -> do
-          msgWhat <- switchL $ EnJp "what?" "何？"
+          msgWhat <- switchL $ EnJp "What?" "何？"
           run $ events [Resume $ changeMessage msgWhat] next
         Just def -> do
           c <- characterInPartyAt i
           know <- knowSpell' c def
           can  <- canSpell'  c def
           if not know then do
-            msgCant <- switchL $ EnJp "you can't casting it." "それを唱えることはできない。"
+            msgCant <- switchL $ EnJp "You cannot cast it." "それを唱えることはできない。"
             run $ events [Resume $ changeMessage msgCant] next
           else if not can then do
-            msgNoMP <- switchL $ EnJp "no more MP." "魔力が足りない。"
+            msgNoMP <- switchL $ EnJp "Not enough MP." "魔力が足りない。"
             run $ events [Resume $ changeMessage msgNoMP] next
           else do
             case Spell.effect def of
@@ -114,10 +145,10 @@ spellToTreasureChestBy i ps con = GameAuto $ do
                 successed  <- happens =<< evalWith m t
                 trap'      <- randomIn [Enemy.NoTrap .. Enemy.Alarm]
                 let trapFound = if successed then trap con else trap'
-                    msgText   = inspectMessage trapFound
+                msgText <- inspectMessage trapFound
                 run $ events [message msgText] next
               _ -> do
-                msgCantUse <- switchL $ EnJp "can't use it here." "ここでは使えない。"
+                msgCantUse <- switchL $ EnJp "Cannot use it here." "ここでは使えない。"
                 run $ events [Resume $ changeMessage msgCantUse] next
 
 disarmTrap :: TreasureCondition -> GameMachine -> GameMachine
@@ -137,7 +168,9 @@ tryDisarm :: TreasureCondition -> String -> PartyPos -> GameMachine -> GameMachi
 tryDisarm con t i afterNotDisarm = GameAuto $ do
     c <- characterInPartyAt i
     m <- formulaMapC c
-    let matchTrap = (toLower <$> show (trap con)) == (toLower <$> t)
+    let aliases   = trapAliases (trap con)
+        cands     = addHiragana t
+        matchTrap = not (null t) && any (`elem` aliases) cands
     sucessDisarming <- happens =<< evalWith m (Chara.disarmTrapAbility $ Chara.job c)
     invokeTrap      <- happens =<< evalWith m . parse' =<< asks (invokeTrapDisarmProb . scenarioFormulas)
     if not matchTrap 
@@ -213,8 +246,12 @@ effectTrap _ Enemy.Teleporter = do
                             Nothing                 -> (,) <$> randomIn [(Maze.x p-100)..(Maze.x p+100)] <*> randomIn [(Maze.y p-100)..(Maze.y p+100)]
     movePlace $ FindTreasureChest (p { Maze.x = x', Maze.y = y' }) False
     return (EnJp "Ooops!! Teleporter!!" "おおっと！！ テレポーターだ！！", Nothing, False)
-effectTrap _ Enemy.MageBlaster = undefined -- TODO
-effectTrap _ Enemy.PriestBlaster = undefined -- TODO
+effectTrap _ Enemy.MageBlaster = do
+    applyCasterBlaster ["Mage"] ["Bishop", "Samurai"]
+    return (EnJp "Ooops!! Mage Blaster!!" "おおっと！！ メイジブラスターだ！！", Nothing, True)
+effectTrap _ Enemy.PriestBlaster = do
+    applyCasterBlaster ["Priest"] ["Bishop", "Lord"]
+    return (EnJp "Ooops!! Priest Blaster!!" "おおっと！！ プリーストブラスターだ！！", Nothing, True)
 effectTrap _ Enemy.Alarm = do
     c    <- Maze.coordOf <$> currentPosition
     emap <- asks roomBattleMap
@@ -223,6 +260,41 @@ effectTrap _ Enemy.Alarm = do
       Just (_, es) -> do
         eid <- randomIn es
         return (EnJp "Ooops!! Alarm!!" "おおっと！！ 警報だ！！", Just eid, True)
+
+-- | Wizardry 1 Anti-Mage / Anti-Priest chest trap resolution.
+applyCasterBlaster :: [String] -> [String] -> GameState ()
+applyCasterBlaster primaryJobs hybridJobs = do
+    ps <- party <$> world
+    forM_ ps $ \cid -> do
+      c <- characterByID cid
+      let jid       = Chara.jobID (Chara.job c)
+          isPrimary = jid `elem` primaryJobs
+          isHybrid  = jid `elem` hybridJobs
+      when (hpOf c > 0 && not (c `hasStatusError` Stoned) && (isPrimary || isHybrid)) $ do
+        prm  <- paramOf (Left c)
+        eats <- allValidEquipAttrs c
+        m    <- formulaMapC c
+        let base     = if isPrimary then 15 else 10
+            lvBonus  = (lvOf c `div` 5) * 5
+            lukBonus = max 0 (min 15 ((luck prm - 6) * 15 `div` 12))
+            saveProb = min 95 (base + lvBonus + lukBonus)
+            resList  = concatMap Item.resistError eats
+        saved <- happens saveProb
+        if isPrimary then
+          if not saved then do
+            resStone <- resistStatusError m Stoned resList
+            if not resStone then
+              updateCharacterWith cid (addStatusError Stoned)
+            else do
+              resPara <- resistStatusError m Paralysis resList
+              unless resPara $ updateCharacterWith cid (addStatusError Paralysis)
+          else do
+            resPara <- resistStatusError m Paralysis resList
+            unless resPara $ updateCharacterWith cid (addStatusError Paralysis)
+        else
+          when (not saved) $ do
+            resPara <- resistStatusError m Paralysis resList
+            unless resPara $ updateCharacterWith cid (addStatusError Paralysis)
 
 
 getTreasures :: TreasureCondition -> GameMachine

@@ -485,9 +485,9 @@ serializeDatabase s w category mId = case category of
     Nothing -> JArr [serializeItemDef w iid def | (iid, def) <- Map.toList (GA.items s)]
   "spells" -> case mId of
     Just i -> case Map.lookup (SpellID i) (GA.spells s) of
-      Just def -> serializeSpellDef (SpellID i) def
+      Just def -> serializeSpellDef w (SpellID i) def
       Nothing  -> JObj ["error" .= JStr ("spell not found: " ++ show i)]
-    Nothing -> JArr [serializeSpellDef sid def | (sid, def) <- Map.toList (GA.spells s)]
+    Nothing -> JArr [serializeSpellDef w sid def | (sid, def) <- Map.toList (GA.spells s)]
   "jobs" -> JArr [serializeJobDef w j | j <- jobs s]
   "races" -> JArr [serializeRaceDef w r | r <- racies s]
   other -> JObj ["error" .= JStr ("unknown category: " ++ other ++ " (expected: summary|formulas|enemies|items|spells|jobs|races)")]
@@ -537,8 +537,8 @@ serializeItemDef w iid d = JObj
   , "information" .= JStr (langText w (fst (Item.itemInformation d)))
   ]
 
-serializeSpellDef :: SpellID -> Spell.Define -> JValue
-serializeSpellDef sid d = JObj
+serializeSpellDef :: World -> SpellID -> Spell.Define -> JValue
+serializeSpellDef w sid d = JObj
   [ "spellId" .= jIntVal (spellId sid)
   , "name" .= JStr (Spell.name d)
   , "kind" .= JStr (show (Spell.kind d))
@@ -546,7 +546,7 @@ serializeSpellDef sid d = JObj
   , "target" .= JStr (show (Spell.target d))
   , "effect" .= JStr (show (Spell.effect d))
   , "enableIn" .= jStrList (map show (Spell.enableIn d))
-  , "information" .= JStr (Spell.information d)
+  , "information" .= JStr (langText w (Spell.information d))
   ]
 
 serializeJobDef :: World -> Job -> JValue

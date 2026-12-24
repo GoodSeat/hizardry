@@ -1,3 +1,4 @@
+{-# LANGUAGE OverloadedStrings #-}
 module SampleScenario.Spells where
 
 import PreludeL
@@ -26,7 +27,7 @@ spells = Map.fromList [
         , Spell.lv          = 1
         , Spell.attrLabels  = [EffectLabel "mage"]
         , Spell.target      = Spell.AllyOwn
-        , Spell.effect      = Spell.ChangeParam (emptyAdParam { adAC = read "-2" }) OnlyInBattle "'s AC decreased by 2"
+        , Spell.effect      = Spell.ChangeParam (emptyAdParam { adAC = read "-2" }) OnlyInBattle (EnJp "'s AC decreased by 2." " のACが2下がった。")
         , Spell.enableIn    = [Spell.InBattle]
         , Spell.information = "唱えた者のACを2低下させる"
     })
@@ -37,7 +38,7 @@ spells = Map.fromList [
         , Spell.lv          = 1
         , Spell.attrLabels  = [EffectLabel "mage", EffectLabel "sleep"]
         , Spell.target      = Spell.OpponentGroup
-        , Spell.effect      = Spell.AddStatusError [(Sleep, read "50", "fall in sleep")]
+        , Spell.effect      = Spell.AddStatusError [(Sleep, read "50", EnJp " fell asleep." " は眠ってしまった。")]
         , Spell.enableIn    = [Spell.InBattle]
         , Spell.information = "敵1グループの行動を止める(睡眠)\n眠った敵には直接攻撃のダメージが2倍"
     })
@@ -84,7 +85,7 @@ spells = Map.fromList [
         , Spell.lv          = 2
         , Spell.attrLabels  = [EffectLabel "mage", EffectLabel "ac-attack"]
         , Spell.target      = Spell.OpponentGroup
-        , Spell.effect      = Spell.ChangeParam (emptyAdParam { adAC = read "2" }) OnlyInBattle "'s AC increased by 2"
+        , Spell.effect      = Spell.ChangeParam (emptyAdParam { adAC = read "2" }) OnlyInBattle (EnJp "'s AC increased by 2." " のACが2上がった。")
         , Spell.enableIn    = [Spell.InBattle]
         , Spell.information = "敵1グループのACを2上昇させる"
     })
@@ -95,7 +96,7 @@ spells = Map.fromList [
         , Spell.lv          = 2
         , Spell.attrLabels  = [EffectLabel "mage"]
         , Spell.target      = Spell.AllyOwn
-        , Spell.effect      = Spell.ChangeParam (emptyAdParam { adAC = read "-4" }) OnlyInBattle "'s AC decreased by 4"
+        , Spell.effect      = Spell.ChangeParam (emptyAdParam { adAC = read "-4" }) OnlyInBattle (EnJp "'s AC decreased by 4." " のACが4下がった。")
         , Spell.enableIn    = [Spell.InBattle]
         , Spell.information = "唱えた者のACを4低下させる"
     })
@@ -128,7 +129,7 @@ spells = Map.fromList [
         , Spell.lv          = 4
         , Spell.attrLabels  = [EffectLabel "mage", EffectLabel "ac-attack"]
         , Spell.target      = Spell.OpponentGroup
-        , Spell.effect      = Spell.ChangeParam (emptyAdParam { adAC = read "4" }) OnlyInBattle "'s AC increased by 4"
+        , Spell.effect      = Spell.ChangeParam (emptyAdParam { adAC = read "4" }) OnlyInBattle (EnJp "'s AC increased by 4." " のACが4上がった。")
         , Spell.enableIn    = [Spell.InBattle]
         , Spell.information = "敵1グループのACを4上昇させる"
     })
@@ -137,7 +138,7 @@ spells = Map.fromList [
           Spell.name        = "dalto"
         , Spell.kind        = Spell.M
         , Spell.lv          = 4
-        , Spell.attrLabels  = [EffectLabel "mage", EffectLabel "frost"]
+        , Spell.attrLabels  = [EffectLabel "mage", EffectLabel "frost", EffectLabel "ice"]
         , Spell.target      = Spell.OpponentGroup
         , Spell.effect      = Spell.Damage (parse' "6d6")
         , Spell.enableIn    = [Spell.InBattle]
@@ -161,7 +162,7 @@ spells = Map.fromList [
         , Spell.lv          = 5
         , Spell.attrLabels  = [EffectLabel "mage", EffectLabel "ac-attack"]
         , Spell.target      = Spell.OpponentAll
-        , Spell.effect      = Spell.ChangeParam (emptyAdParam { adAC = read "4" }) OnlyInBattle "'s AC increased by 4"
+        , Spell.effect      = Spell.ChangeParam (emptyAdParam { adAC = read "4" }) OnlyInBattle (EnJp "'s AC increased by 4." " のACが4上がった。")
         , Spell.enableIn    = [Spell.InBattle]
         , Spell.information = "敵全てのACを4上昇させる"
     })
@@ -172,7 +173,7 @@ spells = Map.fromList [
         , Spell.lv          = 5
         , Spell.attrLabels  = [EffectLabel "mage", EffectLabel "death"]
         , Spell.target      = Spell.OpponentAll
-        , Spell.effect      = Spell.AddStatusError [(Dead, read "(o.lv<=7)*50", "")]
+        , Spell.effect      = Spell.AddStatusError [(Dead, read "(o.lv<=7)*50", EnJp "" "")]
         , Spell.enableIn    = [Spell.InBattle]
         , Spell.information = "レベル7以下の敵全てを即死させる。ただし不死系には無効"
     })
@@ -181,7 +182,7 @@ spells = Map.fromList [
           Spell.name        = "madalto"
         , Spell.kind        = Spell.M
         , Spell.lv          = 5
-        , Spell.attrLabels  = [EffectLabel "mage", EffectLabel "frost"]
+        , Spell.attrLabels  = [EffectLabel "mage", EffectLabel "frost", EffectLabel "ice"]
         , Spell.target      = Spell.OpponentGroup
         , Spell.effect      = Spell.Damage (parse' "8d8")
         , Spell.enableIn    = [Spell.InBattle]
@@ -194,7 +195,7 @@ spells = Map.fromList [
         , Spell.lv          = 6
         , Spell.attrLabels  = [EffectLabel "mage", EffectLabel "no-air"]
         , Spell.target      = Spell.OpponentGroup
-        , Spell.effect      = Spell.AddStatusError [(Dead, read "min(70,(lv-o.lv)*10+30)", "")]
+        , Spell.effect      = Spell.AddStatusError [(Dead, read "min(70,(lv-o.lv)*10+30)", EnJp "" "")]
         , Spell.enableIn    = [Spell.InBattle]
         , Spell.information = "敵1グループを即死させる"
     })
@@ -205,7 +206,7 @@ spells = Map.fromList [
         , Spell.lv          = 6
         , Spell.attrLabels  = [EffectLabel "mage", EffectLabel "purgation"]
         , Spell.target      = Spell.OpponentSingle
-        , Spell.effect      = Spell.AddStatusError [(Dead, read "-1*min(80,(lv-o.lv)*10+50)", "is purged.")]
+        , Spell.effect      = Spell.AddStatusError [(Dead, read "-1*min(80,(lv-o.lv)*10+50)", EnJp " was purged!" " は浄化された！")]
         , Spell.enableIn    = [Spell.InBattle]
         , Spell.information = "不死系1体を即死させる"
     })
@@ -216,7 +217,7 @@ spells = Map.fromList [
         , Spell.lv          = 6
         , Spell.attrLabels  = [EffectLabel "mage"]
         , Spell.target      = Spell.AllyAll
-        , Spell.effect      = Spell.ChangeParam (emptyAdParam { adAC = read "-4" }) OnlyInBattle "'s AC decreased by 4"
+        , Spell.effect      = Spell.ChangeParam (emptyAdParam { adAC = read "-4" }) OnlyInBattle (EnJp "'s AC decreased by 4." " のACが4下がった。")
         , Spell.enableIn    = [Spell.InBattle]
         , Spell.information = "パーティ全員のACを4低下させる"
     })
@@ -273,7 +274,7 @@ spells = Map.fromList [
         , Spell.lv          = 1
         , Spell.attrLabels  = [EffectLabel "priest"]
         , Spell.target      = Spell.AllyAll
-        , Spell.effect      = Spell.ChangeParam (emptyAdParam { adAC = read "-1" }) OnlyInBattle "'s AC decreased by 1"
+        , Spell.effect      = Spell.ChangeParam (emptyAdParam { adAC = read "-1" }) OnlyInBattle (EnJp "'s AC decreased by 1." " のACが1下がった。")
         , Spell.enableIn    = [Spell.InBattle]
         , Spell.information = "パーティ全員のACを1低下させる"
     })
@@ -317,7 +318,7 @@ spells = Map.fromList [
         , Spell.lv          = 1
         , Spell.attrLabels  = [EffectLabel "priest"]
         , Spell.target      = Spell.AllyOwn
-        , Spell.effect      = Spell.ChangeParam (emptyAdParam { adAC = read "-4" }) OnlyInBattle "'s AC decreased by 4"
+        , Spell.effect      = Spell.ChangeParam (emptyAdParam { adAC = read "-4" }) OnlyInBattle (EnJp "'s AC decreased by 4." " のACが4下がった。")
         , Spell.enableIn    = [Spell.InBattle]
         , Spell.information = "唱えた者のACを4低下させる"
     })
@@ -328,7 +329,7 @@ spells = Map.fromList [
         , Spell.lv          = 2
         , Spell.attrLabels  = [EffectLabel "priest"]
         , Spell.target      = Spell.AllyAll
-        , Spell.effect      = Spell.ChangeParam (emptyAdParam { adAC = read "-2" }) OnlyInBattle "'s AC decreased by 2"
+        , Spell.effect      = Spell.ChangeParam (emptyAdParam { adAC = read "-2" }) OnlyInBattle (EnJp "'s AC decreased by 2." " のACが2下がった。")
         , Spell.enableIn    = [Spell.InBattle]
         , Spell.information = "パーティ全員のACを2低下させる"
     })
@@ -350,7 +351,7 @@ spells = Map.fromList [
         , Spell.lv          = 2
         , Spell.attrLabels  = [EffectLabel "priest", EffectLabel "fear"]
         , Spell.target      = Spell.OpponentGroup
-        , Spell.effect      = Spell.AddStatusError [(Fear 3, read "min(60,(lv-o.lv)*10+30)", "")]
+        , Spell.effect      = Spell.AddStatusError [(Fear 3, read "min(60,(lv-o.lv)*10+30)", EnJp "" "")]
         , Spell.enableIn    = [Spell.InBattle]
         , Spell.information = "敵1グループの行動を止める(凝固)"
     })
@@ -361,7 +362,7 @@ spells = Map.fromList [
         , Spell.lv          = 2
         , Spell.attrLabels  = [EffectLabel "priest", EffectLabel "silent"]
         , Spell.target      = Spell.OpponentGroup
-        , Spell.effect      = Spell.AddStatusError [(Silence, read "min(60,(lv-o.lv)*10+30)", "")]
+        , Spell.effect      = Spell.AddStatusError [(Silence, read "min(60,(lv-o.lv)*10+30)", EnJp "" "")]
         , Spell.enableIn    = [Spell.InBattle]
         , Spell.information = "敵1グループの呪文を封じる"
     })
@@ -394,7 +395,7 @@ spells = Map.fromList [
         , Spell.lv          = 3
         , Spell.attrLabels  = [EffectLabel "priest"]
         , Spell.target      = Spell.Party
-        , Spell.effect      = Spell.ChangeParam emptyAdParam OnlyInMaze "identify"
+        , Spell.effect      = Spell.ChangeParam emptyAdParam OnlyInMaze (EnJp "The party can now identify foes." "敵の正体を見抜けるようになった。")
         , Spell.enableIn    = [Spell.InCamp, Spell.InBattle]
         , Spell.information = "冒険中敵の正体を確定させる"
     })
@@ -405,7 +406,7 @@ spells = Map.fromList [
         , Spell.lv          = 3
         , Spell.attrLabels  = [EffectLabel "priest"]
         , Spell.target      = Spell.AllyAll
-        , Spell.effect      = Spell.ChangeParam (emptyAdParam { adAC = read "-4" }) OnlyInBattle ""
+        , Spell.effect      = Spell.ChangeParam (emptyAdParam { adAC = read "-4" }) OnlyInBattle (EnJp "'s AC decreased by 4." " のACが4下がった。")
         , Spell.enableIn    = [Spell.InBattle]
         , Spell.information = "パーティ全員のACを4低下させる"
     })
@@ -451,7 +452,7 @@ spells = Map.fromList [
         , Spell.target      = Spell.Party
         , Spell.effect      = Spell.ChangeParam (emptyAdParam {
             adAC = read "-2 ", adName = "protection"
-            }) OnlyInMaze "is protected."
+            }) OnlyInMaze (EnJp "The party is protected." "パーティは守られた。")
         , Spell.enableIn   = [Spell.InCamp, Spell.InBattle]
         , Spell.information = "冒険中パーティ全員のACを2低下させる"
     })
@@ -517,7 +518,7 @@ spells = Map.fromList [
         , Spell.lv          = 5
         , Spell.attrLabels  = [EffectLabel "priest", EffectLabel "death"]
         , Spell.target      = Spell.OpponentSingle
-        , Spell.effect      = Spell.AddStatusError [(Dead, read "min(70,(lv-o.lv)*10+30)", "")]
+        , Spell.effect      = Spell.AddStatusError [(Dead, read "min(70,(lv-o.lv)*10+30)", EnJp "" "")]
         , Spell.enableIn    = [Spell.InBattle]
         , Spell.information = "敵1体を即死させる。ただし不死系や特定の敵には無効"
     })
