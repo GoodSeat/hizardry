@@ -394,7 +394,7 @@ spells = Map.fromList [
         , Spell.lv          = 3
         , Spell.attrLabels  = [EffectLabel "priest"]
         , Spell.target      = Spell.Party
-        , Spell.effect      = Spell.ChangeParam emptyAdParam OnlyInMaze (EnJp "The party can now identify foes." "敵の正体を見抜けるようになった。")
+        , Spell.effect      = Spell.ChangeParam (emptyAdParam { adName = "identify" }) OnlyInMaze (EnJp "The party can now identify foes." "敵の正体を見抜けるようになった。")
         , Spell.enableIn    = [Spell.InCamp, Spell.InBattle]
         , Spell.information = EnJp "Identifies enemies during the expedition." "冒険中敵の正体を確定させる"
     })

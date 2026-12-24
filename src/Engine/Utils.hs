@@ -263,6 +263,24 @@ allValidEquipAttrs c = do
     eqis  <- filter (/= Nothing) <$> mapM (equipOf c) Item.allEquipTypeTest
     return $ Item.equipBaseAttr . fromJust . Item.equipType . fromJust <$> eqis
 
+applyItemHeal :: CharacterID -> GameState ()
+applyItemHeal cid = do
+    c <- characterByID cid
+    when (hpOf c > 0) $ do
+      let eqInfs   = Chara.equips c
+          unEqInfs = removeOnce eqInfs (Chara.items c)
+      eqDefs   <- mapM (itemByID . itemID) eqInfs
+      unEqDefs <- mapM (itemByID . itemID) unEqInfs
+      let healVal onlyUnEq def = sum [v | Item.Heal v reqEq <- Item.attributes def, not onlyUnEq || not reqEq]
+          delta = sum (healVal False <$> eqDefs) + sum (healVal True <$> unEqDefs)
+      when (delta /= 0) $ updateCharacterWith cid (\ch -> setHp (hpOf ch + delta) ch)
+  where
+    removeOnce []     ys = ys
+    removeOnce (x:xs) ys = removeOnce xs (delete1 x ys)
+    delete1 _ [] = []
+    delete1 x (y:ys) | x == y    = ys
+                     | otherwise = y : delete1 x ys
+
 
 knowSpell :: CharacterID -> SpellID -> GameState Bool
 knowSpell cid sid = Chara.knowSpell sid <$> characterByID cid 
@@ -656,11 +674,30 @@ addParamToMapBase prefix so m = case so of
 
 addBaseToMap :: Map String Int -> GameState (Map String Int)
 addBaseToMap m = do
-  n   <- length . party <$> world
-  efs <- eventFlags <$> world
+  w   <- world
+  let psIds = party w
+      n     = length psIds
+      efs   = eventFlags w
+      fl    = case place w of
+                InMaze p              -> z p + 1
+                InBattle p _          -> z p + 1
+                FindTreasureChest p _ -> z p + 1
+                Camping p _           -> z p + 1
+                _                     -> 1
+  pcs <- mapM characterByID psIds
   ess <- concat <$> lastEnemies
+  let alivePartyLv = sum [lvOf c | c <- pcs, hpOf c > 0 && not (mustGotoTemple c)]
+      aliveEnemies = filter (\e -> Enemy.hp e > 0) ess
+      aliveEnemyLv = sum [lvOf e | e <- aliveEnemies]
+      demoralized  = if alivePartyLv > aliveEnemyLv then 1 else 0
   return $ foldl (\acc i -> Data.Map.insert ("evf." ++ show i) (efs !! i) acc)
-           (insert "partySize" n . insert "enemyCount" (length ess) $ m) [0..99]
+           ( insert "partySize"   n
+           . insert "enemyCount"  (length aliveEnemies)
+           . insert "floor"       fl
+           . insert "partyLvSum"  alivePartyLv
+           . insert "enemyLvSum"  aliveEnemyLv
+           . insert "demoralized" demoralized
+           $ m) [0..99]
 
 formulaMapS  :: TargetSO -> GameState (Map String Int)
 formulaMapS s    = formulaMapSBase s >>= addParamToMap "" s

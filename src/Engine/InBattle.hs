@@ -88,10 +88,15 @@ createEnemyInstances n l eid dropItem = do
     return $ e : es
 
 tryDetermineEnemies :: [[Enemy.Instance]] -> GameState [[Enemy.Instance]]
-tryDetermineEnemies = mapM $ \es -> do
-    cs <- mapM characterByID . party =<< world
-    determine <- (<=) <$> randomNext 1 10 <*> pure (length $ filter (not . mustGotoTemple) cs)
-    return $ if determine then fmap (\e -> e { Enemy.determined = True }) es else es
+tryDetermineEnemies ess = do
+    w  <- world
+    cs <- mapM characterByID (party w)
+    let hasLatumapic = any ((== "identify") . effectName . snd) (partyParamDelta w)
+    forM ess $ \es -> do
+      determine <- if hasLatumapic
+                     then return True
+                     else (<=) <$> randomNext 1 10 <*> pure (length $ filter (not . mustGotoTemple) cs)
+      return $ if determine then fmap (\e -> e { Enemy.determined = True }) es else es
 
 -- ==========================================================================
 startBattle :: EnemyID                    -- ^ encounted enemy.
@@ -289,16 +294,16 @@ selectDispellTarget c f next cancel = GameAuto $ do
 tryRun :: Chara.Character -> Condition -> Maybe Surprise -> GameMachine
 tryRun c con surprised = GameAuto $ do
     msgF <- messageF
-    np  <- length . party <$> world
-    es  <- concat <$> lastEnemies
-    m   <- formulaMapP
+    resetCommand
+    es   <- filter (\e -> Enemy.hp e > 0) . concat <$> lastEnemies
+    m    <- formulaMapP
     let canFlee = all (Enemy.enableRun . Enemy.define) es
-    suc <- if isJust surprised then return True
+    suc <- if surprised == Just PartySurprise then return True
            else happens =<< evalWith m . parse' =<< asks (fleeSucceedProb . scenarioFormulas)
     bm      <- switchL (EnJp (Chara.name c ++ " flees.") (Chara.name c ++ " たちは逃げ出した。"))
     failMsg <- switchL (EnJp "\n\nBut failed!!" "\n\nしかし逃げ切れなかった！")
     if suc && canFlee then run $ events [msgF bm] (afterRun con)
-                      else run $ events [msgF bm, msgF $ bm ++ failMsg] (startProgressBattle [] con surprised)
+                      else run $ events [msgF bm, msgF $ bm ++ failMsg] (startProgressBattle [] con Nothing)
 
 resetCommand :: GameState ()
 resetCommand = do
@@ -374,6 +379,7 @@ nextTurn con = GameAuto $ do
       r     <- randomNext 1 100
       param <- paramOf (Left c)
       updateCharacter cid $ whenToNextTurn r (sum $ length <$> ess'') param c
+      applyItemHeal cid
       c'    <- characterByID cid
       return $ hasStatusError c Found /= hasStatusError c' Found
 

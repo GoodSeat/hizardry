@@ -174,6 +174,7 @@ moves p = [(Key "a", enterMaybeEncount' (withSE TurnLeftOrRight $ flashMoveView 
             -- update party status.
             ps <- party <$> world
             forM_ ps (`updateCharacterWith` whenWalking)
+            forM_ ps applyItemHeal
             let se = case walkForward lab p of Nothing -> KickDoor
                                                _       -> Walk
             sortPartyAuto

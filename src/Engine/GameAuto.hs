@@ -112,7 +112,7 @@ defaultFormulas ::ScenarioFormulas
 defaultFormulas = ScenarioFormulas {
       invokeTrapInspectProb = "100*(19-agi)/20"
     , invokeTrapDisarmProb  = "100*(20-agi)/20"
-    , fleeSucceedProb       = "100-enemyCount/2-partySize*3"
+    , fleeSucceedProb       = "max(10,55-floor*3+max(0,20-partySize*5)+demoralized*20)"
     , changeAlignmentProb   = "5"
     }
 
