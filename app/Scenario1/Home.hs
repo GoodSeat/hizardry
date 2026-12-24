@@ -203,8 +203,8 @@ initScenario = return (s, w)
                                ,ItemInf (ItemID 51) True
                                ]
         , Character.spells   = [SpellID 111, SpellID 112] -- KALKI, DIOS
-        , Character.mp       = (replicate 7 2, replicate 7 2)
-        , Character.maxmp    = (replicate 7 2, replicate 7 2)
+        , Character.mp       = ([0,0,0,0,0,0,0], [2,0,0,0,0,0,0])
+        , Character.maxmp    = ([0,0,0,0,0,0,0], [2,0,0,0,0,0,0])
         }
     testChara5 = testChara1 {
           Character.name     = "THI1"
@@ -234,8 +234,8 @@ initScenario = return (s, w)
                                ,ItemInf (ItemID 50) True
                                ]
         , Character.spells   = [SpellID 11, SpellID 13, SpellID 14] -- HALITO, KATINO, DUMAPIC
-        , Character.mp       = (replicate 7 2, replicate 7 2)
-        , Character.maxmp    = (replicate 7 2, replicate 7 2)
+        , Character.mp       = ([2,0,0,0,0,0,0], [0,0,0,0,0,0,0])
+        , Character.maxmp    = ([2,0,0,0,0,0,0], [0,0,0,0,0,0,0])
         }
 
 modScenario :: Scenario -> Scenario

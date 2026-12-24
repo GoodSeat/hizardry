@@ -56,7 +56,7 @@ picRestoredCodex = Just $ List
 -- ==========================================================================
 
 kwHello :: String
-kwHello = "hello\nhi\nhey\nこんにちは\nこん\nはじめまして\n挨拶\nあいさつ\nやあ\nおはよう\nこんばんは"
+kwHello = "hello\nhi\nhey\nこんにちは\nこんいちは\nこん\nはじめまして\n挨拶\nあいさつ\nやあ\nおはよう\nこんばんは"
 
 kwName :: String
 kwName = "name\nwho\nyou\n名前\nなまえ\nだれ\n誰\nおまえ\nお前\nあなた\nあんた\n何者\nなにもの\n自己紹介"
@@ -109,7 +109,7 @@ kwAlbert = "albert\nあるべると\nアルベルト\n兄\nあに\n団長\nだ�
 
 -- Lore, Puzzle & Environment Keywords
 kwBell :: String
-kwBell = "bell\nastral\nastral bell\n星鐘\nほしがね\nほしかね\nせいしょう\n鐘\nかね\n遺物\nいぶつ\n星見\nほしみ"
+kwBell = "bell\nastral\nastral bell\nyesterday\ntime\n星鐘\nほしがね\nほしかね\nせいしょう\n鐘\nかね\n遺物\nいぶつ\n星見\nほしみ\n昨日\nきのう\n時間\nじかん\n時\nとき\n時空\nじくう"
 
 kwAshes :: String
 kwAshes = "ashes\nash\nnight\nnight of ashes\ndisaster\nplague\nten years\n灰の夜\nはいのよる\n灰\nはい\n夜\nよる\nあの夜\nあのよる\n厄災\nやくさい\n疫病\nえきびょう\n10年前\n十年前\nじゅうねんまえ\n10年\n十年\nじゅうねん\n暴走\nぼうそう"
@@ -153,10 +153,10 @@ kwAstoria :: String
 kwAstoria = "astoria\ncastle\ntown\ncity\nhome\nあすとりあ\nアストリア\n城\nしろ\n地上\nちじょう\n街\nまち\n町\n故郷\nこきょう\n平和\nへいわ"
 
 kwTomorrow :: String
-kwTomorrow = "tomorrow\nashita\nyesterday\ntime\nあした\n明日\nあす\n昨日\nきのう\n時間\nじかん\n時\nとき\n時空\nじくう"
+kwTomorrow = "tomorrow\nashita\nあした\n明日\nあす"
 
 kwMaze :: String
-kwMaze = "maze\nlabyrinth\ndungeon\nmausoleum\nunderground\ndoor\nstairs\nb1f\nb2f\nb3f\nb4f\nb5f\nb6f\n迷宮\nめいきゅう\n地下\nちか\n霊廟\nれいびょう\n灰の霊廟\nはいのれいびょう\n歪み\nゆがみ\n空間\nくうかん\n階層\nかいそう\n階段\nかいだん\n扉\nとびら\n門\nもん\n悪夢\nあくむ\n魔力\nまりょく"
+kwMaze = "maze\nlabyrinth\ndungeon\nmausoleum\nunderground\ndoor\nstairs\nbattlefield\nsanctum\nlift\ntreasury\nb1f\nb2f\nb3f\nb4f\nb5f\nb6f\nb7f\n迷宮\nめいきゅう\n地下\nちか\n霊廟\nれいびょう\n灰の霊廟\nはいのれいびょう\n戦場\nせんじょう\n忘れられた戦場\nわすれられたせんじょう\n聖域\nせいいき\n星鐘の聖域\nほしがねのせいいき\n昇降路\nしょうこうろ\n宝物庫\nほうもつこ\n備蓄\nびちく\n残滓\nざんし\n朝\nあさ\n歪み\nゆがみ\n空間\nくうかん\n階層\nかいそう\n階段\nかいだん\n扉\nとびら\n門\nもん\n悪夢\nあくむ\n魔力\nまりょく"
 
 kwArchive :: String
 kwArchive = "archive\nlibrary\nbook\nbooks\nclockwork\n書庫\nしょこ\n時計仕掛けの書庫\nとけいじかけのしょこ\n古書\nこしょ\n本\nほん\n書物\nしょもつ\n記録\nきろく\n針\nはり"

@@ -674,7 +674,7 @@ items = Map.fromList [
         , Item.spEffect         = Nothing
         , Item.attributes       = []
         , Item.equipType        = Just $ Item.Accessory
-                                         Item.EquipBaseAttr { Item.ac = read "0", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [(Poison 0, read "100")], Item.vsEffectLabels = [] }
+                                         Item.EquipBaseAttr { Item.ac = read "0", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [(Poison n, read "100") | n <- [0..5]], Item.vsEffectLabels = [] }
         , Item.valueInShop      = 2600
         , Item.enableToEquip    = Item.All
         , Item.enableToUse      = Item.All
@@ -1055,7 +1055,7 @@ items = Map.fromList [
         , Item.spEffect         = Nothing
         , Item.attributes       = []
         , Item.equipType        = Just $ Item.Armour
-                                         Item.EquipBaseAttr { Item.ac = read "-5", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [(Silence, read "100"), (Paralysis, read "100"), (Sleep, read "100"), (Stoned, read "100"), (Poison 0, read "100")], Item.vsEffectLabels = [] }
+                                         Item.EquipBaseAttr { Item.ac = read "-5", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [(Silence, read "100"), (Paralysis, read "100"), (Sleep, read "100"), (Stoned, read "100")] ++ [(Poison n, read "100") | n <- [0..5]], Item.vsEffectLabels = [] }
         , Item.valueInShop      = 36000
         , Item.enableToEquip    = Item.Only ["Mage", "Priest", "Bishop", "Thief"]
         , Item.enableToUse      = Item.All
@@ -1146,7 +1146,7 @@ items = Map.fromList [
         , Item.spEffect         = Nothing
         , Item.attributes       = [Item.Heal 2 True]
         , Item.equipType        = Just $ Item.Accessory
-                                         Item.EquipBaseAttr { Item.ac = read "-3", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [(Dead, read "100"), (Drain 0, read "100"), (Stoned, read "100")], Item.vsEffectLabels = [] }
+                                         Item.EquipBaseAttr { Item.ac = read "-3", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [(Dead, read "100"), (Stoned, read "100")] ++ [(Drain n, read "100") | n <- [0..4]], Item.vsEffectLabels = [] }
         , Item.valueInShop      = 100000
         , Item.enableToEquip    = Item.All
         , Item.enableToUse      = Item.All
