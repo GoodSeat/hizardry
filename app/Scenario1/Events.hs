@@ -268,7 +268,7 @@ floorEvents = Map.fromList
                , Ev.Message (EnJp "The party's packs are full." "荷物が一杯だ。") Nothing
                ]
           <> Ev.GetItem Ev.All (read "1") True
-               [ Ev.Message (EnJp "You picked up Potion of Dios." "POTION OF DIOSを拾った。") Nothing
+               [ Ev.Message (EnJp "You picked up Potion of Dios." "傷薬を拾った。") Nothing
                , Ev.Message (EnJp "The party's packs are full." "荷物が一杯だ。") Nothing
                ]
         )
@@ -363,7 +363,7 @@ floorEvents = Map.fromList
                , Ev.Message (EnJp "The party's packs are full." "荷物が一杯だ。") Nothing
                ]
           <> Ev.GetItem Ev.All (read "3") True
-               [ Ev.Message (EnJp "You picked up Scroll of Katino." "SCROLL OF KATINOを拾った。") Nothing
+               [ Ev.Message (EnJp "You picked up Scroll of Katino." "カティノの巻物を拾った。") Nothing
                , Ev.Message (EnJp "The party's packs are full." "荷物が一杯だ。") Nothing
                ]
         )

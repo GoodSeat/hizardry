@@ -12,13 +12,13 @@ amPatternSword    = EnJp ["attempts to slice", "thrusts violently at", "tries to
 amPatternMace     = EnJp ["tries to bash"] ["殴りつけた"]
 amPatternBow      = EnJp ["aimed and shot"] ["狙いを定めて撃った"]
 amPatternWhip     = EnJp ["whipped"] ["打ちつけた"]
-amPatternThrow    = EnJp ["throw weapon to"] ["投げつけた"]
+amPatternThrow    = EnJp ["throws a weapon at"] ["投げつけた"]
 
 items :: Item.DB
 items = Map.fromList [
     (ItemID 0, Item.Define {
-          Item.name             = "BROKEN ITEM"
-        , Item.nameUndetermined = "BROKEN ITEM?"
+          Item.name             = EnJp "BROKEN ITEM" "壊れたアイテム"
+        , Item.nameUndetermined = EnJp "BROKEN ITEM?" "ガラクタ?"
         , Item.itemType         = Item.Misc
         , Item.usingEffect      = Nothing
         , Item.spEffect         = Nothing
@@ -28,12 +28,12 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.All
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 0
-        , Item.itemInformation  = ("ガラクタ。何の役にも立たない。", Null)
+        , Item.itemInformation  = (EnJp "Junk. Completely useless." "ガラクタ。何の役にも立たない。", Null)
     })
     -- Misc Items
     , (ItemID 1, Item.Define {
-          Item.name             = "POTION OF DIOS"
-        , Item.nameUndetermined = "POTION?"
+          Item.name             = EnJp "POTION OF DIOS" "傷薬"
+        , Item.nameUndetermined = EnJp "POTION?" "薬?"
         , Item.itemType         = Item.Misc
         , Item.usingEffect      = Just (Item.EqSpell $ SpellID 112, (100, Item.Lost))
         , Item.spEffect         = Nothing
@@ -43,11 +43,11 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.All
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 1
-        , Item.itemInformation  = ("傷を癒やす薬。", Null)
+        , Item.itemInformation  = (EnJp "A potion that heals wounds." "傷を癒やす薬。", Null)
     })
     , (ItemID 2, Item.Define {
-          Item.name             = "POTION OF LATUMOFIS"
-        , Item.nameUndetermined = "POTION?"
+          Item.name             = EnJp "POTION OF LATUMOFIS" "毒消し薬"
+        , Item.nameUndetermined = EnJp "POTION?" "薬?"
         , Item.itemType         = Item.Misc
         , Item.usingEffect      = Just (Item.EqSpell $ SpellID 143, (100, Item.Lost))
         , Item.spEffect         = Nothing
@@ -57,13 +57,13 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.All
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 2
-        , Item.itemInformation  = ("毒を中和する薬。", Null)
+        , Item.itemInformation  = (EnJp "A potion that neutralizes poison." "毒を中和する薬。", Null)
     })
     , (ItemID 3, Item.Define {
-          Item.name             = "SCROLL OF KATINO"
-        , Item.nameUndetermined = "SCROLL?"
+          Item.name             = EnJp "SCROLL OF KATINO" "カティノの巻物"
+        , Item.nameUndetermined = EnJp "SCROLL?" "巻物?"
         , Item.itemType         = Item.Misc
-        , Item.usingEffect      = Just (Item.EqSpell $ SpellID 14, (100, Item.Lost))
+        , Item.usingEffect      = Just (Item.EqSpell $ SpellID 13, (100, Item.Lost)) -- KATINO
         , Item.spEffect         = Nothing
         , Item.attributes       = []
         , Item.equipType        = Nothing
@@ -71,12 +71,12 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.All
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 1
-        , Item.itemInformation  = ("眠りの呪文が記された巻物。", Null)
+        , Item.itemInformation  = (EnJp "A scroll inscribed with the sleep spell." "眠りの呪文が記された巻物。", Null)
     })
     -- Weapons
     , (ItemID 10, Item.Define {
-          Item.name             = "DAGGER"
-        , Item.nameUndetermined = "KNIFE?"
+          Item.name             = EnJp "DAGGER" "ダガー"
+        , Item.nameUndetermined = EnJp "KNIFE?" "短剣?"
         , Item.itemType         = Item.Equip
         , Item.usingEffect      = Nothing
         , Item.spEffect         = Nothing
@@ -88,11 +88,11 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.All
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 1
-        , Item.itemInformation  = ("護身用の短剣。", Null)
+        , Item.itemInformation  = (EnJp "A light dagger for self-defense." "護身用の短剣。", Null)
     })
     , (ItemID 11, Item.Define {
-          Item.name             = "STAFF"
-        , Item.nameUndetermined = "STICK?"
+          Item.name             = EnJp "STAFF" "杖"
+        , Item.nameUndetermined = EnJp "STICK?" "棒?"
         , Item.itemType         = Item.Equip
         , Item.usingEffect      = Nothing
         , Item.spEffect         = Nothing
@@ -104,11 +104,11 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.Only ["Fighter", "Mage", "Priest", "Bishop", "Samurai", "Lord"]
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 1
-        , Item.itemInformation  = ("木製の杖。", Null)
+        , Item.itemInformation  = (EnJp "A wooden staff." "木製の杖。", Null)
     })
     , (ItemID 12, Item.Define {
-          Item.name             = "SHORT SWORD"
-        , Item.nameUndetermined = "SWORD?"
+          Item.name             = EnJp "SHORT SWORD" "ショートソード"
+        , Item.nameUndetermined = EnJp "SWORD?" "剣?"
         , Item.itemType         = Item.Equip
         , Item.usingEffect      = Nothing
         , Item.spEffect         = Nothing
@@ -120,11 +120,11 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.Only ["Fighter", "Thief", "Samurai", "Lord", "Ninja"]
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 1
-        , Item.itemInformation  = ("小ぶりな剣。", Null)
+        , Item.itemInformation  = (EnJp "A compact short sword." "小ぶりな剣。", Null)
     })
     , (ItemID 13, Item.Define {
-          Item.name             = "LONG SWORD"
-        , Item.nameUndetermined = "SWORD?"
+          Item.name             = EnJp "LONG SWORD" "ロングソード"
+        , Item.nameUndetermined = EnJp "SWORD?" "剣?"
         , Item.itemType         = Item.Equip
         , Item.usingEffect      = Nothing
         , Item.spEffect         = Nothing
@@ -136,11 +136,11 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.Only ["Fighter", "Samurai", "Lord"]
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 2
-        , Item.itemInformation  = ("一般的な長剣。", Null)
+        , Item.itemInformation  = (EnJp "A standard long sword." "一般的な長剣。", Null)
     })
     , (ItemID 14, Item.Define {
-          Item.name             = "MACE"
-        , Item.nameUndetermined = "MACE?"
+          Item.name             = EnJp "MACE" "メイス"
+        , Item.nameUndetermined = EnJp "MACE?" "槌?"
         , Item.itemType         = Item.Equip
         , Item.usingEffect      = Nothing
         , Item.spEffect         = Nothing
@@ -152,11 +152,11 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.Only ["Fighter", "Priest", "Bishop", "Lord"]
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 1
-        , Item.itemInformation  = ("金属製の槌。", Null)
+        , Item.itemInformation  = (EnJp "A metal mace." "金属製の槌。", Null)
     })
     , (ItemID 15, Item.Define {
-          Item.name             = "FLAIL"
-        , Item.nameUndetermined = "MACE?"
+          Item.name             = EnJp "FLAIL" "フレイル"
+        , Item.nameUndetermined = EnJp "MACE?" "槌?"
         , Item.itemType         = Item.Equip
         , Item.usingEffect      = Nothing
         , Item.spEffect         = Nothing
@@ -168,11 +168,11 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.Only ["Fighter", "Priest", "Bishop", "Lord"]
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 2
-        , Item.itemInformation  = ("鎖の先に重りがついた武器。", Null)
+        , Item.itemInformation  = (EnJp "A weighted weapon on a chain." "鎖の先に重りがついた武器。", Null)
     })
     , (ItemID 18, Item.Define {
-          Item.name             = "KATANA"
-        , Item.nameUndetermined = "SWORD?"
+          Item.name             = EnJp "KATANA" "刀"
+        , Item.nameUndetermined = EnJp "SWORD?" "剣?"
         , Item.itemType         = Item.Equip
         , Item.usingEffect      = Nothing
         , Item.spEffect         = Nothing
@@ -184,11 +184,11 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.Only ["Samurai"]
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 3
-        , Item.itemInformation  = ("東方の異国で作られた名刀。", Null)
+        , Item.itemInformation  = (EnJp "A fine blade forged in the eastern lands." "東方の異国で作られた名刀。", Null)
     })
     , (ItemID 20, Item.Define {
-          Item.name             = "SWORD OF SLICING"
-        , Item.nameUndetermined = "SWORD?"
+          Item.name             = EnJp "SWORD OF SLICING" "切り裂きの剣"
+        , Item.nameUndetermined = EnJp "SWORD?" "剣?"
         , Item.itemType         = Item.Equip
         , Item.usingEffect      = Nothing
         , Item.spEffect         = Nothing
@@ -200,11 +200,11 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.Only ["Fighter", "Samurai", "Lord", "Ninja"]
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 4
-        , Item.itemInformation  = ("鋭い切れ味を持つ上質な剣。", Null)
+        , Item.itemInformation  = (EnJp "A finely honed sword with a keen edge." "鋭い切れ味を持つ上質な剣。", Null)
     })
     , (ItemID 30, Item.Define {
-          Item.name             = "MURAMASA BLADE!"
-        , Item.nameUndetermined = "SWORD?"
+          Item.name             = EnJp "MURAMASA BLADE!" "村正"
+        , Item.nameUndetermined = EnJp "SWORD?" "剣?"
         , Item.itemType         = Item.Equip
         , Item.usingEffect      = Nothing
         , Item.spEffect         = Nothing
@@ -216,12 +216,12 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.Only ["Samurai"]
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 10
-        , Item.itemInformation  = ("究極の力を秘めた伝説の刀。サムライにしか扱えない。", Null)
+        , Item.itemInformation  = (EnJp "A legendary blade of peerless power.\nSamurai only." "究極の力を秘めた伝説の刀。\n侍にしか扱えない。", Null)
     })
     -- Armor
     , (ItemID 50, Item.Define {
-          Item.name             = "ROBES"
-        , Item.nameUndetermined = "CLOTH?"
+          Item.name             = EnJp "ROBES" "ローブ"
+        , Item.nameUndetermined = EnJp "CLOTH?" "服?"
         , Item.itemType         = Item.Equip
         , Item.usingEffect      = Nothing
         , Item.spEffect         = Nothing
@@ -232,11 +232,11 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.All
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 1
-        , Item.itemInformation  = ("動きやすい布の服。", Null)
+        , Item.itemInformation  = (EnJp "Light cloth robes easy to move in." "動きやすい布の服。", Null)
     })
     , (ItemID 51, Item.Define {
-          Item.name             = "LEATHER ARMOR"
-        , Item.nameUndetermined = "ARMOR?"
+          Item.name             = EnJp "LEATHER ARMOR" "革の鎧"
+        , Item.nameUndetermined = EnJp "ARMOR?" "鎧?"
         , Item.itemType         = Item.Equip
         , Item.usingEffect      = Nothing
         , Item.spEffect         = Nothing
@@ -247,11 +247,11 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.Only ["Fighter", "Thief", "Priest", "Bishop", "Samurai", "Lord", "Ninja"]
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 1
-        , Item.itemInformation  = ("なめし革で作られた鎧。", Null)
+        , Item.itemInformation  = (EnJp "Armor made of tanned leather." "なめし革で作られた鎧。", Null)
     })
     , (ItemID 52, Item.Define {
-          Item.name             = "CHAIN MAIL"
-        , Item.nameUndetermined = "ARMOR?"
+          Item.name             = EnJp "CHAIN MAIL" "鎖帷子"
+        , Item.nameUndetermined = EnJp "ARMOR?" "鎧?"
         , Item.itemType         = Item.Equip
         , Item.usingEffect      = Nothing
         , Item.spEffect         = Nothing
@@ -262,11 +262,11 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.Only ["Fighter", "Priest", "Bishop", "Samurai", "Lord"]
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 2
-        , Item.itemInformation  = ("鎖を編んで作られた鎧。", Null)
+        , Item.itemInformation  = (EnJp "Armor woven from interlocking metal rings." "鎖を編んで作られた鎧。", Null)
     })
     , (ItemID 54, Item.Define {
-          Item.name             = "PLATE MAIL"
-        , Item.nameUndetermined = "ARMOR?"
+          Item.name             = EnJp "PLATE MAIL" "プレートメイル"
+        , Item.nameUndetermined = EnJp "ARMOR?" "鎧?"
         , Item.itemType         = Item.Equip
         , Item.usingEffect      = Nothing
         , Item.spEffect         = Nothing
@@ -277,11 +277,11 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.Only ["Fighter", "Lord"]
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 3
-        , Item.itemInformation  = ("金属の板を組み合わせた堅牢な鎧。", Null)
+        , Item.itemInformation  = (EnJp "Sturdy armor built from steel plates." "金属の板を組み合わせた堅牢な鎧。", Null)
     })
     , (ItemID 60, Item.Define {
-          Item.name             = "PLATE MAIL +1"
-        , Item.nameUndetermined = "ARMOR?"
+          Item.name             = EnJp "PLATE MAIL +1" "プレートメイル+1"
+        , Item.nameUndetermined = EnJp "ARMOR?" "鎧?"
         , Item.itemType         = Item.Equip
         , Item.usingEffect      = Nothing
         , Item.spEffect         = Nothing
@@ -292,13 +292,13 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.Only ["Fighter", "Lord"]
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 5
-        , Item.itemInformation  = ("魔力が込められたプレートメイル。", Null)
+        , Item.itemInformation  = (EnJp "Enchanted plate mail imbued with magic." "魔力が込められたプレートメイル。", Null)
     })
     , (ItemID 65, Item.Define {
-          Item.name             = "GARB OF LORDS"
-        , Item.nameUndetermined = "ARMOR?"
+          Item.name             = EnJp "GARB OF LORDS" "君主の聖衣"
+        , Item.nameUndetermined = EnJp "ARMOR?" "鎧?"
         , Item.itemType         = Item.Equip
-        , Item.usingEffect      = Just (Item.EqSpell $ SpellID 152, (0, Item.Lost)) -- MADI
+        , Item.usingEffect      = Just (Item.EqSpell $ SpellID 162, (0, Item.Lost)) -- MADI
         , Item.spEffect         = Nothing
         , Item.attributes       = [Item.Heal 1 True]
         , Item.equipType        = Just $ Item.Armour
@@ -307,12 +307,12 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.Only ["Lord"]
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 10
-        , Item.itemInformation  = ("君主のみが装備できる神聖な鎧。\n身につける者の傷を癒やす。", Null)
+        , Item.itemInformation  = (EnJp "Sacred armor usable only by Lords.\nHeals its wearer and casts MADI." "君主のみが装備できる神聖な鎧。\n傷を癒やし、使うとMADIを発動する。", Null)
     })
     -- Shields
     , (ItemID 70, Item.Define {
-          Item.name             = "SMALL SHIELD"
-        , Item.nameUndetermined = "SHIELD?"
+          Item.name             = EnJp "SMALL SHIELD" "小さな盾"
+        , Item.nameUndetermined = EnJp "SHIELD?" "盾?"
         , Item.itemType         = Item.Equip
         , Item.usingEffect      = Nothing
         , Item.spEffect         = Nothing
@@ -323,11 +323,11 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.Only ["Fighter", "Thief", "Priest", "Bishop", "Lord"]
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 1
-        , Item.itemInformation  = ("小型の盾。", Null)
+        , Item.itemInformation  = (EnJp "A small buckler." "小型の盾。", Null)
     })
     , (ItemID 71, Item.Define {
-          Item.name             = "LARGE SHIELD"
-        , Item.nameUndetermined = "SHIELD?"
+          Item.name             = EnJp "LARGE SHIELD" "大きな盾"
+        , Item.nameUndetermined = EnJp "SHIELD?" "盾?"
         , Item.itemType         = Item.Equip
         , Item.usingEffect      = Nothing
         , Item.spEffect         = Nothing
@@ -338,12 +338,12 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.Only ["Fighter", "Lord"]
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 2
-        , Item.itemInformation  = ("大型の盾。", Null)
+        , Item.itemInformation  = (EnJp "A large iron shield." "大型の盾。", Null)
     })
     -- Helmets
     , (ItemID 80, Item.Define {
-          Item.name             = "HELM"
-        , Item.nameUndetermined = "HELMET?"
+          Item.name             = EnJp "HELM" "兜"
+        , Item.nameUndetermined = EnJp "HELMET?" "兜?"
         , Item.itemType         = Item.Equip
         , Item.usingEffect      = Nothing
         , Item.spEffect         = Nothing
@@ -354,12 +354,12 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.Only ["Fighter", "Samurai", "Lord"]
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 2
-        , Item.itemInformation  = ("金属製の兜。", Null)
+        , Item.itemInformation  = (EnJp "A metal helmet." "金属製の兜。", Null)
     })
     -- Gauntlets
     , (ItemID 90, Item.Define {
-          Item.name             = "GLOVES"
-        , Item.nameUndetermined = "GLOVES?"
+          Item.name             = EnJp "GLOVES" "鉄の小手"
+        , Item.nameUndetermined = EnJp "GLOVES?" "小手?"
         , Item.itemType         = Item.Equip
         , Item.usingEffect      = Nothing
         , Item.spEffect         = Nothing
@@ -370,7 +370,7 @@ items = Map.fromList [
         , Item.enableToEquip    = Item.Only ["Fighter", "Samurai", "Lord"]
         , Item.enableToUse      = Item.All
         , Item.itemLv           = 2
-        , Item.itemInformation  = ("金属製の籠手。", Null)
+        , Item.itemInformation  = (EnJp "Metal gauntlets." "金属製の小手。", Null)
     })
 
     -- =========================================================================

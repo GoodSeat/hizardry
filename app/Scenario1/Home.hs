@@ -49,7 +49,7 @@ initScenario = return (s, w)
         , initInMazeMember    = []
         , initShopItems       = Map.fromList [
               (ItemID 1, 10), (ItemID 2, 5), (ItemID 3, 5)
-            , (ItemID 10, 10), (ItemID 11, 10), (ItemID 12, 5), (ItemID 13, 5), (ItemID 14, 5)
+            , (ItemID 10, 10), (ItemID 11, 10), (ItemID 12, 5), (ItemID 13, 5), (ItemID 14, 5), (ItemID 15, 3)
             , (ItemID 18, 1)  -- KATANA
             , (ItemID 20, 1)  -- SWORD OF SLICING
             , (ItemID 50, 10), (ItemID 51, 5), (ItemID 52, 3), (ItemID 54, 1)
@@ -272,17 +272,28 @@ modScenario s = s {
        flg29 <- evFlag 29
        flg31 <- evFlag 31
        flg36 <- evFlag 36
+       let floorName 0 = EnJp "B1F: Ashen Mausoleum"         "B1F: 灰の霊廟"
+           floorName 1 = EnJp "B2F: Clockwork Archive"       "B2F: 時計仕掛けの書庫"
+           floorName 2 = EnJp "B3F: Silent Bazaar & Canals"  "B3F: 沈黙の市場と水路"
+           floorName 3 = EnJp "B4F: Inverted Belfry"         "B4F: 逆さの鐘楼"
+           floorName 4 = EnJp "B5F: Forgotten Battlefield"   "B5F: 忘れられた戦場"
+           floorName 5 = EnJp "B6F: Boundless Field"         "B6F: 無辺の記憶野"
+           floorName 6 = EnJp "B7F: Sanctum of the Bell"     "B7F: 星鐘の聖域"
+           floorName n = EnJp ("B" ++ show (n + 1) ++ "F")   ("B" ++ show (n + 1) ++ "F")
+       fn <- switchL (floorName z)
        if      z == 0 && (flg1 >= 1 || flg23 >= 1)
-         then return $ Just ("B1F: 灰の霊廟", Just ((-10, -2), (28, 22)), SampleMaze.maze1FWith (flg1 >= 1) (flg23 >= 1))
+         then return $ Just (fn, Just ((-10, -2), (28, 22)), SampleMaze.maze1FWith (flg1 >= 1) (flg23 >= 1))
        else if z == 1 && (flg3 >= 1 || flg26 >= 1)
-         then return $ Just ("B2F: 時計仕掛けの書庫", Just ((-4, -4), (34, 20)), SampleMaze.maze2FWith (flg3 >= 1) (flg26 >= 1))
+         then return $ Just (fn, Just ((-4, -4), (34, 20)), SampleMaze.maze2FWith (flg3 >= 1) (flg26 >= 1))
        else if z == 2 && (flg28 >= 1 || flg29 >= 1)
-         then return $ Just ("B3F: 沈黙の市場と水路", Just ((-20, -15), (50, 30)), SampleMaze.maze3FWith (flg28 >= 1) (flg29 >= 1))
+         then return $ Just (fn, Just ((-20, -15), (50, 30)), SampleMaze.maze3FWith (flg28 >= 1) (flg29 >= 1))
        else if z == 3 && (flg9 >= 1 || flg11 >= 1 || flg31 >= 1)
-         then return $ Just ("B4F: 逆さの鐘楼", Just ((-9, -18), (18, 36)), SampleMaze.maze4FWith (flg9 >= 1) (flg11 >= 1) (flg31 >= 1))
+         then return $ Just (fn, Just ((-9, -18), (18, 36)), SampleMaze.maze4FWith (flg9 >= 1) (flg11 >= 1) (flg31 >= 1))
        else if z == 4 && (flg12 >= 1 || flg18 >= 1 || flg36 >= 1)
-         then return $ Just ("B5F: 忘れられた戦場", Just ((-12, -10), (32, 26)), SampleMaze.maze5FWith (flg12 >= 1) (flg18 >= 1) (flg36 >= 1))
-       else orgMazes z
+         then return $ Just (fn, Just ((-12, -10), (32, 26)), SampleMaze.maze5FWith (flg12 >= 1) (flg18 >= 1) (flg36 >= 1))
+       else do
+         m <- orgMazes z
+         return $ fmap (\(_, sz, mz) -> (fn, sz, mz)) m
     , encountMap = \c -> case thd3 c of
         0 -> if      abs (fst3 c) + abs (snd3 c) < 8  then Just (4, [EnemyID x | x <- [1..4]])
              else if abs (fst3 c) + abs (snd3 c) < 16 then Just (5, [EnemyID x | x <- [1..8]])
