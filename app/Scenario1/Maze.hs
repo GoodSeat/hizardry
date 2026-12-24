@@ -6,6 +6,10 @@ module Scenario1.Maze
   , maze3F
   , maze4F
   , maze4FWith
+  , maze5F
+  , maze5FWith
+  , maze6F
+  , maze7F
   , openDoorNS
   , openDoorEW
   ) where
@@ -279,3 +283,145 @@ maze4FWith chapelOpen shortcutOpen =
   let m1 = if chapelOpen   then openDoorNS (6, 7)  maze4F else maze4F
       m2 = if shortcutOpen then openDoorNS (10, 1) m1     else m1
   in m2
+
+-- ==========================================================================
+-- B5F: Forgotten Battlefield (20 x 18, origin (-5, -5), x=-5..14, y=-5..12)
+--   (-3, -3) : Stairs up to B4F (10, 11, 3)
+--   (-3, 10) : Express Lift up to B1F (0, 0, 0)
+--   ( 2, -2) : South Trench Room Battle
+--   (-2,  4) : West Trench Room Battle
+--   (11, 10) : NE Trench Room Battle
+--   ( 5,  6) : NPC #8 Sir Val the Ashen Knight (Central Arena)
+--   (10,  4) : Bestiary Name Seal Door -> opens East to (11, 4) when evf.18 >= 1
+--   (12,  4) : Relief Treasury (Starsteel Plate + Steadfast Warhelm)
+--   ( 5,  9) : North Gate -> opens North to (5, 10) when evf.12 >= 1 (Pendulum)
+--   ( 5, 11) : Gate to B6F (0, 0, 5)
+-- ==========================================================================
+
+maze5F :: Maze
+maze5F = fromText txt (-5, -5) (20, 18)
+  where
+    -- 20 cols => 61 chars/line; 18 rows => 37 lines
+    --     x:-5 -4 -3 -2 -1  0  1  2  3  4  5  6  7  8  9 10 11 12 13 14
+    txt =
+      [ "+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+" -- top y=12
+      , "|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|" -- y=12
+      , "+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+"
+      , "|[]|        |[]|[]|[]|[]|[]|[]|  | _|  |[]|[]|[]|        |[]|" -- y=11 (5,11)=Gate to B6F
+      , "+--+  +--+  +--+--+--+--+--+--+  +  +  +--+--+--+  +--+  +--+"
+      , "|[]|  | ~|  |                 |        |        |  |  =  |[]|" -- y=10 (-3,10)=B1F Lift, (11,10)=NE Room Battle
+      , "+--+  + ++  +  +--+--+--+--+  +--+--+--+  +--+  +  +--+  +--+" -- (-3,9)++(-3,10) door, (5,9)--(5,10) closed until evf.12 >= 1!
+      , "|[]|  |  |  |  |           |              |[]|  |        |[]|" -- y=9  (5,9)=before B6F Gate wall
+      , "+--+  +  +  +  +  +--+--+  +--+--+  +--+--+--+  +--+--+  +--+"
+      , "|[]|        |     |[]|[]|        |  |           |        |[]|" -- y=8
+      , "+--+  +--+--+--+  +--+--+  +--+  +  +  +--+--+  +  +--+  +--+"
+      , "|[]|  |        |        |  |     |     |     |  |  |[]|  |[]|" -- y=7
+      , "+--+  +  +--+  +--+--+  +  +  +  +  +  +  +  +  +  +--+  +--+"
+      , "|[]|  |  |[]|        =  |  =                 =  |        |[]|" -- y=6  (5,6)=Sir Val Arena (x=4..7, y=5..7)
+      , "+--+  +  +--+--+--+  +  +  +  +  +  +  +  +  +  +--+--+  +--+"
+      , "|[]|  |           |  |  |  |                 |        |  |[]|" -- y=5
+      , "+--+  +--+--+--+  +  +  +  +--+--+  +--+--+--+--+--+--+  +--+"
+      , "|[]|  =     |  |     |  |        |  |           |     |  |[]|" -- y=4  (-2,4)=W Room Battle, (10,4)|seal|(11,4)-(12,4) Treasury, (13,4)=E corridor
+      , "+--+  +--+  +  +--+--+  +--+--+  +  +  +--+--+  +--+--+  +--+" -- (10,4)|(11,4) sealed until evf.18 >= 1!
+      , "|[]|  |[]|  |           |     |  |  |  |[]|[]|  |[]|[]|  |[]|" -- y=3
+      , "+--+  +--+  +--+--+--+  +  +  +  +  +  +--+--+  +--+--+  +--+"
+      , "|[]|        |        |  |  |  |        |        |        |[]|" -- y=2
+      , "+--+  +--+  +  +--+  +  +  +  +--+--+  +  +--+--+--+--+  +--+"
+      , "|[]|  |[]|  |  |[]|  |     |        |  |              |  |[]|" -- y=1
+      , "+--+  +--+  +  +--+  +--+--+  +--+  +  +--+--+--+--+  +  +--+"
+      , "|[]|        |        |        |[]|  |              |  |  |[]|" -- y=0
+      , "+--+--+--+  +--+--+  +  +--+--+--+  +--+--+--+--+  +  +  +--+"
+      , "|[]|        |     |  |  |                       |  |     |[]|" -- y=-1
+      , "+--+  +--+  +  +  +  +  +  +--+--+--+--+--+--+  +  +--+  +--+"
+      , "|[]|  |[]|  =  |  |  =  |  |[]|[]|[]|[]|[]|[]|  |  |[]|  |[]|" -- y=-2 (2,-2)=S Room Battle
+      , "+--+  +--+--+  +  +--+--+  +--+--+--+--+--+--+  +  +--+  +--+"
+      , "|[]|   ~       |                                =        |[]|" -- y=-3 (-3,-3)=Stairs up to B4F
+      , "+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+"
+      , "|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|" -- y=-4
+      , "+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+"
+      , "|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|" -- y=-5
+      , "+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+"
+      ]
+
+-- | B5F with dynamic doors:
+--   gateOpen (evf.12 >= 1): opens north gate (5, 9) -> (5, 10) to B6F
+--   sealOpen (evf.18 >= 1): opens Bestiary Name Seal east of (10, 4) -> (11, 4)
+maze5FWith :: Bool -> Bool -> Maze
+maze5FWith gateOpen sealOpen =
+  let m1 = if gateOpen then openDoorNS (5, 9)  maze5F else maze5F
+      m2 = if sealOpen then openDoorEW (10, 4) m1     else m1
+  in m2
+
+-- ==========================================================================
+-- B6F: Boundless Field of Memory (INFINITE FLOOR — Nothing size!)
+--   Functionally generated infinite white plain with regular 1x1 white stone
+--   pillars every 5 tiles (except landmark/event tiles), so players experience
+--   a truly endless horizon while retaining spatial orientation on DUMAPIC.
+--   ( 0,  0) : Portal up to B5F (5, 11, 4)
+--   ( 0,  5) : Celestia Memory Phantom #1
+--   ( 5,  0) : Celestia Memory Phantom #2
+--   (-4,  8) : Celestia Memory Phantom #3
+--   (-8, 15) : Albert's Memory Monument (True Word revealed with Silver Locket)
+--   (12, -7) : Astral Bell Gate -> B7F (0, -4, 6)
+-- ==========================================================================
+
+maze6F :: Maze
+maze6F (x, y)
+  | isPillar (x, y) = Grid (Wall, Wall, Wall, Wall) [Stone]
+  | otherwise       = Grid (fn, fe, fs, fw) notices
+  where
+    isPillar (px, py) =
+         px `mod` 5 == 0
+      && py `mod` 5 == 0
+      && (px, py) /= (0, 0)
+      && (px, py) /= (0, 5)
+      && (px, py) /= (5, 0)
+    faceTo c = if isPillar c then Wall else Passage
+    fn = faceTo (x, y + 1)
+    fe = faceTo (x + 1, y)
+    fs = faceTo (x, y - 1)
+    fw = faceTo (x - 1, y)
+    notices
+      | (x, y) == (0, 0)   = [Up]
+      | (x, y) == (12, -7) = [Down]
+      | otherwise          = []
+
+-- ==========================================================================
+-- B7F: Sanctum of the Astral Bell (11 x 11, origin (-5, -5), x=-5..5, y=-5..5)
+--   Symmetrical sanctuary cathedral housing the frozen Astral Bell at (0, 0).
+--   ( 0, -4) : Stairs up to B6F (12, -7, 5)
+--   (-3,  0) : West Sanctum Guardian Room Battle
+--   ( 3,  0) : East Sanctum Guardian Room Battle
+--   ( 0,  0) : NPC #10 Celestia the Stargazer & The Astral Bell (Final Boss)
+-- ==========================================================================
+
+maze7F :: Maze
+maze7F = fromText txt (-5, -5) (11, 11)
+  where
+    -- 11 cols => 34 chars/line; 11 rows => 23 lines
+    --     x:-5 -4 -3 -2 -1  0  1  2  3  4  5
+    txt =
+      [ "+--+--+--+--+--+--+--+--+--+--+--+" -- top y=5
+      , "|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|" -- y=5
+      , "+--+--+--+--+--+--+--+--+--+--+--+"
+      , "|[]|           |[]|           |[]|" -- y=4
+      , "+--+  +--+--+  +--+  +--+--+  +--+"
+      , "|[]|  |[]|                 |  |[]|" -- y=3
+      , "+--+  +--+  +  +  +  +  +  +  +--+"
+      , "|[]|  |     |           |  |  |[]|" -- y=2
+      , "+--+  +  +--+  +  +  +  +--+  +--+"
+      , "|[]|  |  |     |     |     |  |[]|" -- y=1
+      , "+--+  +  +  +  +  +  +  +  +  +--+"
+      , "|[]|  =  |  =        =  |  =  |[]|" -- y=0  (-3,0)=W RB, (0,0)=Celestia, (3,0)=E RB
+      , "+--+  +  +  +  +  +  +  +  +  +--+"
+      , "|[]|  |  |     |     |     |  |[]|" -- y=-1
+      , "+--+  +  +--+  +  +  +  +--+  +--+"
+      , "|[]|  |     |           |  |  |[]|" -- y=-2
+      , "+--+  +--+  +--++++--+  +--+  +--+" -- (0,-3)++(0,-2) grand doors to Sanctum Nave!
+      , "|[]|  |[]|                 |  |[]|" -- y=-3
+      , "+--+  +--+--+  +  +  +--+--+  +--+"
+      , "|[]|           | ~|           |[]|" -- y=-4 (0,-4)=Stairs up to B6F
+      , "+--+--+--+--+--+--+--+--+--+--+--+"
+      , "|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|[]|" -- y=-5
+      , "+--+--+--+--+--+--+--+--+--+--+--+"
+      ]

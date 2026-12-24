@@ -897,4 +897,280 @@ items = Map.fromList [
                                         "魔除けの紋が刻まれた小手。\nACを2下げ、炎と冷気のダメージを半減する。"
                                   , Null)
     })
+
+    -- =========================================================================
+    -- Phase 3 Quest & Clear Items (226-228)
+    -- =========================================================================
+    , (ItemID 226, Item.Define {
+          Item.name             = EnJp "BELL'S PENDULUM" "星鐘の振り子"
+        , Item.nameUndetermined = EnJp "PENDULUM?" "振り子?"
+        , Item.itemType         = Item.Misc
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = [Item.CantDrop]
+        , Item.equipType        = Nothing
+        , Item.valueInShop      = 0
+        , Item.enableToEquip    = Item.All
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 7
+        , Item.itemInformation  = (EnJp "A silver pendulum entrusted by Sir Val.\nOpens the north gate on B5F."
+                                        "灰の騎士ヴァルから託された銀の振り子。\n地下5階北の門を開く。"
+                                  , Null)
+    })
+    , (ItemID 227, Item.Define {
+          Item.name             = EnJp "DAWN CREST" "夜明けの証"
+        , Item.nameUndetermined = EnJp "CREST?" "紋章?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = [Item.CantDrop]
+        , Item.equipType        = Just $ Item.Accessory
+                                         Item.EquipBaseAttr { Item.ac = read "-1", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
+        , Item.valueInShop      = 0
+        , Item.enableToEquip    = Item.All
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 10
+        , Item.itemInformation  = (EnJp "Proof that the Astral Bell was silenced.\nAC -1. The bells of Astoria ring again."
+                                        "暴走した星鐘を鎮めた証。\nACを1下げる。アストリアに再び鐘が鳴る。"
+                                  , Null)
+    })
+    , (ItemID 228, Item.Define {
+          Item.name             = EnJp "ASTRAL CHIME" "星鐘の響き"
+        , Item.nameUndetermined = EnJp "CHIME?" "星鈴?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = [Item.CantDrop, Item.Heal 2 True]
+        , Item.equipType        = Just $ Item.Accessory
+                                         Item.EquipBaseAttr { Item.ac = read "-2", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
+        , Item.valueInShop      = 0
+        , Item.enableToEquip    = Item.All
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 10
+        , Item.itemInformation  = (EnJp "A crystal chime born of Celestia's farewell.\nAC -2; restores HP each step and turn."
+                                        "セレスティアの旅立ちが残した星水晶の鈴。\nACを2下げ、少しずつHPを回復する。"
+                                  , Null)
+    })
+
+    -- =========================================================================
+    -- B5F Rare Drops (341-344)
+    -- =========================================================================
+    , (ItemID 341, Item.Define {
+          Item.name             = EnJp "ASHEN GREATSWORD" "灰騎士の大剣"
+        , Item.nameUndetermined = EnJp "SWORD?" "大剣?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Just $ Item.Weapon
+                                         Item.EquipBaseAttr { Item.ac = read "0", Item.st = read "2", Item.at = read "3", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
+                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "3d6+4", Item.doubleLabels = [EnemyLabel "undead"], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = amPatternSword, Item.targetRange = Item.ToSingle }
+        , Item.valueInShop      = 18000
+        , Item.enableToEquip    = Item.Only ["Fighter", "Samurai", "Lord"]
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 7
+        , Item.itemInformation  = (EnJp "A heavy grey greatsword of Astoria's vanguard.\nDeals double damage to the undead."
+                                        "アストリア騎士団前衛の大剣。\nアンデッドに2倍のダメージを与える。"
+                                  , Null)
+    })
+    , (ItemID 342, Item.Define {
+          Item.name             = EnJp "STARSTEEL PLATE" "星鋼の鎧"
+        , Item.nameUndetermined = EnJp "ARMOR?" "鎧?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Just $ Item.Armour
+                                         Item.EquipBaseAttr { Item.ac = read "-7", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [(EffectLabel "fire", read "value/2"), (EffectLabel "ice", read "value/2")] }
+        , Item.valueInShop      = 22000
+        , Item.enableToEquip    = Item.Only ["Fighter", "Lord"]
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 7
+        , Item.itemInformation  = (EnJp "Star-forged plate mail from the battlefield.\nAC -7; halves fire and ice damage."
+                                        "星鋼で鍛えられた重鎧。\nACを7下げ、炎と冷気のダメージを半減する。"
+                                  , Null)
+    })
+    , (ItemID 343, Item.Define {
+          Item.name             = EnJp "STEADFAST WARHELM" "不動の戦兜"
+        , Item.nameUndetermined = EnJp "HELMET?" "兜?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Just $ Item.Helmet
+                                         Item.EquipBaseAttr { Item.ac = read "-3", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [(Paralysis, read "100"), (Stoned, read "100")], Item.vsEffectLabels = [] }
+        , Item.valueInShop      = 19000
+        , Item.enableToEquip    = Item.Only ["Fighter", "Priest", "Samurai", "Lord"]
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 7
+        , Item.itemInformation  = (EnJp "A battle-scarred helm of unyielding steel.\nAC -3; blocks Paralysis and Petrification."
+                                        "歴戦の傷を刻む鋼の戦兜。\nACを3下げ、麻痺と石化を完全に防ぐ。"
+                                  , Null)
+    })
+    , (ItemID 344, Item.Define {
+          Item.name             = EnJp "ZANGETSU KATANA" "名刀・残月"
+        , Item.nameUndetermined = EnJp "SWORD?" "刀?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Just $ Item.Weapon
+                                         Item.EquipBaseAttr { Item.ac = read "0", Item.st = read "2", Item.at = read "4", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
+                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "3d8+4", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = amPatternSword, Item.targetRange = Item.ToSingle }
+        , Item.valueInShop      = 26000
+        , Item.enableToEquip    = Item.Only ["Samurai"]
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 8
+        , Item.itemInformation  = (EnJp "A crescent-tempered eastern blade.\nSamurai only. High accuracy and power."
+                                        "残月のごとき刃紋を持つ名刀。\n侍専用。高い命中と威力を備える。"
+                                  , Null)
+    })
+
+    -- =========================================================================
+    -- B6F Rare Drops (351-354)
+    -- =========================================================================
+    , (ItemID 351, Item.Define {
+          Item.name             = EnJp "MEMORYWEAVER STAFF" "記憶紡ぎの杖"
+        , Item.nameUndetermined = EnJp "STAFF?" "杖?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Just (Item.EqSpell $ SpellID 53, (0, Item.Lost)) -- MADALTO
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Just $ Item.Weapon
+                                         Item.EquipBaseAttr { Item.ac = read "-1", Item.st = read "0", Item.at = read "1", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
+                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "2d6+1", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = amPatternMace, Item.targetRange = Item.ToSingle }
+        , Item.valueInShop      = 32000
+        , Item.enableToEquip    = Item.Only ["Mage", "Bishop"]
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 8
+        , Item.itemInformation  = (EnJp "A crystal staff woven from memory.\nAC -1; casts MADALTO in battle."
+                                        "記憶の糸を紡いだ白水晶の杖。\nACを1下げ、戦闘中にMADALTOを発動する。"
+                                  , Null)
+    })
+    , (ItemID 352, Item.Define {
+          Item.name             = EnJp "ROBE OF THE ENDLESS" "無辺の法衣"
+        , Item.nameUndetermined = EnJp "ROBE?" "法衣?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Just $ Item.Armour
+                                         Item.EquipBaseAttr { Item.ac = read "-5", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [(Silence, read "100"), (Paralysis, read "100"), (Sleep, read "100"), (Stoned, read "100"), (Poison 0, read "100")], Item.vsEffectLabels = [] }
+        , Item.valueInShop      = 36000
+        , Item.enableToEquip    = Item.Only ["Mage", "Priest", "Bishop", "Thief"]
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 8
+        , Item.itemInformation  = (EnJp "Weightless white vestments from B6F.\nAC -5; wards against status ailments."
+                                        "無辺の記憶野に漂う純白の法衣。\nACを5下げ、様々な状態異常を防ぐ。"
+                                  , Null)
+    })
+    , (ItemID 353, Item.Define {
+          Item.name             = EnJp "STARDUST BRACERS" "星屑の篭手"
+        , Item.nameUndetermined = EnJp "GLOVES?" "篭手?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Just $ Item.Gauntlet
+                                         Item.EquipBaseAttr { Item.ac = read "-3", Item.st = read "1", Item.at = read "2", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
+        , Item.valueInShop      = 30000
+        , Item.enableToEquip    = Item.Only ["Fighter", "Thief", "Samurai", "Lord", "Ninja"]
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 8
+        , Item.itemInformation  = (EnJp "Silver bracers dusted with starlight.\nAC -3; raises accuracy and strike power."
+                                        "星屑の輝きを帯びた銀の篭手。\nACを3下げ、命中と攻撃力を高める。"
+                                  , Null)
+    })
+    , (ItemID 354, Item.Define {
+          Item.name             = EnJp "MIST SHURIKEN" "白霧の手裏剣"
+        , Item.nameUndetermined = EnJp "STAR?" "暗器?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Just $ Item.Weapon
+                                         Item.EquipBaseAttr { Item.ac = read "-1", Item.st = read "2", Item.at = read "3", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
+                                         Item.WeaponAttr { Item.targetF = [L1, L2, L3, L4], Item.targetB = [L1, L2, L3, L4], Item.damage = read "3d6+5", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [(read "15", Dead, [])], Item.atackMessages = amPatternThrow, Item.targetRange = Item.ToSingle }
+        , Item.valueInShop      = 48000
+        , Item.enableToEquip    = Item.Only ["Ninja"]
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 9
+        , Item.itemInformation  = (EnJp "A phantom throwing star for Ninjas.\nStrikes any enemy row from front or back."
+                                        "白霧のごとく舞う忍者専用の手裏剣。\n後列からでも敵の前列・後列を攻撃できる。"
+                                  , Null)
+    })
+
+    -- =========================================================================
+    -- B7F Rare Drops (361-364)
+    -- =========================================================================
+    , (ItemID 361, Item.Define {
+          Item.name             = EnJp "ASTRAL BELLBLADE" "星鐘の聖剣"
+        , Item.nameUndetermined = EnJp "SWORD?" "聖剣?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Just $ Item.Weapon
+                                         Item.EquipBaseAttr { Item.ac = read "-1", Item.st = read "3", Item.at = read "4", Item.resistLabels = [], Item.resistError = [(Paralysis, read "100"), (Stoned, read "100"), (Dead, read "100")], Item.vsEffectLabels = [] }
+                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "4d8+6", Item.doubleLabels = [EnemyLabel "undead", EnemyLabel "demon"], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = amPatternSword, Item.targetRange = Item.ToSingle }
+        , Item.valueInShop      = 120000
+        , Item.enableToEquip    = Item.Only ["Fighter", "Lord"]
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 10
+        , Item.itemInformation  = (EnJp "A sacred blade tuned to the Astral Bell.\nDouble vs undead/demons; wards death & stone."
+                                        "星鐘の響きを宿す聖剣。\n不死・悪魔に倍打。即死と石化を防ぐ。"
+                                  , Null)
+    })
+    , (ItemID 362, Item.Define {
+          Item.name             = EnJp "ASTRAL MAIL" "アストラル・メイル"
+        , Item.nameUndetermined = EnJp "ARMOR?" "鎧?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = [Item.Heal 2 True]
+        , Item.equipType        = Just $ Item.Armour
+                                         Item.EquipBaseAttr { Item.ac = read "-9", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [(EffectLabel "fire", read "value/2"), (EffectLabel "ice", read "value/2"), (EffectLabel "lightning", read "value/2")] }
+        , Item.valueInShop      = 140000
+        , Item.enableToEquip    = Item.Only ["Fighter", "Samurai", "Lord"]
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 10
+        , Item.itemInformation  = (EnJp "Radiant starlight mail from the Sanctum.\nAC -9; halves elemental damage; heals HP."
+                                        "聖域の星光を織り込んだ神聖な鎧。\nACを9下げ、属性半減とHP自動回復を備える。"
+                                  , Null)
+    })
+    , (ItemID 363, Item.Define {
+          Item.name             = EnJp "RING OF TIME" "時の指輪"
+        , Item.nameUndetermined = EnJp "RING?" "指輪?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = [Item.Heal 2 True]
+        , Item.equipType        = Just $ Item.Accessory
+                                         Item.EquipBaseAttr { Item.ac = read "-3", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [(Dead, read "100"), (Drain 0, read "100"), (Stoned, read "100")], Item.vsEffectLabels = [] }
+        , Item.valueInShop      = 100000
+        , Item.enableToEquip    = Item.All
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 10
+        , Item.itemInformation  = (EnJp "A band holding a sliver of stopped time.\nAC -3; heals HP; wards death and drain."
+                                        "止まった時のかけらを封じた指輪。\nACを3下げ、HP回復と即死・ドレイン耐性。"
+                                  , Null)
+    })
+    , (ItemID 364, Item.Define {
+          Item.name             = EnJp "STARCLEAVER MURAMASA" "妖刀・星斬り"
+        , Item.nameUndetermined = EnJp "SWORD?" "刀?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = []
+        , Item.equipType        = Just $ Item.Weapon
+                                         Item.EquipBaseAttr { Item.ac = read "-1", Item.st = read "4", Item.at = read "5", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
+                                         Item.WeaponAttr { Item.targetF = [L1, L2], Item.targetB = [], Item.damage = read "6d6+10", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [(read "10", Dead, [])], Item.atackMessages = amPatternSword, Item.targetRange = Item.ToSingle }
+        , Item.valueInShop      = 180000
+        , Item.enableToEquip    = Item.Only ["Samurai"]
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 10
+        , Item.itemInformation  = (EnJp "A legendary blade said to cleave starlight.\nSamurai only. Peerless power and accuracy."
+                                        "星をも断つと伝わる伝説の妖刀。\n侍専用。比類なき威力と命中を誇る。"
+                                  , Null)
+    })
     ]
