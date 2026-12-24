@@ -77,31 +77,50 @@ initScenario = return (s, w)
         , initRacies           = SampleRacies.racies
         , initJobs             = SampleJobs.jobs
         , initMazes            = [
-              ("B1F: 灰の霊廟",         Just ((0, 0),    (14, 14)), SampleMaze.maze1F)
-            , ("B2F: 時計仕掛けの書庫", Just ((-4, 0),   (24, 12)), SampleMaze.maze2F)
-            , ("B3F: 沈黙の市場と水路", Just ((-10,-10), (22, 20)), SampleMaze.maze3F)
-            , ("B4F: 逆さの鐘楼",       Just ((0, -13),  (12, 26)), SampleMaze.maze4F)
-            , ("B5F: 忘れられた戦場",   Just ((-5, -5),  (20, 18)), SampleMaze.maze5F)
-            , ("B6F: 無辺の記憶野",     Nothing,                    SampleMaze.maze6F)
-            , ("B7F: 星鐘の聖域",       Just ((-5, -5),  (11, 11)), SampleMaze.maze7F)
+              ("B1F: 灰の霊廟",         Just ((-10, -2),  (28, 22)), SampleMaze.maze1F)
+            , ("B2F: 時計仕掛けの書庫", Just ((-4,  -4),  (34, 20)), SampleMaze.maze2F)
+            , ("B3F: 沈黙の市場と水路", Just ((-20, -15), (50, 30)), SampleMaze.maze3F)
+            , ("B4F: 逆さの鐘楼",       Just ((-9,  -18), (18, 36)), SampleMaze.maze4F)
+            , ("B5F: 忘れられた戦場",   Just ((-12, -10), (32, 26)), SampleMaze.maze5F)
+            , ("B6F: 無辺の記憶野",     Nothing,                     SampleMaze.maze6F)
+            , ("B7F: 星鐘の聖域",       Just ((-6,  -7),  (13, 15)), SampleMaze.maze7F)
             ]
         , initEncountMap       = Map.fromList []
         , initRoomBattleMap    = Map.fromList [
-              ((5,   9, 0), (75, [EnemyID 2, EnemyID 3, EnemyID 8, EnemyID 9]))
-            , ((10,  3, 0), (75, [EnemyID 4, EnemyID 5, EnemyID 7, EnemyID 11]))
-            , ((14,  2, 1), (75, [EnemyID 21, EnemyID 22, EnemyID 23, EnemyID 28, EnemyID 29]))
-            , ((14,  9, 1), (75, [EnemyID 24, EnemyID 25, EnemyID 30, EnemyID 31, EnemyID 32]))
-            , ((8,   6, 2), (75, [EnemyID 33, EnemyID 34, EnemyID 37, EnemyID 38, EnemyID 47]))
-            , ((-8, -8, 2), (75, [EnemyID 35, EnemyID 36, EnemyID 40, EnemyID 41, EnemyID 42]))
-            , ((8,  -8, 2), (75, [EnemyID 34, EnemyID 38, EnemyID 39, EnemyID 41, EnemyID 47]))
-            , ((2,  -5, 3), (75, [EnemyID 45, EnemyID 46, EnemyID 49, EnemyID 55, EnemyID 56]))
-            , ((9,  -2, 3), (75, [EnemyID 43, EnemyID 44, EnemyID 48, EnemyID 50, EnemyID 51]))
-            , ((2,   7, 3), (75, [EnemyID 52, EnemyID 53, EnemyID 54, EnemyID 202]))
-            , ((2,  -2, 4), (75, [EnemyID 57, EnemyID 58, EnemyID 60, EnemyID 65, EnemyID 77, EnemyID 95]))
-            , ((-2,  4, 4), (75, [EnemyID 59, EnemyID 62, EnemyID 64, EnemyID 66, EnemyID 78, EnemyID 92]))
-            , ((11, 10, 4), (75, [EnemyID 61, EnemyID 63, EnemyID 67, EnemyID 68, EnemyID 79, EnemyID 80]))
-            , ((-3,  0, 6), (80, [EnemyID 82, EnemyID 84, EnemyID 87, EnemyID 93, EnemyID 94]))
-            , ((3,   0, 6), (80, [EnemyID 86, EnemyID 88, EnemyID 89, EnemyID 82, EnemyID 84]))
+              -- B1F (28x22)
+              ((-5,   9, 0), (75, [EnemyID 2, EnemyID 3, EnemyID 8, EnemyID 9]))
+            , ((8,    3, 0), (75, [EnemyID 4, EnemyID 5, EnemyID 7, EnemyID 11]))
+            , ((13,  11, 0), (75, [EnemyID 4, EnemyID 8, EnemyID 10, EnemyID 11]))
+            , ((2,   13, 0), (75, [EnemyID 5, EnemyID 7, EnemyID 9, EnemyID 10]))
+            , ((10,  13, 0), (75, [EnemyID 4, EnemyID 5, EnemyID 10, EnemyID 11]))
+              -- B2F (34x20)
+            , ((16,   2, 1), (75, [EnemyID 21, EnemyID 22, EnemyID 23, EnemyID 28, EnemyID 29]))
+            , ((18,   9, 1), (75, [EnemyID 24, EnemyID 25, EnemyID 30, EnemyID 31, EnemyID 32]))
+            , ((22,   3, 1), (75, [EnemyID 24, EnemyID 25, EnemyID 27, EnemyID 30, EnemyID 32]))
+            , ((16,  -2, 1), (75, [EnemyID 22, EnemyID 23, EnemyID 30, EnemyID 31, EnemyID 32]))
+            , ((24,   2, 1), (75, [EnemyID 24, EnemyID 25, EnemyID 31, EnemyID 32]))
+              -- B3F (50x30 Grand City!)
+            , ((-12,  8, 2), (75, [EnemyID 33, EnemyID 35, EnemyID 36, EnemyID 40]))
+            , ((2,   11, 2), (75, [EnemyID 33, EnemyID 34, EnemyID 37, EnemyID 41]))
+            , ((-15, -7, 2), (75, [EnemyID 35, EnemyID 36, EnemyID 40, EnemyID 41, EnemyID 42]))
+            , ((-10,-12, 2), (75, [EnemyID 34, EnemyID 37, EnemyID 38, EnemyID 42]))
+            , ((12,   8, 2), (75, [EnemyID 34, EnemyID 37, EnemyID 38, EnemyID 47]))
+            , ((20,   4, 2), (75, [EnemyID 38, EnemyID 39, EnemyID 41, EnemyID 42, EnemyID 47]))
+            , ((24,   6, 2), (75, [EnemyID 38, EnemyID 39, EnemyID 41, EnemyID 47]))
+              -- B4F (18x36 Inverted Bell!)
+            , ((-3,  -6, 3), (75, [EnemyID 45, EnemyID 46, EnemyID 49, EnemyID 55, EnemyID 56]))
+            , ((3,   -6, 3), (75, [EnemyID 43, EnemyID 44, EnemyID 48, EnemyID 50, EnemyID 51]))
+            , ((-5,  10, 3), (75, [EnemyID 48, EnemyID 50, EnemyID 51, EnemyID 52, EnemyID 53]))
+            , ((5,   10, 3), (75, [EnemyID 52, EnemyID 53, EnemyID 54, EnemyID 202]))
+            , ((5,    3, 3), (80, [EnemyID 52, EnemyID 53, EnemyID 54, EnemyID 202]))
+              -- B5F (32x26 Battlefield!)
+            , ((-3,  -6, 4), (75, [EnemyID 57, EnemyID 58, EnemyID 60, EnemyID 65, EnemyID 77, EnemyID 95]))
+            , ((6,   -6, 4), (75, [EnemyID 59, EnemyID 62, EnemyID 64, EnemyID 66, EnemyID 78, EnemyID 92]))
+            , ((-5,   3, 4), (75, [EnemyID 61, EnemyID 63, EnemyID 67, EnemyID 68, EnemyID 79, EnemyID 80]))
+            , ((11,   9, 4), (75, [EnemyID 61, EnemyID 63, EnemyID 67, EnemyID 68, EnemyID 80, EnemyID 92]))
+              -- B7F (13x15 Cathedral)
+            , ((-4,   0, 6), (80, [EnemyID 82, EnemyID 84, EnemyID 87, EnemyID 93, EnemyID 94]))
+            , ((4,    0, 6), (80, [EnemyID 86, EnemyID 88, EnemyID 89, EnemyID 82, EnemyID 84]))
             ]
         , initRoomDefine       = []
         , initMazeEvents       = SampleEvents.mazeEvents
@@ -247,31 +266,41 @@ modScenario s = s {
        flg11 <- evFlag 11
        flg12 <- evFlag 12
        flg18 <- evFlag 18
-       if      z == 0 && flg1 >= 1
-         then return $ Just ("B1F: 灰の霊廟", Just ((0, 0), (14, 14)), SampleMaze.maze1F')
-       else if z == 1 && flg3 >= 1
-         then return $ Just ("B2F: 時計仕掛けの書庫", Just ((-4, 0), (24, 12)), SampleMaze.maze2F')
-       else if z == 3 && (flg9 >= 1 || flg11 >= 1)
-         then return $ Just ("B4F: 逆さの鐘楼", Just ((0, -13), (12, 26)), SampleMaze.maze4FWith (flg9 >= 1) (flg11 >= 1))
-       else if z == 4 && (flg12 >= 1 || flg18 >= 1)
-         then return $ Just ("B5F: 忘れられた戦場", Just ((-5, -5), (20, 18)), SampleMaze.maze5FWith (flg12 >= 1) (flg18 >= 1))
+       flg23 <- evFlag 23
+       flg26 <- evFlag 26
+       flg28 <- evFlag 28
+       flg29 <- evFlag 29
+       flg31 <- evFlag 31
+       flg36 <- evFlag 36
+       if      z == 0 && (flg1 >= 1 || flg23 >= 1)
+         then return $ Just ("B1F: 灰の霊廟", Just ((-10, -2), (28, 22)), SampleMaze.maze1FWith (flg1 >= 1) (flg23 >= 1))
+       else if z == 1 && (flg3 >= 1 || flg26 >= 1)
+         then return $ Just ("B2F: 時計仕掛けの書庫", Just ((-4, -4), (34, 20)), SampleMaze.maze2FWith (flg3 >= 1) (flg26 >= 1))
+       else if z == 2 && (flg28 >= 1 || flg29 >= 1)
+         then return $ Just ("B3F: 沈黙の市場と水路", Just ((-20, -15), (50, 30)), SampleMaze.maze3FWith (flg28 >= 1) (flg29 >= 1))
+       else if z == 3 && (flg9 >= 1 || flg11 >= 1 || flg31 >= 1)
+         then return $ Just ("B4F: 逆さの鐘楼", Just ((-9, -18), (18, 36)), SampleMaze.maze4FWith (flg9 >= 1) (flg11 >= 1) (flg31 >= 1))
+       else if z == 4 && (flg12 >= 1 || flg18 >= 1 || flg36 >= 1)
+         then return $ Just ("B5F: 忘れられた戦場", Just ((-12, -10), (32, 26)), SampleMaze.maze5FWith (flg12 >= 1) (flg18 >= 1) (flg36 >= 1))
        else orgMazes z
     , encountMap = \c -> case thd3 c of
-        0 -> if      fst3 c + snd3 c < 8  then Just (6, [EnemyID x | x <- [1..4]])
-             else if fst3 c + snd3 c < 16 then Just (7, [EnemyID x | x <- [1..8]])
-             else                              Just (8, [EnemyID x | x <- [4..11]])
-        1 -> if fst3 c < 8 then Just (7, [EnemyID x | x <- [21..29]])
-                           else Just (8, [EnemyID x | x <- [21..32]])
-        2 -> if snd3 c >= 0 then Just (7, [EnemyID x | x <- [33..40]])
-                            else Just (8, [EnemyID x | x <- [34..42] ++ [47]])
-        3 -> if snd3 c < 0  then Just (7, [EnemyID x | x <- [45, 46, 49, 55, 56]])
-                            else Just (8, [EnemyID x | x <- [43, 44, 48, 50, 51, 52, 53, 54, 202]])
-        4 -> if snd3 c < 2  then Just (7, [EnemyID x | x <- [57, 58, 59, 60, 65, 66, 77, 78, 95]])
-                            else Just (8, [EnemyID x | x <- [61, 62, 63, 64, 67, 68, 79, 80, 92]])
-        5 -> if abs (fst3 c) + abs (snd3 c) < 10
-               then Just (6, [EnemyID x | x <- [69, 70, 71, 72, 75, 76, 90]])
-               else Just (7, [EnemyID x | x <- [73, 74, 81, 83, 85, 91, 93, 94]])
-        6 -> Just (8, [EnemyID x | x <- [81, 82, 83, 84, 85, 86, 87, 88, 89, 93, 94]])
+        0 -> if      abs (fst3 c) + abs (snd3 c) < 8  then Just (4, [EnemyID x | x <- [1..4]])
+             else if abs (fst3 c) + abs (snd3 c) < 16 then Just (5, [EnemyID x | x <- [1..8]])
+             else                                          Just (5, [EnemyID x | x <- [4..11]])
+        1 -> if fst3 c < 13 then Just (4, [EnemyID x | x <- [21..29]])
+                            else Just (5, [EnemyID x | x <- [21..32]])
+        2 -> if      fst3 c < -7  then Just (4, [EnemyID x | x <- [33..36] ++ [40]])
+             else if fst3 c < 8   then Just (4, [EnemyID x | x <- [33..41]])
+             else if snd3 c >= 0  then Just (5, [EnemyID x | x <- [34..42] ++ [47]])
+             else                      Just (5, [EnemyID x | x <- [37..42] ++ [47]])
+        3 -> if snd3 c < 0  then Just (4, [EnemyID x | x <- [45, 46, 49, 55, 56]])
+                            else Just (5, [EnemyID x | x <- [43, 44, 48, 50, 51, 52, 53, 54, 202]])
+        4 -> if snd3 c < 2  then Just (4, [EnemyID x | x <- [57, 58, 59, 60, 65, 66, 77, 78, 95]])
+                            else Just (5, [EnemyID x | x <- [61, 62, 63, 64, 67, 68, 79, 80, 92]])
+        5 -> if abs (fst3 c) + abs (snd3 c) < 12
+               then Just (4, [EnemyID x | x <- [69, 70, 71, 72, 75, 76, 90]])
+               else Just (5, [EnemyID x | x <- [73, 74, 81, 83, 85, 91, 93, 94]])
+        6 -> Just (6, [EnemyID x | x <- [81, 82, 83, 84, 85, 86, 87, 88, 89, 93, 94]])
         _ -> orgEncountMap c
     }
   where

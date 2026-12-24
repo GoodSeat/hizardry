@@ -1022,8 +1022,8 @@ nixEvents =
                [ Ev.ChangeEventFlag 11 (parse' "1")
                  <> Ev.PlaySoundEffect KickDoor
                  <> say picNix
-                      "MEAT! Tasty dried meat!\nNix trades shiny star paper AND burnt monster\npaper! And Nix unlocks east shortcut at (10,1)!"
-                      "ニク！ ウマイ干し肉！\nお礼に光る星図の紙と焦げた写本あげる！\nあと東の抜け道(10,1)の北の扉も開けたヨ！"
+                      "MEAT! Tasty dried meat!\nNix trades shiny star paper AND burnt monster\npaper! And Nix unlocks east shortcut at (4,-2)!"
+                      "ニク！ ウマイ干し肉！\nお礼に光る星図の紙と焦げた写本あげる！\nあと東の抜け道(4,-2)の北の扉も開けたヨ！"
                  <> Ev.Switch
                       [ ( Ev.Or [Ev.PartyHasItem (ItemID 203) False, Ev.PartyHasItem (ItemID 204) False]
                         , Ev.Events []
@@ -1179,14 +1179,14 @@ nixEvents =
                 ]
            )
          , (kwMap,        talkReply (GameEventID 100902) picNix
-                            "Give Nix dried meat and Nix unlocks\nthe east shortcut north of (10, 1)!"
-                            "干し肉をくれたら、東の(10, 1)の北にある\n暗闇迂回の抜け道を開けてあげるヨ！")
+                            "Give Nix dried meat and Nix unlocks\nthe east shortcut north of (4, -2)!"
+                            "干し肉をくれたら、東の(4, -2)の北にある\n暗闇迂回の抜け道を開けてあげるヨ！")
          , (kwSong,       talkReply (GameEventID 100902) picNix
-                            "Lily's song opens kind grandpa's door\non the Echo Stone at (6, 0)!"
-                            "リリィの唄を(6, 0)の反響の床でやると、\n北のオジイサンの扉が開くヨ！")
+                            "Lily's song opens kind grandpa's door\non the Echo Stone at (0, -4)!"
+                            "リリィの唄を(0, -4)の反響の床でやると、\n北のオジイサンの扉が開くヨ！")
          , (kwEcho,       talkReply (GameEventID 100902) picNix
-                            "Stand on (6, 0) and face North, East,\nSouth, West, East! Bell goes ding!"
-                            "(6, 0)の床で北・東・南・西・東を向くの！\n鐘が鳴って礼拝堂が開くヨ！")
+                            "Stand on (0, -4) and face North, East,\nSouth, West, East! Bell goes ding!"
+                            "(0, -4)の床で北・東・南・西・東を向くの！\n鐘が鳴って礼拝堂が開くヨ！")
          , (kwLocket,     talkReply (GameEventID 100902) picNix
                             "Kind grandpa Olga has the shiny locket."
                             "キラキラのロケットはオルガ様が持ってるヨ。")
@@ -1236,8 +1236,8 @@ nixEvents =
                             "Piccolo's riddles make Nix's head spin."
                             "ピッコロのなぞなぞ、ニクスの頭がグルグルする。")
          , (kwDark,       talkReply (GameEventID 100902) picNix
-                            "Middle of B4F is pitch dark! Trade meat\nand Nix opens the east shortcut at (10,1)!"
-                            "B4Fの真ん中は真っ暗だヨ！ 干し肉をくれたら\n(10,1)の北の抜け道を開けてあげる！")
+                            "Middle of B4F is pitch dark! Trade meat\nand Nix opens the east shortcut at (4,-2)!"
+                            "B4Fの真ん中は真っ暗だヨ！ 干し肉をくれたら\n(4,-2)の北の抜け道を開けてあげる！")
          , (kwBye,        say picNix "Come back with meat!" "また干し肉持ってきてネ！"
                           <> Ev.Reference (GameEventID 100901))
          , ("\n",         Ev.Reference (GameEventID 100901))
