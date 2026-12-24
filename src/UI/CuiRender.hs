@@ -7,7 +7,7 @@ module UI.CuiRender (
 import PreludeL
 import Control.Monad
 import Control.Monad.Except (throwError)
-import Data.List (isPrefixOf, intersperse)
+import Data.List (isPrefixOf, intersperse, intercalate)
 import Data.String (IsString(..))
 
 import Control.CUI
@@ -300,7 +300,8 @@ statusView s w msg altContent his itemDefOf c = foldl1 (<>) (fmap toText (zip [1
                     <> rect (6, 4) (65, 22) (Draw ' ')
     stxt = let ss = statusErrorsOf $ removeStatusError (Command "") c
            in choiceLang w $ EnJp (toStatusTextEN ss) (toStatusText ss)
-    statusDetailText = replaceText "[Name]"   (name c) (Left 30)
+    statusDetailText = replaceText "[Name]"   (lenCut 24 $ name c) (Left 24)
+                     . replaceText "[KAJ]"    (lenCut 22 kaj)      (Left 22)
                      . replaceText "[Item1]"  (itemN 0) (Left inMax)
                      . replaceText "[Item2]"  (itemN 1) (Left inMax)
                      . replaceText "[Item3]"  (itemN 2) (Left inMax)
@@ -331,28 +332,27 @@ statusView s w msg altContent his itemDefOf c = foldl1 (<>) (fmap toText (zip [1
                      . replaceText "[HP]"    (show $ hp c)            (Right 4)
                      . replaceText "[MxHP]"  (show $ maxhp c)         (Right 4)
                      . replaceText "[Exp]"   (show $ Character.exp c) (Right 8)
+                     . replaceText "[Next]"  (show nextExp)           (Right 8)
                      . replaceText "[Gold]"  (show $ gold c)          (Right 8)
                      . replaceText "[Age]"   (show $ age c)           (Right 4)
                      . replaceText "[AC]"    (show $ ac)              (Right 4)
                      . replaceText "[Marks]" (show $ marks c)         (Right 4)
                      . replaceText "[RIPs]"  (show $ rips c)          (Right 4)
                      . replaceText "[Status]" (if null stxt then choiceLang w (EnJp "OK" "正常") else stxt) (Left 11)
-                     . replaceText "M1"  (show $ (fst (mp c) ++ repeat 0) !! 0) (Right 2)
-                     . replaceText "M2"  (show $ (fst (mp c) ++ repeat 0) !! 1) (Right 2)
-                     . replaceText "M3"  (show $ (fst (mp c) ++ repeat 0) !! 2) (Right 2)
-                     . replaceText "M4"  (show $ (fst (mp c) ++ repeat 0) !! 3) (Right 2)
-                     . replaceText "M5"  (show $ (fst (mp c) ++ repeat 0) !! 4) (Right 2)
-                     . replaceText "M6"  (show $ (fst (mp c) ++ repeat 0) !! 5) (Right 2)
-                     . replaceText "M7"  (show $ (fst (mp c) ++ repeat 0) !! 6) (Right 2)
-                     . replaceText "P1"  (show $ (snd (mp c) ++ repeat 0) !! 0) (Right 2)
-                     . replaceText "P2"  (show $ (snd (mp c) ++ repeat 0) !! 1) (Right 2)
-                     . replaceText "P3"  (show $ (snd (mp c) ++ repeat 0) !! 2) (Right 2)
-                     . replaceText "P4"  (show $ (snd (mp c) ++ repeat 0) !! 3) (Right 2)
-                     . replaceText "P5"  (show $ (snd (mp c) ++ repeat 0) !! 4) (Right 2)
-                     . replaceText "P6"  (show $ (snd (mp c) ++ repeat 0) !! 5) (Right 2)
-                     . replaceText "P7"  (show $ (snd (mp c) ++ repeat 0) !! 6) (Right 2)
+                     . replaceText "[MPM]"   (fmtMp (fst $ mp c) (fst $ maxmp c)) (Left 31)
+                     . replaceText "[MPP]"   (fmtMp (snd $ mp c) (snd $ maxmp c)) (Left 31)
                      $ statusViewPlaceHolder w
       where
+        nextExp = max 0 (Character.totalExpToLv (Character.job c) (Character.lv c + 1) - Character.exp c)
+        alignStr = case alignment c of
+                     Character.G -> choiceLang w (EnJp "G" "善")
+                     Character.N -> choiceLang w (EnJp "N" "中")
+                     Character.E -> choiceLang w (EnJp "E" "悪")
+        kaj = choiceLang w (raceName $ race c) ++ " " ++ alignStr ++ "-" ++ choiceLang w (jobName $ job c)
+        fmtMp cur mx =
+          let c7 = take 7 (cur ++ repeat 0)
+              m7 = take 7 (mx  ++ repeat 0)
+          in intercalate "/" (show <$> c7) ++ " (" ++ intercalate "/" (show <$> m7) ++ ")"
         (ac', _) = runGameState s w (acOf $ Left c)
         ac = case ac' of Right v -> v
                          _       -> 99
@@ -402,7 +402,7 @@ statusViewPlaceHolder w = choiceLang w $ EnJp statusViewPlaceHolderENG statusVie
 
 statusViewPlaceHolderENG =
   ["                                                                 "  --   1
-  ,"    [Name]                          Lv [Lv]           [KAJ]      "  --   2
+  ,"    [Name]                    Lv [Lv]   [KAJ]                    "  --   2
   ,"                                                                 "  --   3
   ,"                         HP : [HP]/[MxHP]   Status : [Status]    "  --   4
   ,"      STR :[STR]                                                 "  --   5
@@ -411,8 +411,8 @@ statusViewPlaceHolderENG =
   ,"      VIT :[VIT]       Gold : [Gold]         Marks : [Marks]     "  --   8
   ,"      AGI :[AGI]                              RIPs : [RIPs]      "  --   9
   ,"      LUK :[LUK]                                                 "  --   10
-  ,"                         Spell M:M1/M2/M3/M4/M5/M6/M7            "  --   11
-  ,"                               P:P1/P2/P3/P4/P5/P6/P7            "  --   12
+  ,"                         Spell M:[MPM]                           "  --   11
+  ,"                               P:[MPP]                           "  --   12
   ,"                                                                 "  --   13
   ,"    A)#[Item1]                    F)#[Item6]                     "  --   14
   ,"    B)#[Item2]                    G)#[Item7]                     "  --   15
@@ -425,17 +425,17 @@ statusViewPlaceHolderENG =
 
 statusViewPlaceHolderJPN =
   ["                                                                 "  --   1
-  ,"    [Name]                          Lv [Lv]           [KAJ]      "  --   2
+  ,"    [Name]                    Lv [Lv]   [KAJ]                    "  --   2
   ,"                                                                 "  --   3
   ,"                         HP : [HP]/[MxHP]     状態 : [Status]    "  --   4
   ,"         力:[STR]                                                "  --   5
   ,"       知恵:[IQ]       経験値 : [Exp]         年齢 : [Age]       "  --   6
   ,"     信仰心:[PIE]  次のLvまで : [Next]          AC : [AC]        "  --   7
-  ,"       体力:[VIT]      所持金 : [Gold]       Marks : [Marks]     "  --   8
-  ,"     素早さ:[AGI]                             RIPs : [RIPs]      "  --   9
+  ,"       体力:[VIT]      所持金 : [Gold]      討伐数 : [Marks]     "  --   8
+  ,"     素早さ:[AGI]                           死亡数 : [RIPs]      "  --   9
   ,"   運の良さ:[LUK]                                                "  --   10
-  ,"                         呪文 魔:M1/M2/M3/M4/M5/M6/M7            "  --   11
-  ,"                              僧:P1/P2/P3/P4/P5/P6/P7            "  --   12
+  ,"                         呪文 魔:[MPM]                           "  --   11
+  ,"                              僧:[MPP]                           "  --   12
   ,"                                                                 "  --   13
   ,"    A)#[Item1]                    F)#[Item6]                     "  --   14
   ,"    B)#[Item2]                    G)#[Item7]                     "  --   15
