@@ -758,8 +758,8 @@ fineEvents =
                   "星図の欠片が3枚揃っていますね。\n破れた縁を重ね合わせます……。"
              <> Ev.PlayBGM (EventBGMOnce "getItem")
              <> Ev.Message
-                  (EnJp "The three fragments form a complete star chart.\nBell Gate: (12, -7)  Memory Monument: (-8, 15)"
-                        "3枚の破れた紙が重なり、星図が完成した。\n星鐘の門: (12, -7)  記憶の碑: (-8, 15)")
+                  (EnJp "The three fragments form a complete star chart.\nBell Gate: 12 east, 7 south.\nMemory Monument: 8 west, 15 north."
+                        "3枚の破れた紙が重なり、星図が完成した。\n星鐘の門：入口から東へ12歩・南へ7歩\n記憶の碑：入口から西へ8歩・北へ15歩")
                   picRestoredChart
              <> Ev.PlayBGM (EventBGM "themeOfSoleil")
              <> Ev.Switch
@@ -1010,8 +1010,8 @@ fineEvents =
               Ev.Switch
                 [ ( Ev.PartyHasItem (ItemID 204) False
                   , talkReply (GameEventID 100302) picFine
-                      "The restored star chart marks two coordinates\nin the Endless Field: (12, -7) and (-8, 15)."
-                      "復元した星図には無辺の記憶野の座標が\n記されています。(12, -7)と(-8, 15)です。"
+                      "The restored star chart marks two landmarks\nin the Endless Field: 12 east, 7 south,\nand 8 west, 15 north from the entrance."
+                      "復元した星図には無辺の記憶野の道標が\n記されています。入口から東へ12歩・南へ7歩、\nもう一つは西へ8歩・北へ15歩の先です。"
                   )
                 , ( Ev.And [ Ev.PartyHasItem (ItemID 201) False
                            , Ev.PartyHasItem (ItemID 202) False

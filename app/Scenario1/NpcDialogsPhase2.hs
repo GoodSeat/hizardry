@@ -563,8 +563,8 @@ piccoloEvents =
     )
   , (GameEventID 100605,
        Ev.Ask
-         (EnJp "Riddle 2 of 3:\nWhen you walk one step East on DUMAPIC,\ndoes your X coordinate increase or decrease?"
-               "第2問：\nDUMAPICで東へ1歩進むと、\nX座標は「増える」？「減る」？")
+         (EnJp "Riddle 2 of 3:\nIn star surveying, when you step one pace East,\ndoes the eastern count increase or decrease?"
+               "第2問：\n星見の測量で東へ1歩進むと、\n東の目盛りは「増える」？「減る」？")
          picPiccolo
          [ ("increase\nplus\nup\n+\n増える\nふえる\nぷらす\nプラス\nあがる\n上がる"
            , say picPiccolo "Ding-ding! East is +X, North is +Y.\nLast question!" "ピンポーン！ 東が+X、北が+Yだね。\nさあ最終問題だよ。"
@@ -611,8 +611,8 @@ piccoloEvents =
            )
          , ( Just (read "204")
            , say picPiccolo
-               "A restored star chart! Use East=+X, North=+Y\non B6F to reach those coordinates."
-               "復元された星図だね。B6Fで東=+X、北=+Yの\n法則を使えば座標どおりに着けるよ。"
+               "A restored star chart! Count east and north as\npositive, west and south as negative on B6F."
+               "復元された星図だね。白い霧の階層では、\n東と北を正、西と南を負として数えるんだよ。"
              <> Ev.Reference (GameEventID 100601)
            )
          , ( Nothing
@@ -641,8 +641,8 @@ piccoloEvents =
                             "Fine on B2F fixes paper. Wish she fixed gears!"
                             "紙の修復はB2Fのフィーネさ。\nボクの歯車も直してくれないかな。")
          , (kwBernard,    talkReply (GameEventID 100602) picPiccolo
-                            "Old mapmaker Bernard! He taught me how\nX and Y coordinates work."
-                            "地図描きの爺様だね。\nXとYの座標の数え方を教えてくれたんだ。")
+                            "Old mapmaker Bernard! He taught me how\nstar-surveying paces are counted."
+                            "地図描きの爺様だね。\n星見の測量の歩数の数え方を教えてくれたんだ。")
          , (kwGareth,     talkReply (GameEventID 100602) picPiccolo
                             "Stiff Sir Gareth on B1F! He never laughed\nat my jokes, not even once."
                             "B1Fのカチコチ門番サマだ。\nボクの冗談で一度も笑ってくれなかったよ。")
@@ -888,8 +888,8 @@ olgaEvents =
               Ev.Switch
                 [ ( Ev.PartyHasItem (ItemID 225) False
                   , talkReply (GameEventID 100702) picOlga
-                      "You hold the Silver Locket.\nSeek Albert's monument at (-8, 15) on B6F."
-                      "銀のロケットはすでに託した。\nB6Fの座標(-8, 15)にある記憶の碑を訪ねよ。"
+                      "You hold the Silver Locket.\nSeek Albert's monument eight paces west and\nfifteen paces north in the Boundless Field."
+                      "銀のロケットはすでに託した。\n無辺の記憶野の入口から西へ8歩、北へ15歩――\nそこに佇む記憶の碑を訪ねよ。"
                   )
                 , ( Ev.Otherwise
                   , Ev.ChangeEventFlag 10 (parse' "1")
@@ -934,8 +934,8 @@ olgaEvents =
                             "Sir Val keeps the Bell's pendulum on B5F.\nFace his trial to open the path to B6F."
                             "星鐘の振り子はB5Fのヴァル殿が守っておる。\n彼の試練を越え、B6Fへの道を開け。")
          , (kwEndless,    talkReply (GameEventID 100702) picOlga
-                            "B6F is born of Celestia's discarded memories.\nSeek Albert's monument at (-8, 15) there."
-                            "B6Fはセレスティア様が捧げた記憶の残骸じゃ。\nそこの(-8, 15)にアルベルト様の碑がある。")
+                            "The Endless Field holds Celestia's lost memories.\nEight paces west and fifteen north from its\nportal stands Lord Albert's monument."
+                            "無辺の記憶野は巫女様が捧げた記憶の残骸じゃ。\n入口から西へ8歩、北へ15歩の彼方に、\nアルベルト様の記憶の碑が佇んでおる。")
          , (kwOathSecret, talkReply (GameEventID 100702) picOlga
                             "'Swear by the stars, shield the dawn.'\nAlbert kept that oath to his last breath."
                             "『星に誓い、夜明けを護る』。\nアルベルト様は最期までその誓いを貫かれた。")
@@ -1022,8 +1022,8 @@ nixEvents =
                [ Ev.ChangeEventFlag 11 (parse' "1")
                  <> Ev.PlaySoundEffect KickDoor
                  <> say picNix
-                      "MEAT! Tasty dried meat!\nNix trades shiny star paper AND burnt monster\npaper! And Nix unlocks east shortcut at (4,-2)!"
-                      "ニク！ ウマイ干し肉！\nお礼に光る星図の紙と焦げた写本あげる！\nあと東の抜け道(4,-2)の北の扉も開けたヨ！"
+                      "MEAT! Tasty dried meat!\nNix trades shiny star paper AND burnt monster\npaper! And Nix unlocks the east bypass door!"
+                      "ニク！ ウマイ干し肉！\nお礼に光る星図の紙と焦げた写本あげる！\nあと暗闇の手前、東の抜け道も開けたヨ！"
                  <> Ev.Switch
                       [ ( Ev.Or [Ev.PartyHasItem (ItemID 203) False, Ev.PartyHasItem (ItemID 204) False]
                         , Ev.Events []
@@ -1179,14 +1179,14 @@ nixEvents =
                 ]
            )
          , (kwMap,        talkReply (GameEventID 100902) picNix
-                            "Give Nix dried meat and Nix unlocks\nthe east shortcut north of (4, -2)!"
-                            "干し肉をくれたら、東の(4, -2)の北にある\n暗闇迂回の抜け道を開けてあげるヨ！")
+                            "Give Nix dried meat and Nix unlocks\nthe east bypass door before the dark hall!"
+                            "干し肉をくれたら、暗闇の手前の東にある\n迂回の抜け道を開けてあげるヨ！")
          , (kwSong,       talkReply (GameEventID 100902) picNix
-                            "Lily's song opens kind grandpa's door\non the Echo Stone at (0, -4)!"
-                            "リリィの唄を(0, -4)の反響の床でやると、\n北のオジイサンの扉が開くヨ！")
+                            "Lily's song opens kind grandpa's door\non the Echo Stone in the center hall!"
+                            "リリィの唄を鐘楼の真ん中の反響の床で\nやると、北のオジイサンの扉が開くヨ！")
          , (kwEcho,       talkReply (GameEventID 100902) picNix
-                            "Stand on (0, -4) and face North, East,\nSouth, West, East! Bell goes ding!"
-                            "(0, -4)の床で北・東・南・西・東を向くの！\n鐘が鳴って礼拝堂が開くヨ！")
+                            "Stand on the Echo Stone by the plaque and\nface North, East, South, West, East! Ding!"
+                            "青銅の碑の横の反響の床で、北・東・南・西・\n東を向くの！鐘が鳴って礼拝堂が開くヨ！")
          , (kwLocket,     talkReply (GameEventID 100902) picNix
                             "Kind grandpa Olga has the shiny locket."
                             "キラキラのロケットはオルガ様が持ってるヨ。")
@@ -1236,8 +1236,8 @@ nixEvents =
                             "Piccolo's riddles make Nix's head spin."
                             "ピッコロのなぞなぞ、ニクスの頭がグルグルする。")
          , (kwDark,       talkReply (GameEventID 100902) picNix
-                            "Middle of B4F is pitch dark! Trade meat\nand Nix opens the east shortcut at (4,-2)!"
-                            "B4Fの真ん中は真っ暗だヨ！ 干し肉をくれたら\n(4,-2)の北の抜け道を開けてあげる！")
+                            "Middle of the belfry is pitch dark! Trade meat\nand Nix opens the east bypass door!"
+                            "鐘楼の真ん中は真っ暗だヨ！ 干し肉くれたら\n暗闇の手前、東の抜け道を開けてあげる！")
          , (kwBye,        say picNix "Come back with meat!" "また干し肉持ってきてネ！"
                           <> Ev.Reference (GameEventID 100901))
          , ("\n",         Ev.Reference (GameEventID 100901))
