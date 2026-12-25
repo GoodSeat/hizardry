@@ -52,8 +52,8 @@ mage = Chara.Job {
                                    ,(read "lv*2-12+1d(iq/5)"      , SpellID <$> [31, 32])
                                    ,(read "lv*2-16+1d(iq/5)"      , SpellID <$> [41, 42, 43])
                                    ,(read "lv*2-20+1d(iq/5)"      , SpellID <$> [51, 52, 53])
-                                   ,(read "lv*2-24+1d(iq/5)"      , SpellID <$> [61, 62, 63])
-                                   ,(read "lv*2-28+1d(iq/5)"      , SpellID <$> [71, 73])
+                                   ,(read "lv*2-24+1d(iq/5)"      , SpellID <$> [61, 62, 63, 64])
+                                   ,(read "lv*2-28+1d(iq/5)"      , SpellID <$> [71, 72, 73])
                                    ]
 }
 
@@ -79,8 +79,8 @@ priest = Chara.Job {
                                    ,(read "lv*2- 8+1d(pie/5)"      , SpellID <$> [121, 122, 123, 124, 201])
                                    ,(read "lv*2-12+1d(pie/5)"      , SpellID <$> [131..134])
                                    ,(read "lv*2-16+1d(pie/5)"      , SpellID <$> [141..144])
-                                   ,(read "lv*2-20+1d(pie/5)"      , SpellID <$> [151, 152, 153, 155, 156])
-                                   ,(read "lv*2-24+1d(pie/5)"      , SpellID <$> [161, 162, 163])
+                                   ,(read "lv*2-20+1d(pie/5)"      , SpellID <$> [151..156])
+                                   ,(read "lv*2-24+1d(pie/5)"      , SpellID <$> [161..164])
                                    ,(read "lv*2-28+1d(pie/5)"      , SpellID <$> [171, 172])
                                    ]
 }
@@ -127,14 +127,14 @@ bishop = Chara.Job {
                                    ,(read "lv- 7+1d(iq/5)"      , SpellID <$> [31, 32])
                                    ,(read "lv-10+1d(iq/5)"      , SpellID <$> [41, 42, 43])
                                    ,(read "lv-13+1d(iq/5)"      , SpellID <$> [51, 52, 53])
-                                   ,(read "lv-16+1d(iq/5)"      , SpellID <$> [61, 62, 63])
-                                   ,(read "lv-19+1d(iq/5)"      , SpellID <$> [71, 73])
+                                   ,(read "lv-16+1d(iq/5)"      , SpellID <$> [61, 62, 63, 64])
+                                   ,(read "lv-19+1d(iq/5)"      , SpellID <$> [71, 72, 73])
                                    ,(read "lv- 3+1d(pie/5)"     , SpellID <$> [111..115])
                                    ,(read "lv- 6+1d(pie/5)"     , SpellID <$> [121, 122, 123, 124, 201])
                                    ,(read "lv- 9+1d(pie/5)"     , SpellID <$> [131..134])
                                    ,(read "lv-12+1d(pie/5)"     , SpellID <$> [141..144])
-                                   ,(read "lv-15+1d(pie/5)"     , SpellID <$> [151, 152, 153, 155, 156])
-                                   ,(read "lv-18+1d(pie/5)"     , SpellID <$> [161, 162, 163])
+                                   ,(read "lv-15+1d(pie/5)"     , SpellID <$> [151..156])
+                                   ,(read "lv-18+1d(pie/5)"     , SpellID <$> [161..164])
                                    ,(read "lv-21+1d(pie/5)"     , SpellID <$> [171, 172])
                                    ]
 }
@@ -160,8 +160,8 @@ samurai = Chara.Job {
                                    ,(read "lv- 9+1d(iq/5)", SpellID <$> [31, 32])
                                    ,(read "lv-12+1d(iq/5)", SpellID <$> [41, 42, 43])
                                    ,(read "lv-15+1d(iq/5)", SpellID <$> [51, 52, 53])
-                                   ,(read "lv-18+1d(iq/5)", SpellID <$> [61, 62, 63])
-                                   ,(read "lv-21+1d(iq/5)", SpellID <$> [71, 73])
+                                   ,(read "lv-18+1d(iq/5)", SpellID <$> [61, 62, 63, 64])
+                                   ,(read "lv-21+1d(iq/5)", SpellID <$> [71, 72, 73])
                                    ]
 }
 
@@ -185,8 +185,8 @@ lord = Chara.Job {
                                    ,(read "lv- 6+1d(pie/5)", SpellID <$> [121, 122, 123, 124, 201])
                                    ,(read "lv- 9+1d(pie/5)", SpellID <$> [131..134])
                                    ,(read "lv-12+1d(pie/5)", SpellID <$> [141..144])
-                                   ,(read "lv-15+1d(pie/5)", SpellID <$> [151, 152, 153, 155, 156])
-                                   ,(read "lv-18+1d(pie/5)", SpellID <$> [161, 162, 163])
+                                   ,(read "lv-15+1d(pie/5)", SpellID <$> [151..156])
+                                   ,(read "lv-18+1d(pie/5)", SpellID <$> [161..164])
                                    ,(read "lv-21+1d(pie/5)", SpellID <$> [171, 172])
                                    ]
 }

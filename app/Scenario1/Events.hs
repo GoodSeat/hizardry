@@ -25,6 +25,117 @@ mazeEvents = Map.unions
   , npcEventsPhase2
   , npcEventsPhase3
   , floorEvents
+  , spellEvents
+  ]
+
+-- ============================================================================
+-- Event-driven Spells (HAMAN / MAHAMAN / KANDI / LOKTOFEIT)
+-- Defined purely as reusable data-driven GameEvents (no engine hardcoding).
+-- ============================================================================
+
+hamanChoices :: [(LanguageSet String, Ev.Define)]
+hamanChoices =
+  [ ( EnJp "Teleport monsters" "魔物をテレポートする"
+    , Ev.Message
+        (EnJp "The monsters were teleported away!"
+              "魔物たちはどこかへ飛ばされた！")
+        Nothing
+      <> Ev.DismissEnemies False
+    )
+  , ( EnJp "Silence monsters" "魔物を黙らせる"
+    , Ev.ApplySpellEffect Spell.OpponentAll
+        (Spell.AddStatusError
+          [(Silence, read "999", EnJp " was silenced!" " は呪文を封じられた！")])
+    )
+  , ( EnJp "Cure party" "パーティを治療する"
+    , Ev.ApplySpellEffect Spell.AllyAll
+        (Spell.Cure (read "0") [Sleep, Paralysis, Silence, Stoned, Fear 0, Poison 0])
+    )
+  , ( EnJp "Heal party" "パーティを回復する"
+    , Ev.ApplySpellEffect Spell.AllyAll
+        (Spell.Cure (read "9999999") [])
+    )
+  , ( EnJp "Augment magic" "魔力を増大する"
+    , Ev.ApplySpellEffect Spell.Party
+        (Spell.ChangeParam
+          (emptyAdParam { adName = "pierce_resist" })
+          OnlyInBattle
+          (EnJp "Magic power surges! Enemy magic resistance is nullified."
+                "魔力が増大した！ 敵の呪文抵抗力を打ち消した。"))
+    )
+  ]
+
+mahamanExtraChoices :: [(LanguageSet String, Ev.Define)]
+mahamanExtraChoices =
+  [ ( EnJp "Protect party" "パーティを守る"
+    , Ev.ApplySpellEffect Spell.AllyAll
+        (Spell.ChangeParam
+          (emptyAdParam { adAC = read "-20" })
+          OnlyInBattle
+          (EnJp "'s AC dropped dramatically!" " のACが大幅に下がった！"))
+    )
+  , ( EnJp "Raise the dead" "死者を生き返らせる"
+    , Ev.ApplySpellEffect Spell.AllyAll
+        (Spell.Resurrection (read "o.maxhp") [(Dead, read "100"), (Ash, read "100")])
+      <> Ev.ApplySpellEffect Spell.AllyAll
+           (Spell.Cure (read "9999999") [Sleep, Paralysis, Silence, Stoned, Fear 0, Poison 0])
+    )
+  ]
+
+spellEvents :: Ev.DB
+spellEvents = Map.fromList
+  [ -- HAMAN (Mage Lv6): requires Lv13+, drains 1 level, forgets HAMAN, 3 random wishes from 5
+    (GameEventID 10064, Ev.Switch
+      [ ( Ev.FormulaCheckLeader (parse' "(lv>=13)*100")
+        , Ev.ChangeLevel Ev.Leader (read "-1")
+          <> Ev.ForgetSpell Ev.Leader (SpellID 64)
+          <> Ev.SelectRandom 3
+               (EnJp "A miraculous power responds! Choose your wish:"
+                     "不思議な力が応えた！ 願いを選べ：")
+               Nothing
+               hamanChoices
+        )
+      , ( Ev.Otherwise
+        , Ev.Message
+            (EnJp "Nothing happened. (Requires level 13 or higher.)"
+                  "何も起こらなかった。（レベル13以上が必要）")
+            Nothing
+        )
+      ])
+    -- MAHAMAN (Mage Lv7): requires Lv13+, drains 1 level, forgets MAHAMAN, 3 random wishes from 7
+  , (GameEventID 10072, Ev.Switch
+      [ ( Ev.FormulaCheckLeader (parse' "(lv>=13)*100")
+        , Ev.ChangeLevel Ev.Leader (read "-1")
+          <> Ev.ForgetSpell Ev.Leader (SpellID 72)
+          <> Ev.SelectRandom 3
+               (EnJp "A greater miraculous power responds! Choose your wish:"
+                     "強大な力が応えた！ 願いを選べ：")
+               Nothing
+               (hamanChoices ++ mahamanExtraChoices)
+        )
+      , ( Ev.Otherwise
+        , Ev.Message
+            (EnJp "Nothing happened. (Requires level 13 or higher.)"
+                  "何も起こらなかった。（レベル13以上が必要）")
+            Nothing
+        )
+      ])
+    -- KANDI (Priest Lv5): locate missing adventurer in the maze (rough direction / floor)
+  , (GameEventID 10154, Ev.LocateInMaze
+      (EnJp "No missing adventurers are sensed in the maze."
+            "迷宮内に行方不明の仲間はいないようだ。")
+      (EnJp "Whose presence do you seek?"
+            "誰の気配を探りますか？"))
+    -- LOKTOFEIT (Priest Lv6): emergency return to castle (loses living members' gear & 90% gold)
+  , (GameEventID 100164, Ev.Events
+      [ Ev.StripItems Ev.All False
+      , Ev.SetGold Ev.All (read "gold / 10")
+      , Ev.Message
+          (EnJp "The party was whisked back to the castle,\nleaving gear and most gold behind..."
+                "パーティは装備とほとんどの所持金を失い、\n城へと送り返された……")
+          Nothing
+      , Ev.ReturnCastle
+      ])
   ]
 
 -- Helper for B1F 3-Censer puzzle (evf.20, 21, 22 -> evf.23 opens Hidden Ossuary Vault)

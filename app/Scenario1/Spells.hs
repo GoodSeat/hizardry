@@ -54,30 +54,6 @@ spells = Map.fromList [
         , Spell.information = EnJp "Shows your current location and map." "城への階段からの座標を東、北、高さで示す"
     })
     ,
-    (SpellID 15, Spell.Define {
-          Spell.name        = "te"
-        , Spell.kind        = Spell.M
-        , Spell.lv          = 1
-        , Spell.attrLabels  = [EffectLabel "mage"]
-        , Spell.target      = Spell.OpponentAll
-        --, Spell.effect      = Spell.CheckLocation Spell.OnlyCoord
-        , Spell.effect      = Spell.Event (GameEventID 070001)
-        , Spell.enableIn   = [Spell.InBattle]
-        , Spell.information = EnJp "Event spell (in battle)." "イベント呪文(in battle)"
-    })
-    ,
-    (SpellID 16, Spell.Define {
-          Spell.name        = "return"
-        , Spell.kind        = Spell.M
-        , Spell.lv          = 1
-        , Spell.attrLabels  = [EffectLabel "mage"]
-        , Spell.target      = Spell.Party
-        --, Spell.effect      = Spell.CheckLocation Spell.OnlyCoord
-        , Spell.effect      = Spell.Event (GameEventID 070002)
-        , Spell.enableIn   = [Spell.InCamp]
-        , Spell.information = EnJp "Event spell (in camp)." "イベント呪文(in camp)"
-    })
-    ,
     (SpellID 21, Spell.Define {
           Spell.name        = "dilto"
         , Spell.kind        = Spell.M
@@ -227,9 +203,9 @@ spells = Map.fromList [
         , Spell.lv          = 6
         , Spell.attrLabels  = [EffectLabel "mage"]
         , Spell.target      = Spell.AllyAll
-        , Spell.effect      = Spell.Event (GameEventID 10064) -- TODO:not imeplement haman.
+        , Spell.effect      = Spell.Event (GameEventID 10064)
         , Spell.enableIn    = [Spell.InBattle]
-        , Spell.information = EnJp "Calls upon a miraculous effect." "何かが起こる"
+        , Spell.information = EnJp "Requires Lv13+. Drains 1 Lv to choose 1 of 3 random miracles." "Lv13以上必要。Lvを1下げて3つの奇跡候補から1つを発動する"
     })
     ,
     (SpellID 71, Spell.Define {
@@ -250,9 +226,9 @@ spells = Map.fromList [
         , Spell.lv          = 7
         , Spell.attrLabels  = [EffectLabel "mage"]
         , Spell.target      = Spell.AllyAll
-        , Spell.effect      = Spell.Event (GameEventID 10072) -- TODO:not imeplement mahaman.
+        , Spell.effect      = Spell.Event (GameEventID 10072)
         , Spell.enableIn    = [Spell.InBattle]
-        , Spell.information = EnJp "Calls upon a miraculous effect." "何かが起こる"
+        , Spell.information = EnJp "Requires Lv13+. Drains 1 Lv to choose 1 of 3 greater miracles." "Lv13以上必要。Lvを1下げてより強大な3つの奇跡候補から1つを発動する"
     })
     ,
     (SpellID 73, Spell.Define {
@@ -495,8 +471,8 @@ spells = Map.fromList [
         , Spell.lv          = 5
         , Spell.attrLabels  = [EffectLabel "priest"]
         , Spell.target      = Spell.Party
-        , Spell.effect      = Spell.Event (GameEventID 0) -- TODO:not implmented kandi.
-        , Spell.enableIn    = [Spell.InBattle]
+        , Spell.effect      = Spell.Event (GameEventID 10154)
+        , Spell.enableIn    = [Spell.InCamp]
         , Spell.information = EnJp "Roughly locates a fallen adventurer in the maze." "行方不明者の迷宮内の位置を大雑把に示す"
     })
     ,
@@ -561,7 +537,7 @@ spells = Map.fromList [
         , Spell.lv          = 6
         , Spell.attrLabels  = [EffectLabel "priest"]
         , Spell.target      = Spell.Party
-        , Spell.effect      = Spell.Event (GameEventID 100164) -- TODO:not implmented loctofeit.
+        , Spell.effect      = Spell.Event (GameEventID 100164)
         , Spell.enableIn    = [Spell.InBattle]
         , Spell.information = EnJp "Returns to the castle, losing all gear and most gold." "全ての装備とほとんどの金を失って城に戻る"
     })
