@@ -462,10 +462,14 @@ scene (Camping p _)           w onLight superLight = do
           d   <- dunsion p w onLight superLight False
           return $ msg <> d
 scene InCastle                _ _       _          = const $ translate (0, 2) city2
-scene InEdgeOfTown            _ _       _          = const $ translate (0, 2) edgeOfTown
+scene Gilgamesh'sTavern       _ _       _          = const $ translate (1, 2) tavern
+scene Adventure'sInn          _ _       _          = const $ translate (1, 2) inn
+scene Boltac'sTradingPost     _ _       _          = const $ translate (1, 2) tradingPost
+scene TempleOfCant            _ _       _          = const $ translate (1, 2) temple
+scene InEdgeOfTown            _ _       _          = const $ translate (1, 2) edgeOfTown
 scene EnteringMaze            w onLight superLight = scene InEdgeOfTown w onLight superLight
-scene TotalAnnihilation       _ _       _          = const mempty -- TODO:
-scene Gilgamesh'sTavern       _ _       _          = const $ translate (0, 2) tavern
+scene TrainingGrounds         _ _       _          = const $ translate (1, 4) trainingGrounds
+scene TotalAnnihilation       _ _       _          = const $ translate (1, 4) totalAnnihilationBg
 scene _                       _ _       _          = const mempty
 
 
@@ -4142,93 +4146,261 @@ city2 = fromTextsA ' ' 'B'
 
 tavern :: Craphic
 tavern = fromTextsA ' ' 'B'
-  ["+?;:_~<?1zHWNWb                             ~~:::::;>:;;;<?z>1z?+?=zzz=lOtzvOtrr"   --    1
-  ,"z1<<~<(judS+zZ0                            (:<(;:;;;<:;;<+=z>11???=zz?zlllzzZltt"   --    2
-  ,"<+<<~~~_(j(-..~                  +         +>>>?><<<z+>>?+=z?zO???zlz?O=OlzvIllt"   --    3
-  ,"++<:<<<(iXWWpS_  .              _+       ??=?1z=>?z+z<???1l??z=z?z=tl==zZ=OrZllO"   --    4
-  ,"=+;;<(+twkWXpI+-..              .z?===zzl==zzl?l??z+z>?==zOz?zl=??=tl?=lO=OzOllz"   --    5
-  ,"1+;<:<1zdHWpWI+-_~              _z1lllzwrllwItzl1z=+I?===zOz+zOl===tl===llwzIlvz"   --    6
-  ,"++<<<;zOw0OrwzZ-_~~~_~~~~-_~~_~-(OzrrtwzvIOwZrOl===zw====zOz=ztt=?zrl=lll=wwIlzw"   --    7
-  ,"WWUUUUUUUUUUUWgH<~<<_~_____<_~~(<wOzwrwuuOwwwXtw=lzzax1llzOI=ztt==zwl=zOt=wZOl=w"   --    8
-  ,"IlOwvOOOOwrwZd@@I<:<<(<___(<:::<<wwuXwXXuZwwwXOOllzdHWztOwwI=Otr=zzrO==lr=OOtl=w"   --    9
-  ,"vwwwZOzzzzzzldMHn++z+jHHkHHc::(z+ZXyXXXyZwuwXutrzltdHHzrtwXIlOtvllzXwz=ttlwOrt=w"   --   10
-  ,"yrOwwwwOXXvOOdHO1=llOHMMMHHN+<<zluXXXwXXXZXXzZwwz<1dWDRwtwXIlrOullOkvz=rrlrOttlw"   --   11
-  ,"zuzzzrwvZC(+dWKzwZzrwXHHHMMSz+1ZzyZVWXfyZuXuXwwOjJuHWXRXOwuZwkwullwwvzlOrtttttlX"   --   12
-  ,"ww&AAAgQQQQkWWDOwVXVwdmHHHg01zzwzVyVWWpfWuuuzzZtdbdWKdk0OOVZtrwullvwvvzOwtOzXOOX"   --   13
-  ,"MMMM@@@ggHHHWWKUOwUMMMMMNMMMWB=77TC1zOOOrOtOOO3zdbdNX#wwwwzuXwzwz=wXwzzwwtOtzwwZ"   --   14
-  ,"NNNMMMMH@MMkWWSwXXWM#HWMMHaJJ---(+<1+;<;;<+11?zzXHMNMHXwwwwwXwZ0XXZuwwwwwwwwzvwX"   --   15
-  ,"NN#MMHHHHMMMHHWWHHM#NXXMMkSdH#MHHMMMMHMMMMMMMMHHHH@HHHWwwwuzuwwzXOdSrXXXZyZZXwwX"   --   16
-  ,"MMHMM#HMMHMMMMMMMMMMNNNNMN#HNNNHWkgNMMMMMMNkWfWWWH@HHHHXwwZuuwZzwZztvOzwrwuXUUZZ"   --   17
-  ,"MHgM#HHMMM#HHH@HMHMNNNNMNNM#N#HNWqMMmqMMNkbMHppWpHHMMHHXZXZZZXZ0wZvOzwzwzruwzzrt"   --   18
-  ,"@@gHHHMM#MMHMM@MHMM@@gggM@g@@@MggMNHHWMM#UUT9TTC7z11><11-((++++((-((?+1zwwXvzrvr"   --   19
-  ,"@@@HHMHHMMHMNpbHWMMHHHpWWHHkHHqHqHNHKCC<<;;;;>>>??>+<1111zzzz=llllOOIzwwrrrwzzuz"   --   20
-  ,"MH@MH@MHMMMMH@MMMMNWyyXZZXWWWWfWpHN@o:<;;<<>>>??????>+zlll?==ztltrvzvrrwOOltrrvz"   --   21
-  ,"HHHMH@MH#MHHWmHgH@HUuXXzvvzXXXUWWWM@Mme+<_(+??????11??1==lz1zzz1zzrwztOOttzOttrz"   --   22
-  ,"MHHHHMNHMMM#M@@HHMWuvrrOtttrrrvuXMMHUHMMNmge&++;>>>>>>??????????=<<<<<<<<~~_~~(1"   --   23
-  ,"MMMMH@HMMMMMMNNNNNuwtllOllltOwQkMHMMMNHHMMMMMMNNmmmQAwzzOzzzttlltz-(++z&-_~~~~~:"   --   24
-  ,"HHHkW@M@MNNMH#MMMHuOll=z=11udHBWUZXWWW#bHWHWHmmHMMMMMMM#MMNNNHHQQQQmmQQQQQmmmQQQ"   --   25
-  ,"HHggg@MMMMMMMMMHMHuOl=??1?dMIOOvuuXHWMNHHMHHHMH@MMMMMMMMMH#MMHHMMMMMMMMMMMMMMMMM"   --   26
-  ,"NNMMMNNM@MHHmHHyyZwO=??>+>j#TWQmmwXNHMHbHMgHHM@MM@@HHHHHMMMNNMMNMMNMNNmkbkpkkkbm"   --   27
-  ,"MMMHMMMMHgqkppfWyXwOz??>>zj#=zwrrXXMMMMMHM@mHMH@MMHHfpffWMMMHMMMMMMNWWMMNHbHqHkM"   --   28
-  ,"HM@gHHWggqkkpffXuwttl???>+J#?lOwuZXpMM@MHMHHMMMHVpkkbbkWMMkWHMMMMMNNHWkqMMNggHqm"   --   29
-  ,"HHMHHpH@qHbbWHWWyXwtllz===d#llOvXZWpHMMMMNkWyWWHHHHHHHMMHgggMMHNMMNMNHHHHMMMgggg"   --   30
-  ,"MMMHHHH@HHmHkHpWWuuwttOz=?zHzzzXUyWWWNHMNWHMMMHMg@HHHMNNNMNNMMNMMMNMMHH#MMMM@gg@"   --   31
-  ,"                                                                                "   --   32
-  ,"                                                                                "   --   33
-  ,"                                                                                "   --   34
-  ,"                                                                                "   --   35
-  ,"                                                                                "   --   36
-  ,"                                                                                "   --   37
-  ,"                                                                                "   --   38
-  ,"                                                                                "   --   39
-  ,"                                                                                "]  --   40
---  123456789012345678901234567890123456789012345678901234567890123456789012345
+  [" . ;?-                                                  ,     ;;,,::. .  "   --    1
+  ,"..   +*?:..                                            ,   .-;: ;=~,,:~;;"   --    2
+  ,".:,  .,vw*.,,                                            .::~~~:+~,,;~+::"   --    3
+  ," ,..:;+oZdXz;,                                          ,-~-=--:,,.;:;~;="   --    4
+  ,".;-;+z=zOOwur~:.                                      .-,=~vv-;;;?+= ,-=+"   --    5
+  ,",;--=+?+~-;, ,;-~:                                  ,-==;v?rz-~;++?=~?, ;"   --    6
+  ,"::+,:,,-=+?+-*zzr?:                                :+~=+;v+z*;--z-z~+++; "   --    7
+  ,";:--~-=*rtv*=vztw*-;                             ,;=*?=*rOwuwr=+*?-++==.;"   --    8
+  ,":::.,,:-=zvz?tv;ZX:-:                            ++?zzowtz?=;.   ,=?+-;~~"   --    9
+  ,"~=z, .,-*oM@@#kOoW**~                            =+?rZOtv+=.       ;=~?=+"   --   10
+  ,"=??~+=+=?O@@@@HuXkoo-                          ..~?vXwtvr=;  .;:    .z*++"   --   11
+  ,"--?vt*+v*vdW#MdOZuOw+.                        .,,??Xwr?vz:   ;-:.    -?-:"   --   12
+  ,"-~*zwv?v*z?roOO?zHkW~.                        ::,+udwOzO*,  -+-:    :?+++"   --   13
+  ,"-~+~?:==;;.;+??-+WMH?,                        +: *Xoz*tz;, .~?=;.  .-v+~~"   --   14
+  ,"-+: -+?+?tz+-, .?HXd+.;~-                     ?:;rZXwOtv;. ,+?=-=*+;::~;:"   --   15
+  ,"~?;;?rvtoztrv=;rtkXX=-wZr?.                   =:,*Zwrout-. :+=tuoz=+**+=?"   --   16
+  ,"-~,=zvtOwo+*~.=o*Ovw=*uktz:                   ;;.+ZZXwuO=:.??*Ht*z*zrOz-:"   --   17
+  ,"== ,?+?zv-,. .?v-rzo;;-o;+~.                  :; *kZduZZ=; ~?v#HXwttwd~-~"   --   18
+  ,"++.   ,. -*=;+ro+z*v++~?,                     :- +XZOXXO~: ~*r@@#uoZ#W==~"   --   19
+  ,"++:;??vtooOoOuXXZkXuoz=,;ro*-                 ,; =XkuZuo;, -=z@@MuHW@@v+~"   --   20
+  ,"~~wZkddHWWM##Wkwr?~=+-+ -twwv                  . ~XO?-ov=?.;~v###W@@@@Mz;"   --   21
+  ,"::twOwZHWWZOr+?~?~+*=:+ ;?ot?.               +vroOot?;Ztzuu,.=HdkZXH@#v?="   --   22
+  ,"=ztwXuOtz~-~~=~-v~*t+-+ =?vtz:                ~rotOO+.XukkZOOouOvvokOr++="   --   23
+  ,"=?t*~~=-;-~~=+ ~*=zr=;~ ;-=?+                  :~?rottkoowuXZHHHwOOwdO=-="   --   24
+  ,"  =~-;;;~~--+*::++**; .    :.                   :=?+==++++=??*zz*Oktoz+;;"   --   25
+  ," ::,;;~;-~~+?+:;z+=-                          . ;,=z,          .:rXkZd=;;"   --   26
+  ,";;::, --:=~??=,;*;,                .    . ...  ,  ,-r*            ,?wH~:;"   --   27
+  ,",-;;, ~~.===+~,;-            .,.       .,:-~~-:. :, :*~     .:       ,-;-"   --   28
+  ,".-:,:,-=,=+-=: ..           ,~-::,,,,.     ,,::.     ;;      ,,       -:~"   --   29
+  ,",: ,;,:= ;~:                ;----~~~~;::.  ,~?*z?~.  ,   :.      ,;.  ::."]  --   30
+--  1234567890123456789012345678901234567890123456789012345678901234567890123
+--           1         2         3         4         5         6         7
+--
+
+inn :: Craphic
+inn = fromTextsA ' ' 'B'
+  ["                 ...,.                                    ..    ::,.     "   --    1
+  ,"                        .,,,                            ..      ,;;:.    "   --    2
+  ,"                              ....                      ,.  :;,          "   --    3
+  ,"                                        .,,.               .;-=++-.      "   --    4
+  ,"       .                                     .,,,                 ..     "   --    5
+  ,"                                                                 ..,,::;:"   --    6
+  ,"       ..,         .     .                              . ,:,::...:--;;-;"   --    7
+  ,"    .  .           ,.  ,       ,:,.. .                  ;;-~;,;vv-;..;---"   --    8
+  ,"           .  .  ... ,,::     .-;;:,.,..          .,..  --~-,vZrO@kv:.~=~"   --    9
+  ,"          .. , ,...  ,,,;;    -;;-;;:,.           .,.   ~~~.*W*#@M@@t;:=~"   --   10
+  ,"           ,,--,,     . :;    ~----;:,...          ,,.  ==--kHd@@X@@w-:=="   --   11
+  ,"            .;*+,             =~~---:,...          .,,  ?*tX@MW@@d@@X;~?+"   --   12
+  ,"      ,,:-==~+tO+;,,:;:;--;;~-+===~-:, ..         :.:;  OkHd##W@@W@@u;:+="   --   13
+  ,"  .;-      -*zt*+-:,..   ;~;,:===~~;,.            ;,--  kdkZ#Md@@H@@w--*?"   --   14
+  ,"   ,: .,;-;vwtv*z::;.,   ;:-::+~~~~;,...          ?=;-  XkkuWWH@@W@@X~?v?"   --   15
+  ,"     .,,-+?rZZXXrv+-~=~+;;:=:,+=~~~-,...        ;?Oz--  XZXuM#W@@W@@X+=v?"   --   16
+  ,".,,:..,-+=okMkXX?**wOo?+~?-=: =~-;;:.         ;=*rwr~~  wXOudkXZZZuv+;,~~"   --   17
+  ,"   :;;zz*zroMMXt=;.=tZMO==~?:               ;~+*zzv*~-  tuouOwuwXuz+=    "   --   18
+  ,".,.::?vrOXdW@@Ht?=;tdW@X-+-~,            .:;=++=++z*--  ttorrtroOv~~=    "   --   19
+  ,",,. ,=OZdW@@@@@kuv+OW@@k-,:~.         :tt,-~~;--=vr?-~  ZH##HdHkz,.--    "   --   20
+  ,"   :,rXHHZM@@@@@@OrXt#@X::;=          =wOtOrOXdkXz?o--  ZHdW@@@@Wv;   :. "   --   21
+  ,",..--vXH#uH@@@@@@drZo##X;;;;      ,..,=t=ovv?++~=- r;;  Xko+Oz=vO;       "   --   22
+  ,"   : zuwdkZ@M@MWut?tzXMw:;z;=   .:-.. -z=rvrz*-~=~.+;;  *~--==, .        "   --   23
+  ,"   ,:?v=*;.XOMHdO~.?;-O?,=? ~:;,....,.;*;?****=~=~ -;-  *~~-;,           "   --   24
+  ,"   . ~o+:~v?tZXkdHXOZuOttr??+?+++~++~=~+       .-~ :;:..;                "   --   25
+  ,"  .-,+Oz=wWWWHWZuvv?=:,  .:;;-;--;::::,,        :-  :,:-::?rttv-::,..    "   --   26
+  ,".-~=++-==..      :--~??ztOwZdHHZO*;,,,..,....   ;-    :*W@@@HO*??+=-;:,. "   --   27
+  ,"       .-*tukHWdZovzvOXkWM##MMMM#@#Wdo;.:?rOrz*+- :vuH@@Wutz*z*??+=;;:,, "   --   28
+  ,",,:;;~=?*rwXXkXuov??=+??*towZWM@@@@@duXuwo*.  ;vuW@@Hur+-~~~=??++~---;,. "   --   29
+  ,".,,,:;;~+*oZZwoo*?=~;;:::-~+?zzv*+~:.      ,?owoz?-    .,:--~-=???=:,,,.."]  --   30
+--  1234567890123456789012345678901234567890123456789012345678901234567890123
+--           1         2         3         4         5         6         7
+--
+
+tradingPost :: Craphic
+tradingPost = fromTextsA ' ' 'B'
+  ["==~   .,                ;    ,..    ;;;.;:--;-;  ~+*~~=~~~-,     :+*??+~;"   --    1
+  ,"??*?=:   ...            ,;          :;,   ..    =?+: , .,      -?vzv+:   "   --    2
+  ,"*?*z*??-  .:.                          .,::,:::.:,   ,,,,.   ,;;=~:.     "   --    3
+  ,"z+?*vzvz*-  .         .   .....,::;;:;;-~==~-~=~===+=~-++=,    ??=;--;:: "   --    4
+  ,"r+++v?*zz?+        .::                   .    ,.   ;=+;    .  +z*?zvv***="   --    5
+  ,"~-++t?+t*??  ,   ,::                                 -+*?; ; -OtowO?OOrvz"   --    6
+  ,". ~-*++Oz~z     ;:                                     ~rt=~.odXdWkzXZ?*~"   --    7
+  ,"z,o+, *=+?r .: --:                                     ,-to*=HkZ@@@MZu?v "   --    8
+  ,"o-HO**u- +? ,;;==-:                                   ,:,;+rXHOW@@@@ut-=:"   --    9
+  ,"o,WX?wkovrt ,=~.;.                                   : , -,uWukwZwu~;**?-"   --   10
+  ,"o-Hw=kutzOO ;+~,;.                                 :Z#w  -:k@M@#@ZvZHZuov"   --   11
+  ,"o-du~ZOrvoo ;?+: --~,                              -OkW:;+.k@#@#@@#MdXwr?"   --   12
+  ,"o-XX+uwvowo :o+~-*+HW:                            -;=ukZHO wu r#@@@@W@utz"   --   13
+  ,"v=ow-vuvzrt+ +~o*~-+v,                           +r?d@HM##,*?=?ZZHdkwZr=."   --   14
+  ,"v;Or *o?~=-?=?=?+~;vz~v                          ?-ZXXw?*M?=*z+Xv  ,,,   "   --   15
+  ,"v+w* +zvd?;+?XOzwv~*t**                         ;~ r=;? :ZX=+z*wHz=~::;;,"   --   16
+  ,"  -- =++@*vM-ZZ*Z+::  ?                         *::?ztMo-u+ ==?zoXov=+=??"   --   17
+  ,"?=z~ =*-@v H;?W+?~:,:.*                         t *~=vZurZtoOtv==tOur*~- "   --   18
+  ,"*+r= +v~HX;word*++tk@O*,:;                      z;?,~?rz;~*rOZkHW#@@MWddZ"   --   19
+  ,"=*r+ =r-wX=rHHXv zk@@k+~ :.                       -. .-:;  .,::;;-~*?~~~ "   --   20
+  ,"-vv~ =*,*X=-kMOO,=OZ#H+= ,,  .                    *~  z:~: ,,..          "   --   21
+  ,".=~- ~=-=u* wwoO;~zoOO=-:                         :,  ~.~,.:-,:,,  ::    "   --   22
+  ," ;,, =; .v? r*=v+ -z*?--*:                        :-  : ;, :;,;,;,.;-    "   --   23
+  ,";?:  -*  =* z?=+* - +?=~ *;.               .,:;--;~;, ,,:. :;::,:,.;;    "   --   24
+  ,",+.   =z  * -+--? =  ~*=; +*-~===~~-;--;:,      -v+ : =O=  .:,:,,,,:;    "   --   25
+  ,":~     ?? +  ?:;?=++~, .:-;==~=+=+=+?**z*zz*?++=~~~-~=+o~ . ,,,.,,.,:    "   --   26
+  ,"      ; *~-=-?+=;  .;~===~~~=~~~~=+++++*+??**?*+==+==~;;;  ,,, .,,.,:    "   --   27
+  ,"      ,  z+~   .;~~=====-~~~-~===+++=+??+?***?**-  ..        .,. , ,,    "   --   28
+  ,"          +?--~~--~-~=~~~~=-=++??+++=?++++??*+?zv=,. .  .      .,,  ,    "   --   29
+  ,"    ,..,.  ::--;:;;-~~~---;~~~~-~~~+~===++~+*?+***-. ,.           .      "]  --   30
+--  1234567890123456789012345678901234567890123456789012345678901234567890123
+--           1         2         3         4         5         6         7
+--
+
+temple :: Craphic
+temple = fromTextsA ' ' 'B'
+  [".,,,:,:;:     . ,:=.,                               :;~;: .     ;;:::::::"   --    1
+  ,",....,. :;,  ,. : ; ,                .              ;.-.,.,:  :;:. ,,,,,:"   --    2
+  ," ..  .   ;;-.,..: ;:;. ,    .    ... ..,.   .    : .-;; :,.:.--;   ...,:."   --    3
+  ,".        .-~~,,,, .;-..~,  ,       .,.       ,  ,?,,~~. ,,,:-~-.        ."   --    4
+  ,"          :=~; ... ,:..=:  ...  .:;:,:;:. .., , -+,.;; ,.: ~~+;          "   --    5
+  ,"           ~~- :-: ..::~~ ,...,;:,..,..,;;,..,, ~v-::, :;- -~=           "   --    6
+  ,"         . ;~;.~+-. .:~=~ ; ,-;:;=+***+=-:;-, ; ~~=:,,,~?=,;=~ .         "   --    7
+  ,"           .=:,+*z=,;:-++.~ ;;-?rZWW#WMZo?-;; =:?v-:-,=zz?,,~,           "   --    8
+  ,"          . =:,?z*?+~:~~+.+,;=vH##@@@@##@Hv=-.*:+==:~*z*vz,,~...         "   --    9
+  ,"          . ~:,?~::v?:-,:~?;~zHMM@@#MM@@MMHv~;+=-:-:?r-:~?,:=.,          "   --   10
+  ,"          , ~.:- ,,**:=::?z-~zWk@#@d#d@M@Z#v=-z+;-=:*z,, -,,- ,          "   --   11
+  ,"          , - ,; .,~*,r+--=;~zkWW@@@M@@@WHdz~;=--+t:?+,. ::.; : .        "   --   12
+  ,",         . :.-: .,:=;zz=~-;-+tHMH#@#@#HWHO?~;-=?rr-+;;; ,=,: .         ,"   --   13
+  ,"=.           .;  ,::--;~z?;:-+roOk#dWH#doOtz=;-?*?;~=:,,  -,   .       ,+"   --   14
+  ,"~,    ..,: ,.,- .,;;-~ :??=:-?rr*rOovOtw*ztz+:=??;.~~:::. ~:.: ::,:    :="   --   15
+  ,":.    :.,: :.,- .,::-~,,--;:-?z*+rtv*tvOv+zv+-:~=:,~-,::: -,,; ,,,:    ,;"   --   16
+  ,".     :,:: ;,,- .,, :-,;--,:~+?+=vz*?z*rv=+*?~::-;:~;.,:. -,,; .,::    .:"   --   17
+  ,"      ,.,  :..; :;::;-..:;.;=+=-=*?+~+**z+-=?~;~-,,-;;:-- ;,::,.::..    ."   --   18
+  ,"     . ,; ,:,;; ;;,::;;:;;.~~~-;=+==~~+=*+;;~=;--:-~;:;=- ,-: , :, ,     "   --   19
+  ,"     , ,: : :=: ,;:;:-;,;;:;-;;:~~~~--=;+=-:;-;-~:--;;,~;, =: : :, ,     "   --   20
+  ,"     ..:; ; ;=  ,-,:,:;:;:.:;:::-::,..;,~~-:::;-~;-~-::=-, +;.: ;, ,   . "   --   21
+  ,"       .: : :~  :-,,;;,,;:,:,:r:-,. . :,-~O;.,;;;,:;-:,-:, ~:,: .,       "   --   22
+  ,"       ,. ,.,-  .; ,:,,.;.,.  r.-.    . :,o,..,:-:::;,,;,, -,:: ,:.      "   --   23
+  ,"             .     .,   ,   -zrrtrrrrvrrtrvv+  .:,. ,. .   ,     .       "   --   24
+  ,"          .        .,:  .. .v++*************t,.,,,,;:..,   ..  . .       "   --   25
+  ,"             ~.  . ,,~~=+??*Oz?:;:::::::;:+vwz**?+=~::.,.  =,    .       "   --   26
+  ,"          .  =-~++?*zzvrroOOrXX-;:::::::;-wZwOOorvzz**??++=?  .  .       "   --   27
+  ,"            .;-=++**zvoZM@@@d@@;,....,,,,-W@d@@@@kuorz??+=~-,..          "   --   28
+  ,"   .,::;;--~~==+?*zrwud#@@@o+r= ..,,....  ;v*?k@@@@WkXOrz*??++~~-;;;::,  "   --   29
+  ,",,::::;;---~~==+?*zvvrtOwO?;=zrowwXXwOtrvvzvr+-OXXwtvvvrz*?++==~~---;;;;:"]  --   30
+--  1234567890123456789012345678901234567890123456789012345678901234567890123
 --           1         2         3         4         5         6         7
 --
 
 edgeOfTown :: Craphic
 edgeOfTown = fromTextsA ' ' 'B'
-  ["MMNNMM##MMHMN2~.                                    ~<-&.                 _:~~~<"   --    1
-  ,"NNMNM####MHHMHmdHR!                                 (WjZZX..               .`` ."   --    2
-  ,"MNMNNNNMHHMHHMHXY3_                               _JV$wXXZZk,         ____~~~~~~"   --    3
-  ,"MNNMNNNNNNMMHMMMHp...                            .XWfjXXXZZXXk,_. _-~~~~:~_.__~~"   --    4
-  ,"NMNMNNNNNNN#HMHHHk;.~                           .yQmWWkkQkkkXXXG,~~.~~~~~_~~::(:"   --    5
-  ,"MNNMNMNNNM#M##HMMMM2~_                        _JWHHW0XuXuXwzXUUV9WkaJ~__:;;;;<;>"   --    6
-  ,"MNMNNNN#MMM#MHHMMMM><:                      -(dHVWZX><?+771myzOrrwO<::_:(<?+<+<?"   --    7
-  ,"MMMNNNNM###M#HHHf=                         (XWXZXWZ0<_~~:~(M$-__~~.(<<<<<~(J-<<<"   --    8
-  ,"NMNNMMMN###HHM#T/                         <~(ZXSuUZC<~~:~~~___:~_~_(<1jJZTz==+(<"   --    9
-  ,"NNMNNMNNN#MM##HNs~                         _(XXuVC=z<_~_~:_<~~~:~(JZC<<<<++1=z1z"   --   10
-  ,"MMMMNNNMMNM#HMHB3_                         _(VC?????<~~_~__~~~~::::;+<+??<><>>zl"   --   11
-  ,"NMMMMMMMMMMN?T<                         >+wOz???1?z1<.(~_~~:~~~~<_;<>>+><>1<1?+="   --   12
-  ,"NNNMNNNNNM#H8<                 uAdXXwz??zOwXy+??z?1z<__~__.~~~_~:~<<>>?>?<++?+?1"   --   13
-  ,"NMNMMNMNMMMHN?               dWWbWWHkkOOZXXbR>?>?<>1<~~_~(.____~~~;;>?><><><<1?z"   --   14
-  ,"MNMMMMMNMMMmzl             twXpHWgHHHSz11OUHD?<<?<<+<____.__~.~_~_:;;;><<?+<<<><"   --   15
-  ,"MHMMMMNM#HNOtt           =zdXWHHHHHbkHI(XSdW0<><<<+1<__~_~~~__~~__::;<>+<<<+><<;"   --   16
-  ,"MMMNNMMN#MHVOC       <1v?1+zXHHWwZzdXZdZZWyZ0>>>??+=>_____~~-~_~(_~(:;;;;;;>>>1+"   --   17
-  ,"MM#H#MNNMM3(;      dWWWWkZXSWHHUUZOtwwwZXZyW0+++<>?1<.__~~~~__~__~_:<;;v;;;><>>?"   --   18
-  ,"MMMNMMMN1?1zz1uJHWWXwXyywzOOUUSVOzzzwwwXuwXXI<>;<>++<__-~._~-~~.(~<:<++><>><<+??"   --   19
-  ,"HMMMMmxzgdvCUXVXIO0OzwXrr<1zOOI1<>>zwOtwXX0OC<><<?1+<--~__<__.(_~_(<<<;?<>;>>+?+"   --   20
-  ,"MNMMMMSOWS><OOv?I1Zz+zzI<:<<+O?<+++lOzdWmHdvz++<+<1zC______~~~_ ~_._---~-.____-."   --   21
-  ,"HMMMMMMWkR-((<:jz=+<<1Xkc+&zzOZ<jzdWKwWMMMWHR>><><??<-__.~~__~~~_______-___~___-"   --   22
-  ,"HMMMNMMHagZCOuSyzuz<><dZjIXWuZ1+vVC4WwdMHWHH#<<;+>+?<_.~_~__~__:_(~__~~_.___~:_-"   --   23
-  ,"NHNNMHQkWHHM@mJv7=<:~(wwXwWWfW&vddsZwwX8OdHHk<<><><<>__~~._(-- -..._-.._____.___"   --   24
-  ,"N#N#HHMHHHMHkWWHHpmx-.~?77'Tv7(WWSrOWXwOwHHWD<><>>>1<.-~~_~~<!_...-_ __._.--._._"   --   25
-  ,"NN#NNN#MMMHMMHNHWVyZyk>`  `_._~!~~1w0wkXVKXky(<<<?><<..~~_(_-_-.._..`~.__-(2___~"   --   26
-  ,"MNNNN####HHHHMHMHbWWkk>_       ~_<-(?wWHkWHW$>><<<;<<_.~____.._(<<__~__~___<___~"   --   27
-  ,"NNNNNNNNN###HHHHHHMHHkH&+_____~_<i1+++1OZXWXS;><>;>><.~.._....__.____._________~"   --   28
-  ,"MMNNMNN##MH###H#HH#HHHHbkHkae++dkyWXWXWkHHH0D<>>;><<<....._..._.______._._~____~"   --   29
-  ,"NNMNNNNNNN###HMNMM#H##HMHkpHXXkbkHWWWWWWWH8C!_<<J<>><-..`_..-_. ~.._..._...._-~~"   --   30
-  ,"MMNMMNNNNNNN#MMMHMMMMMMgMMHWWWWWWHbHHWHkRyr.  ..<_!<<_._-_.._....__..__....____~"   --   31
-  ,"                                                                                "   --   32
-  ,"                                                                                "   --   33
-  ,"                                                                                "   --   34
-  ,"                                                                                "   --   35
-  ,"                                                                                "   --   36
-  ,"                                                                                "   --   37
-  ,"                                                                                "   --   38
-  ,"                                                                                "   --   39
-  ,"                                                                                "]  --   40
---  123456789012345678901234567890123456789012345678901234567890123456789012345
+  ["                                                                         "   --    1
+  ,"                                                                         "   --    2
+  ,"                                                                         "   --    3
+  ,"                                                                         "   --    4
+  ,"            ~ -+,=*z.                                                    "   --    5
+  ,"       ;+*:?v vt-?rkr=                       .:tr,                       "   --    6
+  ," ~     -+=+z=?vv+zvXww+                      .?dz,         zotr:  ,=     "   --    7
+  ," uO=   ==~+=:?zzzrrZOuur-                     .,.          +rOuutrv?     "   --    8
+  ,"*uZ*=t-=?=-+*+zzzroWHwoO*                                  ;?rtOt?v~ ;   "   --    9
+  ,"XuXvvHw-r*?*v*zvvvrdkXOwz                               +*vtrwworoOOot:. "   --   10
+  ,"+zuOwZX~dt+vvzrvvorHddZkt                                ;-~=;;=*vrorrv:."   --   11
+  ,"kwtzouHwdo;*?.r*zorWdZXZr                                 .;++-+==?z= ..,"   --   12
+  ,"uuWuXtOtZZ+XkXotvotMHdZkr                         ~:    :voOttwOr?-=vr*: "   --   13
+  ,"OukwkuHXOo-dHdOZtvtWWHdZt                         ?rov=-;;---.;*r?rtorwv,"   --   14
+  ,"uZXvZukdHZ?*ouXZvttHdkdkr                         ~vrOt=~- :-; ;= :=**=,:"   --   15
+  ,"otZXZuOZXukuOZuO?OtMdddko                           =?tort-*v~,;-..::;+=v"   --   16
+  ,"wXkwdwwHXZW#kWdZztrWkHddXz+.                    =?rrz~v?z?;vrr  -;=zrwXXw"   --   17
+  ,"wOuoZwXHk##@HHdZ=vO#HHHHXvt**.              -;    .:,~~-;z?*zwvO?ouXZXZOO"   --   18
+  ,"OuZZuXdHWv;?kWHuzto#ZddkZtr?z*     .=?*?*vtZuXw*.,:-;~;-tv=~=*ooZddtuwott"   --   19
+  ,"uoukuukHw, .~MdXroO#dHHdZOOz*O~   +wwwwOzzoXXXkdo~.--*r**;-OXot?rtwtooOov"   --   20
+  ,"uudXkdZkz , =dHX*tw@dHkdHoo*?z?++;ouOuXzv~-+OZkXwtOz~=.=XwWuw:-=?r=+Oot+;"   --   21
+  ,"uuHZZXHWz-t=?d#uvroWZkHHdor?+**? *owOdZk-  -zwZZuo=~:.+~oduto .--=t+?~?=:"   --   22
+  ,"rOwuuZdM*;v-*WHtzzzwoowtOkO+*+*~ OwOOXkZ:  :vkwOr~+;.r===*tuv;;+zov -.. :"   --   23
+  ,"OOouuwXH;-z~*Wktrv*kkkuuut+~=~r+*zrOwduX;  ,*Xuo= ~;~+ ~=rvwrtvr-=+; .,.,"   --   24
+  ,"OOOuXXZu??z=*XO+=?+wOrzvvvttoOoOoovzruXXOttvoXr~ .=~=-,,-+=+= ;*+;~,-+++="   --   25
+  ,"+=?**rorvtOuXXXdkdddkkkdWHWWWWHMMMWWZOrr*tv*-: ,=*? :,,-*??+; .=? :;.::, "   --   26
+  ,"=++=-?*vz*zzvtXZkdkdHHHMWHHWWWWHWM##@@MWkkZwwuuXZO+?zzvwXoor?zz*-  ,?+:. "   --   27
+  ,"-==?*z??+??vttwZkZkHZHkXkddHHHdHHWHMMMMWMM#WWMHduwuuwovvrOorvrr+. .::;.  "   --   28
+  ,"--=~+?*vvrttoOwuwuuoZZdkkddkkZZdZZHMWHdWMWWHWHHdkXXXOrzvvz??+~====~~:  ;,"   --   29
+  ,"+??*?+++*vzvvrrv*?*tzOrttotzorvrttrtttrotOtooOOuuOototoovr**?+++++++-;;;;"]  --   30
+--  1234567890123456789012345678901234567890123456789012345678901234567890123
+--           1         2         3         4         5         6         7
+--
+
+trainingGrounds :: Craphic
+trainingGrounds = fromTextsA ' ' 'B'
+  ["                                                                         "   --    1
+  ,"                 -~                                                      "   --    2
+  ,"                 *z~-                                                    "   --    3
+  ,"                 z=+*+*~                                                 "   --    4
+  ,"                 z~oOozZOv*-                                             "   --    5
+  ,"                 z=uXXuwXuuv~                                            "   --    6
+  ,"                 z+zov#r**~--                                            "   --    7
+  ,"                 v      +uz~-                                            "   --    8
+  ,"                 z                                                       "   --    9
+  ,"             ?zz *                                                       "   --   10
+  ,"    ztr=rOO~rZXo~z                                                       "   --   11
+  ,"+  *ot*;Xow;tuXO.~                                                       "   --   12
+  ,":;+ruXrruwuowwwz,=      +z                                               "   --   13
+  ,":.=tO+vOXZXwZOXz.*z*uw*zXu-                                              "   --   14
+  ,";;?wr;:*XOtXkkWz;--toozvo*-                                              "   --   15
+  ,";;,-=-;twv;=uuH?--.vooOrZ?~                                              "   --   16
+  ,",;:,,,:;+=:?ko+=:. ,towtZ?~                                      ?       "   --   17
+  ,";:~++-=;,,,;~?-~;,+?zoutZ*=                                   o  ?*      "   --   18
+  ,".,-~=;=-~~++--;,.=XwZt:;z~+                                   wvz+z      "   --   19
+  ," ;;-::~~=~==~===~,rOXt~-:==z                   rr*            vtovz      "   --   20
+  ,".:,;:;;~-=-~;~=~;,vZdt=+~=~zvz*roz             kz?            vv*vv      "   --   21
+  ,".~+-:--=;+~+;=+~, ,~ut=++=-:-=-ru~         Or tuowtz    oww   ttrotOr    "   --   22
+  ,":-~-:;~?:+?+~+z;-.,~+z=?+=~-~--;v+         uzwXHO-rouduOk@d  ttrzvvr+ wuu"   --   23
+  ,":;-~;;-?~*+~-~+-- ,--z??~~;:-~--; *w OOOOOwHOooZr,Xuk#uXXHkoZ?vowowu-ZuZ?"   --   24
+  ,";;;::~~~-+?=-=~:; ,:-z?=;-;:::=++- +OOuuwwud*oZWo=dkdWwHkWXtz+OXXzvw-wXk="   --   25
+  ,",:--;~-=-=-~~~-:, ,:~?-. ;;;~;+wZd; zwrtowzu+OXko~dXdOOMdwXH?zrOZrvw=XHMz"   --   26
+  ,":;-;;-~-~-~~;;::. .,;=;.,,,:-~=zXkOwuXuuuutOzwuZ*t#duOXwo*oHrwZtOorrv-.  "   --   27
+  ,".:;,:;:::::,      . :-::;-=?**vOddZZkkkkkkZZrXZXOtMkWdWuZt+#XoXrotwo=:rkw"   --   28
+  ,"    .,,,:;;-~~==zrouZkHW@@@@@@@@@@@@@@@@@@HvrXu#rZ#ZHOZXuO+O?rw-wOwt==zzu"   --   29
+  ," ~~ztooouXdWWM@@@@@@@@@###MMMMMWMM#MMM####W#@Mdz=wtZM@@@MWXoOor*vO-=?~r?~"   --   30
+  ,"uHM###@#MM#MMWWWMMMM##M#MMMMMM##MMM##@#####@@XOXkWHoZHkkkZdWkW@@duuXuXXuO"   --   31
+  ,"dHHHHHWWHWWMWMMMWWWHHWWMMMM#MMMMWMM####M#MM#@@@@@@@@@@#@@@@##MMMM#@##MMWd"   --   32
+  ,"HHWMHHHWWWWHHdkdHHWWMMMWMMM#MMMMMMMMWWW#MM##MMMMMWWMMMMWWWWHWMMMMM#MMWHHH"   --   33
+  ,"kHdkXddHddddHHHHWWHWMMMMMHMMMWM####W###MMMWMMMMMMMWWWWHMMWWMMMMMWHHHHHdHW"]  --   34
+--  1234567890123456789012345678901234567890123456789012345678901234567890123
+--           1         2         3         4         5         6         7
+--
+
+totalAnnihilationBg :: Craphic
+totalAnnihilationBg = fromTextsA ' ' 'B'
+  ["                                                                         "   --    1
+  ,"                                                                         "   --    2
+  ,"                                                                         "   --    3
+  ,"                                                                         "   --    4
+  ,"                                              :~+*?~:                    "   --    5
+  ,"                                             :+wM@#u?;.                  "   --    6
+  ,"                                            ,~o@@@@@u+,                  "   --    7
+  ,"                                            :+X@@@@@H+:                  "   --    8
+  ,"                                            ,~v#@@@@t=,                  "   --    9
+  ,"                                             :=zouOv=:                   "   --   10
+  ,"                                              ,:---:,                    "   --   11
+  ,"                                                                         "   --   12
+  ,"                                                                         "   --   13
+  ,"                                                                         "   --   14
+  ,"                                                                         "   --   15
+  ,"                                                                         "   --   16
+  ,"                                                                         "   --   17
+  ,"                                  ;vor;.                                 "   --   18
+  ,"                    -?+:        ,:zzvzv-;.        .:,                    "   --   19
+  ,"                   ~vz*z*,     .=+~+v+;+*,      .,~tz,       ,+=-        "   --   20
+  ,"       :+o=       ;+?z?~z?,    .=+?=*++**,    .;=?r*v=.     .:kv?        "   --   21
+  ,"       :?or,=     ~+=z?-~t:     .:++?**;,...  ,vv~?zv+=+   ,r;v+=:;      "   --   22
+  ,"     ,~;?;:-u     ;+*vz~vv:  .....,+?*:,,,,,.,,+r=*vz++;   ,z;z+?:-      "   --   23
+  ,"     .;.+zO =     :?zvr~vz:,,,:;;-;*?z---;;:::;zr~zvv+~, .  .;k?=        "   --   24
+  ,"  .     +*X; .,:,.:+vvv==r;----~=+=++v?++=~-~~~r=~rvr?~,,::,:~u+~,::;;:, "   --   25
+  ," ,,,,,::~?u~---~=~-=zrz==o=??***vrv==?rvvz**zv*o==vvr*~~==~~~+Z+~~~~~~-; "   --   26
+  ,".::;-~~=~+X+++?zvz?=?zz?+wvoOwuXXu?=v??uXXZZZuuO?++?z=zrvzvvrvZ=+*?+++=~:"   --   27
+  ,".;-~+???~+Xvwrowuuv+~~==~rHM##@@@u~?*z+X@@@@@#Mv*?++?*ukZZZuZwX+*vz*???+-"   --   28
+  ,"-+zzzz?~:-=wkkHHdw~-~~+=+*ZkdW#ko=:~~=~?OdMMHkt+~~;:~zuW@MWddO;;::vttrrv?"   --   29
+  ,"**z**++*z*zvz*?+~-*rowwuXwuXXuo*~=*vroOwuuXZZXXuwtz?=-+*rOuZuOotvz+=*vrvv"   --   30
+  ,"=??+=~~-~-~=+**zrttootototv**?+?*vrrtooooootoootttvvz*+~~~=+???zvvvvvz**="   --   31
+  ,",:;:;-~~==+?*+?***???=+++=~~-~=+?**zzzvzz*??*zv*zv*?z*+++==---~-~~==++++="   --   32
+  ,";---====+==++====~~-------~~~~~~~++++????=?+?+=+==???+++++==~;--;:;-;;;-;"   --   33
+  ,":;;:,,:,,:,..,:,::::-;-;;:-;~~~~;;:--~~~~;-~-~~~~~-;;;:-;;;;;--;-;::::,, "]  --   34
+--  1234567890123456789012345678901234567890123456789012345678901234567890123
 --           1         2         3         4         5         6         7
 --
 
