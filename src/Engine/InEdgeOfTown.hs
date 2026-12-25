@@ -14,6 +14,7 @@ import Engine.GameAuto
 import Engine.Utils
 import Engine.InMaze
 import Engine.CharacterAction (readSpell)
+import Engine.Compendium (itemCompendiumView, enemyCompendiumView)
 import Data.World
 import Data.Maze
 import Data.Primitive
@@ -50,21 +51,29 @@ inEdgeOfTown = with [movePlace InEdgeOfTown] $ autoSaveToSlot0 $ GameAuto $ do
 
 utilities :: GameMachine
 utilities = GameAuto $ do
+    enItem  <- asks (enableItemCompendium  . scenarioOption)
+    enEnemy <- asks (enableEnemyCompendium . scenarioOption)
+    let msgENG = message $ "^C)onfig\n"
+                        ++ "^S)ave backup\n"
+                        ++ "^R)estore from backup\n"
+                        ++ (if enItem  then "^I)tem Compendium\n" else "")
+                        ++ (if enEnemy then "^E)nemy Compendium\n" else "")
+                        ++ "^L)eave Utilities `[`E`S`C`]\n"
+        msgJPN = message $ "^C)コンフィグ\n"
+                        ++ "^S)バックアップの作成\n"
+                        ++ "^R)バックアップからの復元\n"
+                        ++ (if enItem  then "^I)アイテム図鑑\n" else "")
+                        ++ (if enEnemy then "^E)エネミー図鑑\n" else "")
+                        ++ "^L)戻る `[`E`S`C`]\n"
     msg <- switchL (EnJp msgENG msgJPN)
-    run $ selectEsc msg [(Key "l", inEdgeOfTown)
-                        ,(Key "c", config)
-                        ,(Key "s", selectSaveSlot)
-                        ,(Key "r", selectLoadSlot)
-                        ]
-  where
-    msgENG = message $ "^C)onfig\n"
-                    ++ "^S)ave backup\n"
-                    ++ "^R)estore from backup\n"
-                    ++ "^L)eave Utilities `[`E`S`C`]\n"
-    msgJPN = message $ "^C)コンフィグ\n"
-                    ++ "^S)バックアップの作成\n"
-                    ++ "^R)バックアップからの復元\n"
-                    ++ "^L)戻る `[`E`S`C`]\n"
+    run $ selectWhenEsc msg
+        [ (Key "l", inEdgeOfTown, True)
+        , (Key "c", config, True)
+        , (Key "s", selectSaveSlot, True)
+        , (Key "r", selectLoadSlot, True)
+        , (Key "i", itemCompendiumView  utilities, enItem)
+        , (Key "e", enemyCompendiumView utilities, enEnemy)
+        ]
 
 config :: GameMachine
 config = GameAuto $ do

@@ -96,6 +96,7 @@ tryDetermineEnemies ess = do
       determine <- if hasLatumapic
                      then return True
                      else (<=) <$> randomNext 1 10 <*> pure (length $ filter (not . mustGotoTemple) cs)
+      when (determine && not (null es)) $ recordEnemyDetermined (Enemy.id (head es))
       return $ if determine then fmap (\e -> e { Enemy.determined = True }) es else es
 
 -- ==========================================================================
@@ -115,6 +116,8 @@ startBattle' :: EnemyID                    -- ^ encounted enemy.
              -> GameMachine
 startBattle' eid isRB maybeFriendly maybeSurprise (g1, g2) gold items = GameAuto $ do
     es <- decideEnemyInstance eid
+    forM_ es $ \grp -> unless (null grp) $
+      recordEnemyEncounter (Enemy.id (head grp)) (Enemy.determined (head grp))
     ps <- party <$> world
     isFriendly <- happens $ (Enemy.friendlyProb . Enemy.define . head . head) es
     surprise   <- if not maybeSurprise || (maybeFriendly && isFriendly) then return NoSurprise else do
@@ -403,7 +406,9 @@ updateCondition con = do
     drops <- forM (concat ess) (\e -> do
         let edef = Enemy.define e
         if notElem Dead $ Enemy.statusErrors e then return (0, 0, [], [])
-        else (,,,) <$> eval (Enemy.dropGold edef) <*> pure (Enemy.exp edef) <*> drops edef <*> pure (Enemy.trapCandidate edef))
+        else do
+          recordEnemyDefeated (Enemy.id e)
+          (,,,) <$> eval (Enemy.dropGold edef) <*> pure (Enemy.exp edef) <*> drops edef <*> pure (Enemy.trapCandidate edef))
     let (g, exp, is, ts) = foldl' (\(g1, e1, is1, ts1) (g2, e2, is2, ts2) -> (g1 + g2, e1 + e2, is1 ++ is2, ts1 ++ ts2)) (0, 0, [], []) drops
     return $ con { dropGold = dropGold con + g, gotExps = gotExps con + exp, dropItems = dropItems con ++ is, traps = traps con ++ ts }
   where

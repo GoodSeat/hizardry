@@ -192,6 +192,7 @@ doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle dismissBa
             item <- itemByID iid
             if Chara.hasMaxCountItem c then return False
             else updateCharacterWith cid (\c -> c { Chara.items = Chara.items c ++ [ItemInf iid isDetermined] })
+                 >> recordItemObtained iid isDetermined
                  >> return True
     doEvent' (Ev.LostItem targetType itemIdF ns) next =
         let next1 = if null ns then next isHidden else doEvent' (head ns) next

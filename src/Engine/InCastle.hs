@@ -350,6 +350,7 @@ buy cid next idItem = GameAuto $ do
       put $ w { shopItems = mapShop }
       updateCharacterWith cid $ \c -> c { Character.items = is
                                         , Character.gold  = restGP }
+      recordItemObtained idItem True
       run $ events [toMsg msg] next
 
 -----
@@ -473,6 +474,7 @@ determine cid pos = GameAuto $ do
                  is' = take n is ++ [i'] ++ drop (n + 1) is
                  gp' = gp - v
              updateCharacter cid $ c { Character.items = is', Character.gold = gp' }
+             recordItemIdentified (itemID item)
              switchL (EnJp "Identified." "鑑定できました。")
     ev <- toDetermineMessage cid msg
     run $ events [ev] (determineItem cid)

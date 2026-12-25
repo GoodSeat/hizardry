@@ -62,8 +62,10 @@ initScenario = return (s, w)
             ]
         }
     option = ScenarioOption {
-          enableEffectDumapic = [Spell.OnlyCoord, Spell.ViewMap]
-        , enableMinimapType   = [Disable, Normal, AlwaysN]
+          enableEffectDumapic   = [Spell.OnlyCoord, Spell.ViewMap]
+        , enableMinimapType     = [Disable, Normal, AlwaysN]
+        , enableItemCompendium  = True
+        , enableEnemyCompendium = True
         }
     s = InitScenario {
           initScenarioName        = "SampleScenario"

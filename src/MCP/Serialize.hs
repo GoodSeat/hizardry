@@ -351,6 +351,10 @@ serializeWorld s w =
                 | ((vx, vy, vz), True) <- Map.toList (visitHitory w)]
       roomBat = [JObj ["x" .= jIntVal rx, "y" .= jIntVal ry, "z" .= jIntVal rz]
                 | (rx, ry, rz) <- roomBattled w]
+      itemComp = [JObj ["itemId" .= jIntVal (itemId iid), "identified" .= JBool isId, "obtained" .= jIntVal cnt]
+                 | (iid, (isId, cnt)) <- Map.toList (itemCompendium w)]
+      enemyComp = [JObj ["enemyId" .= jIntVal (enemyID eid), "determined" .= JBool isDet, "encountered" .= jIntVal enc, "defeated" .= jIntVal def]
+                  | (eid, (isDet, enc, def)) <- Map.toList (enemyCompendium w)]
   in JObj
     [ "scenario" .= JStr (scenarioName s)
     , "place" .= serializePlace (place w)
@@ -365,6 +369,8 @@ serializeWorld s w =
     , "roomBattled" .= JArr roomBat
     , "visitedCount" .= jIntVal (length visited)
     , "nonZeroEventFlags" .= JArr nonZeroFlags
+    , "itemCompendium" .= JArr itemComp
+    , "enemyCompendium" .= JArr enemyComp
     , "worldOption" .= serializeWorldOption (worldOption w)
     , "guideOn" .= JBool (guideOn w)
     , "statusOn" .= JBool (statusOn w)

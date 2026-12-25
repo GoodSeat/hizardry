@@ -801,6 +801,49 @@ setLightValueWith super f = do
     n <- gets (f . if super then partyLight' else partyLight)
     when (n >= 0) $ setLightValue super n
 
+-- =================================================================================
+-- Compendium recording helpers.
+-- ---------------------------------------------------------------------------------
+
+recordItemObtained :: ItemID -> Bool -> GameState ()
+recordItemObtained iid isId = modify $ \w ->
+    let upd Nothing           = Just (isId, 1)
+        upd (Just (oldId, c)) = Just (oldId || isId, c + 1)
+    in w { itemCompendium = alter upd iid (itemCompendium w) }
+
+recordItemIdentified :: ItemID -> GameState ()
+recordItemIdentified iid = modify $ \w ->
+    let upd Nothing       = Just (True, 1)
+        upd (Just (_, c)) = Just (True, max 1 c)
+    in w { itemCompendium = alter upd iid (itemCompendium w) }
+
+syncInventoryToItemCompendium :: GameState ()
+syncInventoryToItemCompendium = modify $ \w ->
+    let allInfs = concatMap Chara.items (elems (allCharacters w))
+        step acc (ItemInf iid isId) =
+          let upd Nothing           = Just (isId, 1)
+              upd (Just (oldId, c)) = Just (oldId || isId, max 1 c)
+          in alter upd iid acc
+    in w { itemCompendium = foldl step (itemCompendium w) allInfs }
+
+recordEnemyEncounter :: EnemyID -> Bool -> GameState ()
+recordEnemyEncounter eid isDet = modify $ \w ->
+    let upd Nothing                  = Just (isDet, 1, 0)
+        upd (Just (oldDet, enc, df)) = Just (oldDet || isDet, enc + 1, df)
+    in w { enemyCompendium = alter upd eid (enemyCompendium w) }
+
+recordEnemyDetermined :: EnemyID -> GameState ()
+recordEnemyDetermined eid = modify $ \w ->
+    let upd Nothing             = Just (True, 1, 0)
+        upd (Just (_, enc, df)) = Just (True, max 1 enc, df)
+    in w { enemyCompendium = alter upd eid (enemyCompendium w) }
+
+recordEnemyDefeated :: EnemyID -> GameState ()
+recordEnemyDefeated eid = modify $ \w ->
+    let upd Nothing             = Just (True, 1, 1)
+        upd (Just (_, enc, df)) = Just (True, max 1 enc, df + 1)
+    in w { enemyCompendium = alter upd eid (enemyCompendium w) }
+
 
 -- =================================================================================
 -- Other.

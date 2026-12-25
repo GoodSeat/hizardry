@@ -112,7 +112,7 @@ testScenario :: Scenario
 testScenario = initScenario (InitScenario {
       initScenarioName     = "TestScenario"
     , initScenarioVersion  = [1,0,0,0]
-    , initScenarioOption   = ScenarioOption [] []
+    , initScenarioOption   = ScenarioOption [] [] True True
     , initEnteringMazeMessage = ""
     , initRacies           = [testRace]
     , initJobs             = [testJob]
@@ -175,6 +175,8 @@ initialWorld = World {
     , eventFlags      = []
     , debugMode       = False, debugMessage = []
     , globalTime      = 0
+    , itemCompendium  = Map.empty
+    , enemyCompendium = Map.empty
     , backUpSlotInfo  = []
     }
 

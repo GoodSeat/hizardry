@@ -329,6 +329,7 @@ divideItems (i:is) = do
       Nothing         -> return []
       Just (cid', c') -> do
         gainItem cid' (ItemInf (ItemID i) False)
+        recordItemObtained (ItemID i) False
         idef <- itemByID (ItemID i)
         rest <- divideItems is
         n    <- switchL $ Item.nameUndetermined idef

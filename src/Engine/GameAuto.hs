@@ -27,8 +27,10 @@ import qualified Data.RomajiToHiragana as R2H
 -- ==========================================================================
 
 data ScenarioOption = ScenarioOption {
-      enableEffectDumapic :: [Spell.CheckLocationType]
-    , enableMinimapType   :: [MiniMapType]
+      enableEffectDumapic   :: [Spell.CheckLocationType]
+    , enableMinimapType     :: [MiniMapType]
+    , enableItemCompendium  :: !Bool
+    , enableEnemyCompendium :: !Bool
     }
       
 

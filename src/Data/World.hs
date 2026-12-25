@@ -41,6 +41,9 @@ data World = World {
     , allCharacters   :: !Character.DB
     , globalTime      :: !Int
 
+    , itemCompendium  :: !(Map.Map ItemID (Bool, Int))       -- ^ (identified, obtained count)
+    , enemyCompendium :: !(Map.Map EnemyID (Bool, Int, Int)) -- ^ (determined, encountered count, defeated count)
+
     , sceneTrans      :: Filter
     , enemyTrans      :: Filter
     , frameTrans      :: Filter
@@ -93,6 +96,13 @@ initWorld i seed debugMode = World {
 
     , allCharacters   = initAllCharacters   i
     , globalTime      = 0
+
+    , itemCompendium  = foldl (\acc (ItemInf iid isId) ->
+                            Map.alter (\cur -> case cur of
+                              Nothing          -> Just (isId, 1)
+                              Just (oldId, c)  -> Just (oldId || isId, c + 1)) iid acc
+                        ) Map.empty (concatMap Character.items (Map.elems (initAllCharacters i)))
+    , enemyCompendium = Map.empty
 
     , sceneTrans      = id
     , enemyTrans      = id
@@ -220,6 +230,11 @@ saveWorld w path = do
 
       , "### debugMode ###"
       , show $ debugMode       w
+
+      , "### itemCompendium ###"
+      , show $ itemCompendium  w
+      , "### enemyCompendium ###"
+      , show $ enemyCompendium w
       ]
 
 
@@ -252,6 +267,8 @@ buildWorld ls = do
     gTime        <- readSection sections "globalTime"
     pFlags       <- readSection sections "eventFlags"
     pDebug       <- readSection sections "debugMode"
+    pItemComp    <- readSectionDefault sections "itemCompendium"  Map.empty
+    pEnemyComp   <- readSectionDefault sections "enemyCompendium" Map.empty
 
     return (World {
         randomGen       = mkStdGen rGenInt,
@@ -270,6 +287,8 @@ buildWorld ls = do
         shopItems       = pShop,
         allCharacters   = pChars,
         globalTime      = gTime,
+        itemCompendium  = pItemComp,
+        enemyCompendium = pEnemyComp,
         eventFlags      = pFlags,
         debugMode       = pDebug,
         sceneTrans      = id,
@@ -302,5 +321,10 @@ readSection sections key = do
     orError :: Maybe a -> String -> Either String a
     orError Nothing  msg = Left msg
     orError (Just a) _   = Right a
+
+readSectionDefault :: Read a => Map.Map String String -> String -> a -> Either String a
+readSectionDefault sections key defVal = case Map.lookup key sections of
+    Nothing -> Right defVal
+    Just _  -> readSection sections key
 
 

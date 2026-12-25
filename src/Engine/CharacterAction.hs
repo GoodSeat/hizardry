@@ -167,6 +167,7 @@ doIdentifyItem cid cancel _ i _ = GameAuto $ do
             if roll then do
                 let newInf = inf { identified = True }
                 updateCharacter cid (c { Chara.items = replaceItemAt (Chara.items c) i newInf })
+                recordItemIdentified (itemID inf)
                 run $ events [showStatus cid txt2] cancel
             else do
                 beFear <- happens 20
