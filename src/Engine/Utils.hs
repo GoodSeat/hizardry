@@ -581,7 +581,11 @@ paramOf (Left c) = do
 
 
 vsEffectLabelsOf :: TargetSO -> GameState [(EffectLabel, Formula)]
-vsEffectLabelsOf (Right e) = return $ Enemy.vsEffectLabels (Enemy.define e)
+vsEffectLabelsOf (Right e) = do
+    pp <- partyParamDelta <$> world
+    let pierce = any ((== "pierce_resist") . effectName . snd) pp
+    if pierce then return []
+              else return $ Enemy.vsEffectLabels (Enemy.define e)
 vsEffectLabelsOf (Left c) = concatMap Item.vsEffectLabels <$> allValidEquipAttrs c
 
 

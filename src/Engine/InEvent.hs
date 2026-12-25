@@ -1,9 +1,9 @@
 module Engine.InEvent (
-    doEvent, doEventMaybeEncountEnemy
+    doEvent, doEventMaybeEncountEnemy, doEventInBattle
 ) where
 
 import PreludeL
-import Control.Monad (when, filterM, foldM_)
+import Control.Monad (when, filterM, foldM_, forM)
 import Control.Monad.State (modify, gets, forM_)
 import Control.Monad.Reader (asks)
 import Data.Function ((&))
@@ -19,6 +19,7 @@ import Engine.GameAuto
 import Engine.Utils
 import qualified Data.GameEvent as Ev
 import qualified Data.Characters as Chara
+import qualified Data.Enemies as Enemy
 import qualified Data.Spells as Spell
 
 import Control.CUI (translate)
@@ -35,6 +36,19 @@ doEvent :: Maybe CharacterID
         -> GameMachine
 doEvent cidRep edef whenEscape whenEnd spelling = 
     doEventMaybeEncountEnemy cidRep edef whenEscape whenEnd spelling (\_ _ -> GameAuto (err "Battles at this time are not supported."))
+
+doEventInBattle :: Maybe CharacterID
+                -> Ev.Define
+                -> (IsImplicit -> GameMachine)                  -- ^ when Escape Event
+                -> (IsImplicit -> GameMachine)                  -- ^ when End Event
+                -> (Spell.Define -> GameMachine -> GameMachine) -- ^ GameMachine for spelling
+                -> GameMachine                                  -- ^ dismissBattle (exit battle without rewards)
+                -> GameMachine
+doEventInBattle cidRep edef whenEscape whenEnd spelling dismissBattle = GameAuto $ do
+    cid <- characterIDInPartyAt F1
+    run $ doEventInner True (fromMaybe cid cidRep) edef whenEscape whenEnd spelling
+                       (\_ _ -> GameAuto (err "Battles at this time are not supported."))
+                       (Just dismissBattle)
     
 doEventMaybeEncountEnemy :: Maybe CharacterID
                          -> Ev.Define
@@ -45,7 +59,7 @@ doEventMaybeEncountEnemy :: Maybe CharacterID
                          -> GameMachine
 doEventMaybeEncountEnemy cidRep edef whenEscape whenEnd spelling toBattle = GameAuto $ do
     cid <- characterIDInPartyAt F1
-    run $ doEventInner True (fromMaybe cid cidRep) edef whenEscape whenEnd spelling toBattle
+    run $ doEventInner True (fromMaybe cid cidRep) edef whenEscape whenEnd spelling toBattle Nothing
 
 doEventInner :: IsImplicit                                   -- ^ player can't notice this event or not (= implicit event or not)
              -> CharacterID
@@ -54,11 +68,12 @@ doEventInner :: IsImplicit                                   -- ^ player can't n
              -> (IsImplicit -> GameMachine)                            -- ^ when End Event
              -> (Spell.Define -> GameMachine -> GameMachine)           -- ^ GameMachine for spelling
              -> (EnemyID -> (GameMachine, GameMachine) -> GameMachine) -- ^ GameMachine to battle
+             -> Maybe GameMachine                                      -- ^ optional dismissBattle
              -> GameMachine
-doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle = doEvent' edef whenEscape
+doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle dismissBattle = doEvent' edef whenEscape
   where
     candidates :: [(String, Ev.Define)] -> [(Input, GameMachine)]
-    candidates = concatMap (\(m, edef) -> [(Key x, doEventInner False cidRep edef whenEscape whenEnd spelling toBattle)
+    candidates = concatMap (\(m, edef) -> [(Key x, doEventInner False cidRep edef whenEscape whenEnd spelling toBattle dismissBattle)
                                           | x <- if m == "" || m == "\n" then [m] else if m == "\r" then ["\n"] else lines m])
 
     doEvent' :: Ev.Define -> (IsImplicit -> GameMachine) -> GameMachine
@@ -148,6 +163,18 @@ doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle = doEvent
             run $ case ev of Nothing -> next isHidden
                              Just e  -> doEvent' (Ev.Events [Ev.ChangeLeader pos, e]) next
 
+    doEvent' (Ev.SelectRandom count msg picID choices) next = GameAuto $ do
+        picked <- pickRandomN count choices
+        if null picked then run $ next isHidden
+        else do
+            header <- switchL msg
+            labels <- mapM (switchL . fst) picked
+            let menuLines = [ "  ^" ++ show i ++ ") " ++ lbl | (i, lbl) <- zip [1..] labels ]
+                menuText  = (if null header then "" else header ++ "\n\n") ++ unlines menuLines
+                ways      = [ (Key (show i), doEventInner False cidRep ev whenEscape whenEnd spelling toBattle dismissBattle)
+                            | (i, (_, ev)) <- zip [1..] picked ]
+            run $ select (messagePic menuText picID) ways
+
     -- happens
     doEvent' (Ev.Switch []) next = next isHidden
     doEvent' (Ev.Switch (c:cs)) next = GameAuto $ do
@@ -180,6 +207,11 @@ doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle = doEvent
                     Chara.items = deleteBy (\(ItemInf iid1 _) (ItemInf iid2 _) -> iid1 == iid2) (ItemInf iid True) (Chara.items c')
                 })
                 return True
+    doEvent' (Ev.StripItems targetType includeDead) next = doEventToCharacter targetType (next isHidden) $ \cid -> do
+        c <- characterByID cid
+        let isDeadOrAsh = any (`elem` statusErrorsOf c) [Dead, Ash, Lost]
+        when (includeDead || not isDeadOrAsh) $
+            updateCharacterWith cid (\c' -> c' { Chara.items = [], Chara.equips = [] })
     doEvent' (Ev.GetGold targetType valF) next = doEventToCharacter targetType (next isHidden) $ \cid -> do
         c <- characterByID cid
         n <- flip evalWith valF =<< formulaMapC c
@@ -207,7 +239,11 @@ doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle = doEvent
                             gc <- Chara.gold <$> characterByID cid
                             if gc >= n' then spentGold cid n' >> return 0
                                         else spentGold cid gc >> return (n' - gc)
-                          ) g cids >> run next1
+                          ) n cids >> run next1
+    doEvent' (Ev.SetGold targetType valF) next = doEventToCharacter targetType (next isHidden) $ \cid -> do
+        c <- characterByID cid
+        n <- max 0 <$> (flip evalWith valF =<< formulaMapC c)
+        updateCharacterWith cid (\c' -> c' { Chara.gold = n })
     doEvent' (Ev.ChangeHP targetType valF) next = doEventToCharacter targetType (next isHidden) $ \cid -> do
         c   <- characterByID cid
         map <- formulaMapC c
@@ -236,6 +272,11 @@ doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle = doEvent
                     Spell.M -> (updateLevels lvs mageMps maxMageMps, priestMps)
                     Spell.P -> (mageMps, updateLevels lvs priestMps maxPriestMps)
             in c' { Chara.mp = newMps })
+    doEvent' (Ev.ChangeLevel targetType valF) next = doEventToCharacter targetType (next isHidden) $ \cid -> do
+        c <- characterByID cid
+        d <- flip evalWith valF =<< formulaMapC c
+        let nl = max 1 (Chara.lv c + d)
+        updateCharacterWith cid (\c' -> c' { Chara.lv = nl, Chara.exp = Chara.totalExpToLv (Chara.job c') nl })
     doEvent' (Ev.ChangeJob targetType jobId) next = doEventToCharacter targetType (next isHidden) $ \cid -> do
         j <- asks $ find ((== jobId) . Chara.jobID) . jobs
         case j of Just j' -> updateCharacterWith cid (\c -> c { Chara.equips = [], Chara.job = j' })
@@ -255,6 +296,8 @@ doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle = doEvent
                     hasLearned = sid `elem` Chara.spells c
                 when (canLearn && not hasLearned) $ do
                     updateCharacterWith cid (\c' -> c' { Chara.spells = sort (sid : Chara.spells c') })
+    doEvent' (Ev.ForgetSpell targetType sid) next = doEventToCharacter targetType (next isHidden) $ \cid -> do
+        updateCharacterWith cid (\c' -> c' { Chara.spells = filter (/= sid) (Chara.spells c') })
 
     doEvent' (Ev.ChangeEventFlag idx f) next = GameAuto $ do
         efs <- eventFlags <$> world
@@ -274,12 +317,40 @@ doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle = doEvent
         map <- formulaMapP
         eid <- EnemyID <$> evalWith map f
         run $ toBattle eid (doEvent' nextWin next, doEvent' nextRun next)
+    doEvent' (Ev.DismissEnemies awardRewards) next = GameAuto $ do
+        p <- place <$> world
+        case p of
+          InBattle pos ess ->
+            if awardRewards then do
+              forM_ (concat ess) $ \e ->
+                when (Enemy.hp e > 0) $
+                  updateEnemy e (\e' -> addStatusError Dead (e' { Enemy.hp = 0 }))
+              run $ next isHidden
+            else do
+              movePlace (InBattle pos [])
+              case dismissBattle of
+                Just esc -> run esc
+                Nothing  -> run $ next isHidden
+          _ -> run $ next isHidden
 
     -- others
     doEvent' (Ev.AsSpell sid) next = GameAuto $ do
         s' <- spellByID sid
         run $ case s' of Just s  -> spelling s (next isHidden)
                          Nothing -> next isHidden
+    doEvent' (Ev.ApplySpellEffect tgt eff) next =
+        let sdef = Spell.Define {
+                  Spell.name        = ""
+                , Spell.kind        = Spell.M
+                , Spell.lv          = 0
+                , Spell.attrLabels  = []
+                , Spell.target      = tgt
+                , Spell.effect      = eff
+                , Spell.enableIn    = [Spell.InCamp, Spell.InBattle]
+                , Spell.information = EnJp "" ""
+            }
+        in spelling sdef (next isHidden)
+    doEvent' (Ev.LocateInMaze noTargetMsg promptMsg) next = locateInMazePage 0 noTargetMsg promptMsg (next False)
 
     doEvent' (Ev.Reference eid) next = GameAuto $ do
         evDB  <- asks mazeEvents
@@ -293,7 +364,7 @@ doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle = doEvent
     doEvent' (Ev.Events (Ev.Escape:_)) _ = whenEscape isHidden
     doEvent' (Ev.Events (Ev.ChangeLeader pos:es)) next = GameAuto $ do
         cid <- characterIDInPartyAtS pos
-        run $ doEventInner isHidden (fromMaybe cidRep cid) (Ev.Events es) whenEscape whenEnd spelling toBattle
+        run $ doEventInner isHidden (fromMaybe cidRep cid) (Ev.Events es) whenEscape whenEnd spelling toBattle dismissBattle
     doEvent' (Ev.Events (edef:es)) next = doEvent' edef $ \isHidden' -> doEvent' (Ev.Events es) next
 
     
@@ -392,3 +463,75 @@ updownEffect p toUp =[(upStep 3, wait  75 Nothing)
     upStep :: Int -> GameState ()
     upStep n = modify (\w -> w { sceneTrans = sceneTrans w . translate (0, n * r) })
     upRest   = modify (\w -> w { sceneTrans = translate (0, -20 * r) })
+
+pickRandomN :: Int -> [a] -> GameState [a]
+pickRandomN n xs
+    | n <= 0 || null xs = return []
+    | otherwise = do
+        idx <- randomNext 0 (length xs - 1)
+        let picked = xs !! idx
+            rest   = take idx xs ++ drop (idx + 1) xs
+        (picked :) <$> pickRandomN (n - 1) rest
+
+locateInMazePage :: Int -> LanguageSet String -> LanguageSet String -> GameMachine -> GameMachine
+locateInMazePage page noTargetMsg promptMsg next = GameAuto $ do
+    missing <- inMazeMember <$> world
+    if null missing then do
+        m <- switchL noTargetMsg
+        run $ events [message m] next
+    else if page /= 0 && page * 9 >= length missing then
+        run $ locateInMazePage 0 noTargetMsg promptMsg next
+    else if page < 0 then
+        run $ locateInMazePage ((length missing - 1) `div` 9) noTargetMsg promptMsg next
+    else do
+        let slice = take 9 . drop (page * 9) $ missing
+        cs  <- mapM (characterByID . fst) slice
+        hdr <- switchL promptMsg
+        ctl <- switchL $ EnJp "^#)Select  ^N)ext  ^P)rev  ^L)eave `[`E`S`C`]\n\n"
+                              "^#)選択  ^N)次へ  ^P)前へ  ^L)離れる `[`E`S`C`]\n\n"
+        let rows = [ show i ++ ") " ++ Chara.name c | (i, c) <- zip [1..] cs ]
+            msg  = (if null hdr then "" else hdr ++ "\n") ++ ctl ++ unlines rows
+            ways = (Key "l", next)
+                 : (Key "n", locateInMazePage (page + 1) noTargetMsg promptMsg next)
+                 : (Key "p", locateInMazePage (page - 1) noTargetMsg promptMsg next)
+                 : cmdNums (length slice) (\i -> showLocated (slice !! (i - 1)) next)
+        run $ selectEsc (message msg) ways
+  where
+    showLocated :: (CharacterID, Position) -> GameMachine -> GameMachine
+    showLocated (cid, mpos) cont = GameAuto $ do
+        c   <- characterByID cid
+        cur <- currentPosition
+        let cname = Chara.name c
+        hint <- if z mpos == z cur then do
+            let dx   = x mpos - x cur
+                dy   = y mpos - y cur
+                dist = max (abs dx) (abs dy)
+            if dx == 0 && dy == 0 then
+                switchL $ EnJp (cname ++ " is sensed right here at this spot.")
+                               (cname ++ " の気配はすぐ足元に感じる。")
+            else do
+                let (dirEn, dirJp) = compassDir dx dy
+                    (dstEn, dstJp)
+                      | dist <= 3  = ("nearby", "すぐ近く")
+                      | dist <= 10 = ("some distance away", "やや離れた場所")
+                      | otherwise  = ("far away", "遠く")
+                switchL $ EnJp (cname ++ " is sensed " ++ dstEn ++ " to the " ++ dirEn ++ " on this floor.")
+                               (cname ++ " の気配はこの階の" ++ dirJp ++ "（" ++ dstJp ++ "）に感じる。")
+        else do
+            ex <- existMazeInfAt (z mpos)
+            fname <- if ex then fst3 <$> mazeInfAt (z mpos)
+                           else return ("B" ++ show (z mpos + 1) ++ "F")
+            let (depEn, depJp) = if z mpos > z cur then ("deeper below", "さらに深い階層")
+                                                   else ("higher up", "より浅い階層")
+            switchL $ EnJp (cname ++ " is sensed " ++ depEn ++ " (around " ++ fname ++ ").")
+                           (cname ++ " の気配は" ++ depJp ++ "（" ++ fname ++ "付近）に感じる。")
+        run $ events [message hint] cont
+
+    compassDir :: Int -> Int -> (String, String)
+    compassDir dx dy
+        | abs dx * 2 < abs dy = if dy > 0 then ("north", "北") else ("south", "南")
+        | abs dy * 2 < abs dx = if dx > 0 then ("east", "東") else ("west", "西")
+        | dy > 0 && dx > 0    = ("northeast", "北東")
+        | dy > 0 && dx < 0    = ("northwest", "北西")
+        | dy < 0 && dx > 0    = ("southeast", "南東")
+        | otherwise           = ("southwest", "南西")

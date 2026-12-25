@@ -25,7 +25,7 @@ import Engine.CharacterAction (
     , checkLocation
     , breakItem
     )
-import Engine.InEvent (doEvent)
+import Engine.InEvent (doEvent, doEventInBattle)
 import Data.World
 import Data.Formula
 import Data.Primitive
@@ -333,8 +333,8 @@ useItemInBattle escape i (Left cid) dst next = GameAuto $ do
          let next' = with [breakItem bp cid i] next
          edef' <- asks (lookup eid . mazeEvents)
          case edef' of Nothing   -> run next'
-                       Just edef -> run $ doEvent (Just cid) edef (const next') (const next')
-                                          (\sdef n -> spell' escape sdef (Left cid) dst n)
+                       Just edef -> run $ doEventInBattle (Just cid) edef (const next') (const next')
+                                          (\sdef n -> spell' escape sdef (Left cid) dst n) escape
 
 useItemInBattle escape i (Right ei) dst next = undefined -- TODO!:considering possible using item by ememy, first argument must change to item id.
 
@@ -422,17 +422,23 @@ cast escape v name def = let as cast = cast v in case Spell.effect def of
     Spell.AddLight n s     -> castToNull as name (castAddLight n s)
     Spell.CheckLocation t  -> as (castCheckLocation t) name
     Spell.MoveLocation  _  -> as (castMalor escape) name
-    Spell.Event eid        -> eventSpell escape eid
+    Spell.Event eid        -> eventSpell escape v name eid
     Spell.IdentifyTrap _   -> castUnknown v name
 
-eventSpell :: GameMachine -> GameEventID -> SpellEffect
-eventSpell escape eid s o next = addEff (withSE Spelled) $ GameAuto $ do
+eventSpell :: GameMachine -> Verb -> String -> GameEventID -> SpellEffect
+eventSpell escape vs name eid s o next = addEff (withSE Spelled) $ GameAuto $ do
     evDB  <- asks mazeEvents
+    msgF  <- messageF
     let e = Map.lookup eid evDB
         cid = case s of Left cid' -> Just cid'
                         Right _   -> Nothing
-    run $ case e of Nothing   -> next
-                    Just edef -> doEvent cid edef (const next) (const next) (\sdef n -> spell' escape sdef s o n)
+    actorName <- case s of Left cid' -> Chara.name <$> characterByID cid'
+                           Right en  -> switchL . Enemy.name =<< enemyDefineByID (Enemy.id en)
+    hdr <- castHeader vs actorName name
+    let runEv = case e of
+          Nothing   -> next
+          Just edef -> doEventInBattle cid edef (const next) (const next) (\sdef n -> spell' escape sdef s o n) escape
+    run $ if null hdr then runEv else events [msgF hdr] runEv
 
 -- --------------------------------------------------------------------------------
 
@@ -487,10 +493,12 @@ type Cast = String -- object (spell name or item name).
          -> GameMachine -> GameMachine
 
 castHeader :: Verb -> String -> String -> GameState String
-castHeader vs actorName objName = do
-    v <- switchL vs
-    switchL $ EnJp (actorName ++ " " ++ v ++ " " ++ objName ++ ".\n")
-                   (actorName ++ " は " ++ objName ++ " " ++ v ++ "。\n")
+castHeader vs actorName objName
+    | null objName = return ""
+    | otherwise    = do
+        v <- switchL vs
+        switchL $ EnJp (actorName ++ " " ++ v ++ " " ++ objName ++ ".\n")
+                       (actorName ++ " は " ++ objName ++ " " ++ v ++ "。\n")
 
 castInBattle :: Verb -> Cast
 castInBattle vs objName ca (Left cid) dst next = GameAuto $ do
@@ -501,7 +509,8 @@ castInBattle vs objName ca (Left cid) dst next = GameAuto $ do
     mb   <- castHeader vs srcN objName
     let acc (_, t, d, k) = let msg = mb ++ t
                            in with [when k (addMarks cid)] . (if d then toEffect False msg else events [msgF msg])
-    run $ foldr acc (with (fst4 <$> ts) next) ((undefined, "", False, False) : ts)
+        ts' = if null mb then ts else (undefined, "", False, False) : ts
+    run $ foldr acc (with (fst4 <$> ts) next) ts'
 
 castInBattle vs objName ca (Right e) dst next = GameAuto $ do
     msgF <- messageF
@@ -510,7 +519,8 @@ castInBattle vs objName ca (Right e) dst next = GameAuto $ do
     mb   <- castHeader vs srcN objName
     let acc (_, t, d, _) = let msg = mb ++ t
                            in if d then toEffect True msg else events [msgF msg]
-    run $ foldr acc (with (fst4 <$> ts) next) ((undefined, "", False, False) : ts)
+        ts' = if null mb then ts else (undefined, "", False, False) : ts
+    run $ foldr acc (with (fst4 <$> ts) next) ts'
 
 
 type CastAs = (Verb -> Cast) -> Cast

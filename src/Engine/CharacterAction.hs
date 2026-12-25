@@ -825,7 +825,7 @@ castCureSpell f ss (Left src) (Left is) = do
       dst <- characterInPartyAt i
       id  <- characterIDInPartyAt i
       let ssc = statusErrorsOf dst
-      if hpOf dst == 0 && all (`notElem` ssc) ss then return []
+      if any (`elem` ssc) [Dead, Ash, Lost] || (hpOf dst == 0 && all (`notElem` ssc) ss) then return []
       else do
         m <- formulaMapSO (Left src) (Left dst)
         d <- evalWith m f
@@ -868,7 +868,7 @@ castResurrectionSpell hpF sesF (Left src) (Left is) = do
       let ssc = statusErrorsOf dst
           targetSes = filter ((`elem` ssc) . fst) sesF
       if      Lost `elem` ssc then return [(return (), n' ++ txt1, False, False)]
-      else if null targetSes then return [(return (), txt2, False, False)]
+      else if null targetSes then return [(return (), txt2, False, False) | length is == 1]
       else do
         let (_, probF) = head targetSes
         m       <- formulaMapSO (Left src) (Left dst)
@@ -880,31 +880,36 @@ castResurrectionSpell hpF sesF (Left src) (Left is) = do
             return [(updateCharacter id dst', n' ++ txt3, False, False)]
         else
             return [(return (), n' ++ txt4, False, False)]
-    return $ concat ts
+    let res = concat ts
+    return $ if null res && length is > 1 then [(return (), txt2, False, False)] else res
 castResurrectionSpell _ _ _ _ = undefined
 
 
 castAddStatusErrorSpell :: [(StatusError, Formula, LanguageSet String)] -> CastAction
-castAddStatusErrorSpell ses src (Right es) = concat <$> forM es (\e -> do
-    if Enemy.hp e <= 0 then return []
-    else do
-        m <- formulaMapSO src (Right e)
-        results <- forM ses $ \(se, prob, msg) -> do
-            p <- evalWith m prob
-            resist  <- resistStatusError m se (Enemy.resistError $ Enemy.define e)
-            success <- (&&) <$> happens p <*> pure (not resist)
-            txt1      <- statusErrorMessage se
-            customMsg <- switchL msg
-            txt2      <- switchL (EnJp " resisted." " は抵抗した。")
-            n'        <- switchL $ nameOf e
-            if success then do
-                let e' = addStatusError se e
-                let message = if null customMsg then n' ++ txt1 else n' ++ customMsg
-                return [(updateEnemy e (const e'), message, False, se >= Dead)]
-            else
-                return [(return (), n' ++ txt2, False, False)]
-        return $ concat results
-    )
+castAddStatusErrorSpell ses src (Right es) = do
+    pp <- partyParamDelta <$> world
+    let pierce = any ((== "pierce_resist") . effectName . snd) pp
+    concat <$> forM es (\e -> do
+        if Enemy.hp e <= 0 then return []
+        else do
+            m <- formulaMapSO src (Right e)
+            results <- forM ses $ \(se, prob, msg) -> do
+                p <- evalWith m prob
+                resist  <- if pierce || p > 100 then return False
+                           else resistStatusError m se (Enemy.resistError $ Enemy.define e)
+                success <- (&&) <$> happens p <*> pure (not resist)
+                txt1      <- statusErrorMessage se
+                customMsg <- switchL msg
+                txt2      <- switchL (EnJp " resisted." " は抵抗した。")
+                n'        <- switchL $ nameOf e
+                if success then do
+                    let e' = addStatusError se e
+                    let message = if null customMsg then n' ++ txt1 else n' ++ customMsg
+                    return [(updateEnemy e (const e'), message, False, se >= Dead)]
+                else
+                    return [(return (), n' ++ txt2, False, False)]
+            return $ concat results
+        )
 castAddStatusErrorSpell ses src (Left cs) = concat <$> forM cs (\i -> do
     c <- characterInPartyAt i
     if Chara.hp c <= 0 then return []
