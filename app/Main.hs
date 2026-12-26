@@ -1,3 +1,5 @@
+{-# LANGUAGE CPP #-}
+{-# LANGUAGE ForeignFunctionInterface #-}
 module Main where
 
 import PreludeL
@@ -6,11 +8,14 @@ import Paths_hizardry (version)
 
 import System.Environment (getArgs)
 import System.Exit (exitFailure, exitSuccess)
-import System.IO (getChar, hSetBuffering, stdin, stdout, BufferMode(..), hReady, hGetEncoding, hSetEncoding, mkTextEncoding, TextEncoding)
+import System.IO (getChar, hSetBuffering, stdin, stdout, BufferMode(..), hReady, hFlush, hGetEncoding, hSetEncoding, mkTextEncoding, TextEncoding, hIsTerminalDevice)
 import System.Directory (doesFileExist, removeFile, createDirectoryIfMissing, listDirectory)
 import System.Console.ANSI (clearScreen, clearLine, hideCursor, showCursor, setCursorPosition, cursorUp)
 import System.Random (randomIO)
-import Control.Exception (try, SomeException(..), bracket_, finally)
+import Control.Exception (try, SomeException(..), AsyncException(UserInterrupt), throwIO, bracket_, finally)
+#ifdef mingw32_HOST_OS
+import Foreign.C.Types (CInt(..), CUShort(..))
+#endif
 import Control.Concurrent (threadDelay)
 import Control.Concurrent.Async (race)
 import Control.Monad (void, when, forM)
@@ -236,7 +241,7 @@ runApp args =
               setCursorPosition 0 0
               let mInitCur = initialCursorOpt s e w
               displayWith mInitCur e w
-        let cmd = getKey indx ekey (clearCache drawCache) s lastFrameRef (\mOpt e w -> setCursorPosition 0 0 >> displayWith mOpt e w)
+        let cmd = getKey indx ekey (clearCache drawCache) s lastFrameRef (\mOpt e w -> setCursorPosition 0 0 >> displayWith mOpt e w >> hFlush stdout)
 
         clearScreen
         hideCursor
@@ -288,6 +293,94 @@ loadingGame resetInputLog slot s = do
         res <- loadWorldJson (saveContextOf s) path
         case res of Right (w, sed) -> resetInputLog sed >> return (Just w)
                     Left  _        -> return Nothing
+
+-- ==========================================================================
+-- Cross-Platform Console Key Reader (Windows _getwch FFI + ANSI fallback)
+-- ==========================================================================
+
+data ConsoleKey
+  = KeyUp
+  | KeyDown
+  | KeyLeft
+  | KeyRight
+  | KeyEnter
+  | KeyEsc
+  | KeyChar !Char
+  deriving (Eq, Show)
+
+#ifdef mingw32_HOST_OS
+foreign import ccall safe   "_getwch" c_getwch :: IO CUShort
+foreign import ccall unsafe "_kbhit"  c_kbhit  :: IO CInt
+
+readWinConsoleKey :: IO ConsoleKey
+readWinConsoleKey = do
+  w <- c_getwch
+  let code = fromIntegral w :: Int
+  case code of
+    0   -> readWinExt
+    224 -> readWinExt
+    3   -> throwIO UserInterrupt
+    13  -> return KeyEnter
+    10  -> return KeyEnter
+    27  -> return KeyEsc
+    _   -> return (KeyChar (chr code))
+  where
+    readWinExt = do
+      w2 <- c_getwch
+      case (fromIntegral w2 :: Int) of
+        72 -> return KeyUp     -- 0x48 ('H')
+        80 -> return KeyDown   -- 0x50 ('P')
+        75 -> return KeyLeft   -- 0x4B ('K')
+        77 -> return KeyRight  -- 0x4D ('M')
+        _  -> readWinConsoleKey
+#endif
+
+readAnsiKey :: IO ConsoleKey
+readAnsiKey = do
+  x <- getChar
+  case x of
+    '\r' -> return KeyEnter
+    '\n' -> return KeyEnter
+    '\ESC' -> do
+      hasNext <- hReady stdin
+      if not hasNext
+        then return KeyEsc
+        else do
+          c1 <- getChar
+          if c1 == '[' || c1 == 'O'
+            then do
+              c2 <- getChar
+              case c2 of
+                'A' -> return KeyUp
+                'B' -> return KeyDown
+                'D' -> return KeyLeft
+                'C' -> return KeyRight
+                _   -> readAnsiKey
+            else return KeyEsc
+    '\224' -> do
+      hasNext <- hReady stdin
+      if not hasNext
+        then readAnsiKey
+        else do
+          c2 <- getChar
+          case c2 of
+            'H' -> return KeyUp
+            'P' -> return KeyDown
+            'K' -> return KeyLeft
+            'M' -> return KeyRight
+            _   -> readAnsiKey
+    _ -> return (KeyChar x)
+
+readConsoleKey :: IO ConsoleKey
+readConsoleKey = do
+#ifdef mingw32_HOST_OS
+  isTty <- hIsTerminalDevice stdin
+  if isTty
+    then readWinConsoleKey
+    else readAnsiKey
+#else
+  readAnsiKey
+#endif
 
 -- ==========================================================================
 
@@ -347,42 +440,29 @@ getKey indx encKey refresh s lastFrameRef redrawWithCursor itype = do
                              Right c -> Key [c]
 
     readRawSingle = do
-        x <- getChar
-        when (x == '\ESC') refresh
-        return $ Key [x]
+        ck <- readConsoleKey
+        case ck of
+          KeyEsc    -> refresh >> return (Key "\ESC")
+          KeyEnter  -> return (Key "\n")
+          KeyUp     -> return (Key "w")
+          KeyDown   -> return (Key "s")
+          KeyLeft   -> return (Key "a")
+          KeyRight  -> return (Key "d")
+          KeyChar c -> return (Key [c])
 
-    -- Cursor selection loop: Up/Down moves cursor, Enter confirms selected optKey,
-    -- while any direct shortcut key still works immediately!
+    -- Cursor selection loop: Up/Down/Left/Right moves cursor, Enter confirms
+    -- selected optKey, while any direct shortcut key still works immediately!
     cursorLoop ev w opts idx = do
-        x <- getChar
-        case x of
-          '\r' -> return $ Key (optKey (opts !! idx))
-          '\n' -> return $ Key (optKey (opts !! idx))
-          '\ESC' -> do
-            hasNext <- hReady stdin
-            if not hasNext
-              then refresh >> return (Key "\ESC")
-              else do
-                c1 <- getChar
-                if c1 == '[' || c1 == 'O'
-                  then do
-                    c2 <- getChar
-                    case c2 of
-                      'A' -> stepCursor ev w opts ((idx - 1 + length opts) `mod` length opts)
-                      'B' -> stepCursor ev w opts ((idx + 1) `mod` length opts)
-                      _   -> cursorLoop ev w opts idx
-                  else cursorLoop ev w opts idx
-          '\224' -> do
-            hasNext <- hReady stdin
-            if not hasNext
-              then cursorLoop ev w opts idx
-              else do
-                c2 <- getChar
-                case c2 of
-                  'H' -> stepCursor ev w opts ((idx - 1 + length opts) `mod` length opts)
-                  'P' -> stepCursor ev w opts ((idx + 1) `mod` length opts)
-                  _   -> cursorLoop ev w opts idx
-          _ -> return $ Key [x]
+        ck <- readConsoleKey
+        let n = length opts
+        case ck of
+          KeyEnter  -> return $ Key (optKey (opts !! idx))
+          KeyEsc    -> refresh >> return (Key "\ESC")
+          KeyUp     -> stepCursor ev w opts ((idx - 1 + n) `mod` n)
+          KeyLeft   -> stepCursor ev w opts ((idx - 1 + n) `mod` n)
+          KeyDown   -> stepCursor ev w opts ((idx + 1) `mod` n)
+          KeyRight  -> stepCursor ev w opts ((idx + 1) `mod` n)
+          KeyChar c -> return $ Key [c]
 
     stepCursor ev w opts newIdx = do
         redrawWithCursor (Just (opts !! newIdx)) ev w
@@ -390,17 +470,60 @@ getKey indx encKey refresh s lastFrameRef redrawWithCursor itype = do
 
 waitKey :: IO Char
 waitKey = do
-    hSetBuffering stdin NoBuffering
-    buf <- hReady stdin
-    if buf then getChar
-           else threadDelay 50000 >> waitKey
+#ifdef mingw32_HOST_OS
+    isTty <- hIsTerminalDevice stdin
+    if isTty
+      then waitWinKey
+      else waitStdKey
+#else
+    waitStdKey
+#endif
+  where
+    waitStdKey = do
+      hSetBuffering stdin NoBuffering
+      buf <- hReady stdin
+      if buf then getChar
+             else threadDelay 50000 >> waitStdKey
+#ifdef mingw32_HOST_OS
+    waitWinKey = do
+      hit <- c_kbhit
+      if hit /= 0
+        then do
+          w <- c_getwch
+          let code = fromIntegral w :: Int
+          when (code == 0 || code == 224) (void c_getwch)
+          if code == 3
+            then throwIO UserInterrupt
+            else return (if code == 0 || code == 224 then ' ' else chr code)
+        else threadDelay 50000 >> waitWinKey
+#endif
 
 ignoreKey :: IO ()
 ignoreKey = do
-    hSetBuffering stdin NoBuffering
-    buf <- hReady stdin
-    when buf $ void getChar
-    threadDelay 50000 >> ignoreKey
+#ifdef mingw32_HOST_OS
+    isTty <- hIsTerminalDevice stdin
+    if isTty
+      then ignoreWinKey
+      else ignoreStdKey
+#else
+    ignoreStdKey
+#endif
+  where
+    ignoreStdKey = do
+      hSetBuffering stdin NoBuffering
+      buf <- hReady stdin
+      when buf $ void getChar
+      threadDelay 50000 >> ignoreStdKey
+#ifdef mingw32_HOST_OS
+    ignoreWinKey = do
+      hit <- c_kbhit
+      when (hit /= 0) $ do
+        w <- c_getwch
+        let code = fromIntegral w :: Int
+        when (code == 0 || code == 224) (void c_getwch)
+        when (code == 3) (throwIO UserInterrupt)
+      threadDelay 50000 >> ignoreWinKey
+#endif
 
 -- ==========================================================================
 
@@ -416,12 +539,13 @@ title name canLoad canResume = do
     ask
   where
     ask = do
-      x <- getChar
-      if      x == 'r' && canResume then showCursor >> return (Just ResumeGame)
-      else if x == 'l' && canLoad   then checkLoad name canLoad canResume
-      else if x == 'n'              then checkNew  name canLoad canResume
-      else if x == 'q'              then showCursor >> return Nothing
-      else ask
+      ck <- readConsoleKey
+      case ck of
+        KeyChar c | toLower c == 'r' && canResume -> showCursor >> return (Just ResumeGame)
+        KeyChar c | toLower c == 'l' && canLoad   -> checkLoad name canLoad canResume
+        KeyChar c | toLower c == 'n'              -> checkNew  name canLoad canResume
+        KeyChar c | toLower c == 'q'              -> showCursor >> return Nothing
+        _                                         -> ask
 
 checkLoad :: String -> Bool -> Bool -> IO (Maybe GameStart)
 checkLoad name canLoad canResume =
@@ -435,10 +559,12 @@ checkLoad name canLoad canResume =
            <> text (17,32) "           よろしいですか？  ( Y / N )                    "
            <> rect (15,29) (63,  6) (Draw ' ')
     ask = do
-      x <- getChar
-      if      x == 'y' then showCursor >> return (Just Loading)
-      else if x == 'n' then title name canLoad canResume
-      else ask
+      ck <- readConsoleKey
+      case ck of
+        KeyChar c | toLower c == 'y' -> showCursor >> return (Just Loading)
+        KeyChar c | toLower c == 'n' -> title name canLoad canResume
+        KeyEsc                       -> title name canLoad canResume
+        _                            -> ask
     
 checkNew :: String -> Bool -> Bool -> IO (Maybe GameStart)
 checkNew name canLoad canResume =
@@ -453,10 +579,12 @@ checkNew name canLoad canResume =
            <> text (17,33) "             よろしいですか？  ( Y / N )                  "
            <> rect (15,29) (63,  7) (Draw ' ')
     ask = do
-      x <- getChar
-      if      x == 'y' then showCursor >> return (Just NewGame)
-      else if x == 'n' then title name canLoad canResume
-      else ask
+      ck <- readConsoleKey
+      case ck of
+        KeyChar c | toLower c == 'y' -> showCursor >> return (Just NewGame)
+        KeyChar c | toLower c == 'n' -> title name canLoad canResume
+        KeyEsc                       -> title name canLoad canResume
+        _                            -> ask
     
 
 title' :: String -> Bool -> Bool -> Craphic
