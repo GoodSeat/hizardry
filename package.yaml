@@ -33,6 +33,10 @@ dependencies:
 - parsec
 - async
 - process
+- aeson
+- bytestring
+- text
+- time
 
 library:
   source-dirs: 

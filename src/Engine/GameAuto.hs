@@ -12,6 +12,7 @@ import Data.Char (toLower)
 import Data.List (nub)
 import Data.Maybe (isJust, fromJust, catMaybes)
 import qualified Data.Map as Map
+import qualified Data.SaveData as SaveData
 
 import Data.Primitive
 import Data.PlayEvent
@@ -79,6 +80,16 @@ data InitScenario = InitScenario {
     , initScenarioFormulas    :: !ScenarioFormulas
     , initEncKey              :: !String
     }
+
+saveContextOf :: Scenario -> SaveData.SaveContext
+saveContextOf s = SaveData.SaveContext
+  { SaveData.saveScenarioName    = scenarioName s
+  , SaveData.saveScenarioVersion = scenarioVersion s
+  , SaveData.saveRaces           = racies s
+  , SaveData.saveJobs            = jobs s
+  , SaveData.saveValidItemIds    = Map.keysSet (Engine.GameAuto.items s)
+  , SaveData.saveValidSpellIds   = Map.keysSet (Engine.GameAuto.spells s)
+  }
 
 initScenario :: InitScenario -> GameMachine -> Scenario
 initScenario i home = Scenario {

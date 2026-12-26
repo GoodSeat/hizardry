@@ -33,6 +33,7 @@ import Data.Maze (Position (..))
 import qualified Data.Maze as Maze
 import Data.PlayEvent
 import Data.Primitive
+import Data.SaveData (saveWorldJson, loadWorldJson)
 import Data.World
 import Engine.GameAuto (GameMachine, Scenario (..), nextInputType, stepGame)
 import qualified Engine.GameAuto as GA
@@ -215,7 +216,7 @@ initNewSession cfg mSeed mLang dbg autoSkip waitMode mLoadPath = do
   eWorld <- case mLoadPath of
     Nothing -> return (Right w0)
     Just fp -> do
-      res <- loadWorld fp
+      res <- loadWorldJson (GA.saveContextOf s) fp
       return $ case res of
         Left err       -> Left err
         Right (wl, _)  ->
@@ -842,7 +843,7 @@ dispatchTool stRef name args = case name of
     case jLookupStr "path" args of
       Nothing -> return (toolErr "Missing required parameter: path")
       Just path -> do
-        (w', sed) <- saveWorld (sessWorld sess) path
+        (w', sed) <- saveWorldJson (GA.saveContextOf (sessScenario sess)) (sessWorld sess) path
         updateSession stRef (sess { sessWorld = w' })
         return (toolOk (JObj ["saved" .= JStr path, "seed" .= jIntVal sed]))
 

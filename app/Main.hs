@@ -23,7 +23,8 @@ import qualified Data.Bits as Bits
 import Engine.GameAuto
 import Engine.InCastle (inCastle)
 import Engine.InEdgeOfTown (inEdgeOfTown)
-import Data.World (World(..), Place(..), place, saveWorld, loadWorld, initWorld, Seed, switchBGM)
+import Data.World (World(..), Place(..), place, initWorld, Seed, switchBGM)
+import Data.SaveData (saveWorldJson, loadWorldJson)
 import Data.PlayEvent
 
 import Control.CUI
@@ -96,7 +97,7 @@ main = do
     (wOrg, seedOrg, canLoad) <- case infData0 of
         Nothing        -> return (w0, seed0, False)
         Just (path, _) -> do
-            res <- loadWorld path
+            res <- loadWorldJson (saveContextOf s) path
             case res of Right ws -> return (fst ws, snd ws, True)
                         Left  _  -> return (w0, seed0, False)
 
@@ -191,7 +192,7 @@ savingGame resetInputLog slot tag s w = do
     dat <- findData s slot
     case dat of Nothing        -> return ()
                 Just (path, _) -> removeFile path
-    (w', sed) <- saveWorld w (pathOfData tag s slot)
+    (w', sed) <- saveWorldJson (saveContextOf s) w (pathOfData tag s slot)
     resetInputLog sed
     return (Just w')
   where tag' = if null tag then "data" ++ show slot else tag
@@ -202,7 +203,7 @@ loadingGame resetInputLog slot s = do
     case dat of
       Nothing -> return Nothing
       Just (path, _) -> do
-        res <- loadWorld path
+        res <- loadWorldJson (saveContextOf s) path
         case res of Right (w, sed) -> resetInputLog sed >> return (Just w)
                     Left  _        -> return Nothing
 
