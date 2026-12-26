@@ -103,7 +103,7 @@ fightDamage el c e hitBonus = do
                  | str < 6   = str - 6
                  | otherwise = 0
         hitSkill = jobBonus + strBonus + stBonus + hitBonus
-        atSkill  = max (min (acE + hitSkill - 3 * enemyLineToNum el) 19) 1
+        atSkill  = max (min (acE + hitSkill - enemyLineToNum el) 19) 1
         damageF  = Item.damage wattr
     rs <- replicateM tryCount $ do
         hit <- (<=) <$> randomNext 1 20 <*> pure atSkill
