@@ -1,0 +1,65 @@
+[
+  {
+    "id": 1,
+    "name": { "en": "POTION OF DIOS", "jp": "傷薬" },
+    "nameUndetermined": { "en": "POTION?", "jp": "薬?" },
+    "itemType": "Misc",
+    "usingEffect": { "kind": "EqSpell", "spellId": 112, "breakProb": 100, "whenBroken": "Lost" },
+    "valueInShop": 100,
+    "itemLv": 1,
+    "description": { "en": "Heals minor wounds.", "jp": "傷を癒やす薬。" }
+  },
+  {
+    "id": 10,
+    "name": { "en": "DAGGER", "jp": "ダガー" },
+    "nameUndetermined": { "en": "KNIFE?", "jp": "短剣?" },
+    "itemType": "Equip",
+    "equip": { "slot": "Weapon", "damage": "1d4", "targetF": ["L1", "L2"] },
+    "valueInShop": 10,
+    "itemLv": 1,
+    "description": { "en": "A light dagger.", "jp": "軽量な短剣。" }
+  },
+  {
+    "id": 13,
+    "name": { "en": "LONG SWORD", "jp": "ロングソード" },
+    "nameUndetermined": { "en": "SWORD?", "jp": "剣?" },
+    "itemType": "Equip",
+    "equip": { "slot": "Weapon", "damage": "1d8", "targetF": ["L1", "L2"] },
+    "enableToEquip": ["Fighter"],
+    "valueInShop": 50,
+    "itemLv": 2,
+    "description": { "en": "A standard long sword.", "jp": "標準的な長剣。" }
+  },
+  {
+    "id": 51,
+    "name": { "en": "LEATHER ARMOR", "jp": "革の鎧" },
+    "nameUndetermined": { "en": "ARMOR?", "jp": "鎧?" },
+    "itemType": "Equip",
+    "equip": { "slot": "Armour", "ac": "-2" },
+    "valueInShop": 50,
+    "itemLv": 1,
+    "description": { "en": "Tanned leather armor.", "jp": "なめし革の鎧。" }
+  },
+  {
+    "id": 52,
+    "name": { "en": "CHAIN MAIL", "jp": "鎖帷子" },
+    "nameUndetermined": { "en": "ARMOR?", "jp": "鎧?" },
+    "itemType": "Equip",
+    "equip": { "slot": "Armour", "ac": "-4" },
+    "enableToEquip": ["Fighter", "Priest"],
+    "valueInShop": 90,
+    "itemLv": 2,
+    "description": { "en": "Interlocking metal mail.", "jp": "鎖を編んだ鎧。" }
+  },
+  {
+    "id": 70,
+    "name": { "en": "SMALL SHIELD", "jp": "小さな盾" },
+    "nameUndetermined": { "en": "SHIELD?", "jp": "盾?" },
+    "itemType": "Equip",
+    "equip": { "slot": "Shield", "ac": "-1" },
+    "enableToEquip": ["Fighter", "Priest"],
+    "valueInShop": 20,
+    "itemLv": 1,
+    "description": { "en": "A small buckler.", "jp": "小型の盾。" }
+  }
+]

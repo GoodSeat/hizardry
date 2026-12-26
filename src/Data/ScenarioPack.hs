@@ -1,0 +1,266 @@
+{-# LANGUAGE OverloadedStrings #-}
+module Data.ScenarioPack
+  ( PackStore(..)
+  , defaultPackKey
+  , openDirectoryStore
+  , openHizpackStore
+  , openScenarioStore
+  , packDirectoryToHizpack
+  , encodeHizpack
+  , decodeHizpack
+  , normalizeRelPath
+  ) where
+
+import PreludeL
+import Control.Monad (forM)
+import qualified Data.Aeson as Aeson
+import qualified Data.Aeson.Key as Key
+import qualified Data.Aeson.KeyMap as KM
+import qualified Data.Aeson.Types as AesonT
+import Data.Bits (xor, shiftR, shiftL, (.&.))
+import qualified Data.ByteString as BS
+import qualified Data.ByteString.Char8 as BS8
+import qualified Data.ByteString.Lazy as LBS
+import Data.List (isPrefixOf, isSuffixOf, sort)
+import qualified Data.Map as Map
+import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
+import Data.Word (Word8, Word64)
+import System.Directory
+  ( doesDirectoryExist
+  , doesFileExist
+  , listDirectory
+  , renameFile
+  , removeFile
+  )
+import System.IO.Error (tryIOError)
+import System.Random (randomIO)
+
+-- ==========================================================================
+-- PackStore Abstraction (Plain Directory OR Encrypted .hizpack Archive)
+-- ==========================================================================
+
+data PackStore = PackStore
+  { packRootName    :: !String
+  , packIsEncrypted :: !Bool
+  , packReadFile    :: FilePath -> IO (Either String BS.ByteString)
+  , packListFiles   :: FilePath -> IO [FilePath]
+  }
+
+defaultPackKey :: String
+defaultPackKey = "hizardry-pack-v1"
+
+hizpackMagic :: BS.ByteString
+hizpackMagic = BS8.pack "HIZPACK1"
+
+normalizeRelPath :: FilePath -> FilePath
+normalizeRelPath = dropLeadingSlash . map (\c -> if c == '\\' then '/' else c)
+  where
+    dropLeadingSlash ('/':xs) = dropLeadingSlash xs
+    dropLeadingSlash ('.':'/':xs) = dropLeadingSlash xs
+    dropLeadingSlash s = s
+
+-- | Open a plain scenario directory (for authoring / debugging).
+openDirectoryStore :: FilePath -> IO (Either String PackStore)
+openDirectoryStore dir = do
+  isDir <- doesDirectoryExist dir
+  if not isDir
+    then return $ Left ("Scenario directory not found: " ++ dir)
+    else do
+      allRel <- collectRelativeFiles dir ""
+      let normAll = sort (map normalizeRelPath allRel)
+      return $ Right PackStore
+        { packRootName    = dir
+        , packIsEncrypted = False
+        , packReadFile    = \rel -> do
+            let full = dir ++ "/" ++ normalizeRelPath rel
+            res <- tryIOError (BS.readFile full)
+            return $ case res of
+              Left  e  -> Left ("Failed to read " ++ rel ++ ": " ++ show e)
+              Right bs -> Right bs
+        , packListFiles   = \prefix -> do
+            let p = normalizeRelPath prefix
+            return $ filter (\f -> null p || p `isPrefixOf` f) normAll
+        }
+
+-- | Open an encrypted .hizpack scenario file (verifies MAC & decrypts in memory).
+openHizpackStore :: String -> FilePath -> IO (Either String PackStore)
+openHizpackStore key path = do
+  rawRes <- tryIOError (BS.readFile path)
+  case rawRes of
+    Left  e   -> return $ Left ("Failed to read hizpack file: " ++ show e)
+    Right raw -> case decodeHizpack key raw of
+      Left  err   -> return $ Left err
+      Right files ->
+        let normMap = Map.fromList [(normalizeRelPath k, TE.encodeUtf8 v) | (k, v) <- Map.toList files]
+            allKeys = sort (Map.keys normMap)
+        in return $ Right PackStore
+          { packRootName    = path
+          , packIsEncrypted = True
+          , packReadFile    = \rel ->
+              let k = normalizeRelPath rel
+              in return $ case Map.lookup k normMap of
+                   Just bs -> Right bs
+                   Nothing -> Left ("File not found in hizpack: " ++ k)
+          , packListFiles   = \prefix -> do
+              let p = normalizeRelPath prefix
+              return $ filter (\f -> null p || p `isPrefixOf` f) allKeys
+          }
+
+-- | Auto-detect directory vs .hizpack file.
+openScenarioStore :: String -> FilePath -> IO (Either String PackStore)
+openScenarioStore key path = do
+  isDir <- doesDirectoryExist path
+  if isDir
+    then openDirectoryStore path
+    else do
+      isFile <- doesFileExist path
+      if isFile
+        then openHizpackStore key path
+        else return $ Left ("Scenario path does not exist: " ++ path)
+
+-- ==========================================================================
+-- Directory -> Encrypted .hizpack Packager
+-- ==========================================================================
+
+-- | Bundle all UTF-8 text/JSON/map files in a directory into an encrypted .hizpack.
+packDirectoryToHizpack :: String -> FilePath -> FilePath -> IO (Either String Int)
+packDirectoryToHizpack key srcDir dstPath = do
+  isDir <- doesDirectoryExist srcDir
+  if not isDir
+    then return $ Left ("Source directory not found: " ++ srcDir)
+    else do
+      rels <- collectRelativeFiles srcDir ""
+      let validRels = sort [ normalizeRelPath r | r <- rels, isPackableFile r ]
+      readRes <- forM validRels $ \r -> do
+        let full = srcDir ++ "/" ++ r
+        bsRes <- tryIOError (BS.readFile full)
+        return $ case bsRes of
+          Left  e  -> Left ("Failed to read " ++ full ++ ": " ++ show e)
+          Right bs -> case TE.decodeUtf8' bs of
+            Left  ue -> Left ("Non-UTF8 file " ++ r ++ ": " ++ show ue)
+            Right tx -> Right (r, tx)
+      case sequence readRes of
+        Left  err   -> return $ Left err
+        Right pairs -> do
+          salt <- randomIO :: IO Word64
+          let blob = encodeHizpack key salt (Map.fromList pairs)
+              tmp  = dstPath ++ ".tmp"
+          BS.writeFile tmp blob
+          ren <- tryIOError (renameFile tmp dstPath)
+          case ren of
+            Right () -> return ()
+            Left  _  -> do
+              ex <- doesFileExist dstPath
+              if ex then removeFile dstPath else return ()
+              renameFile tmp dstPath
+          return $ Right (length pairs)
+
+isPackableFile :: FilePath -> Bool
+isPackableFile f =
+  any (`isSuffixOf` f) [".json", ".txt", ".map", ".aa", ".md"]
+
+collectRelativeFiles :: FilePath -> FilePath -> IO [FilePath]
+collectRelativeFiles root rel = do
+  let cur = if null rel then root else root ++ "/" ++ rel
+  entries <- listDirectory cur
+  nested <- forM entries $ \e -> do
+    let nextRel  = if null rel then e else rel ++ "/" ++ e
+        nextFull = root ++ "/" ++ nextRel
+    isD <- doesDirectoryExist nextFull
+    if isD then collectRelativeFiles root nextRel else return [nextRel]
+  return (concat nested)
+
+-- ==========================================================================
+-- Pure HIZPACK1 Binary Cipher + Integrity MAC (Zero C Dependencies)
+-- ==========================================================================
+
+-- | Format: "HIZPACK1" (8B) || salt (8B BE) || mac (8B BE) || encrypted_utf8_json
+encodeHizpack :: String -> Word64 -> Map.Map FilePath T.Text -> BS.ByteString
+encodeHizpack key salt files =
+  let jsonObj = Aeson.object
+        [ Key.fromString (normalizeRelPath k) Aeson..= v
+        | (k, v) <- Map.toList files
+        ]
+      plain = LBS.toStrict (Aeson.encode jsonObj)
+      mac   = computeMac key salt plain
+      ct    = xorKeystream (deriveSeed key salt) plain
+  in BS.concat [hizpackMagic, encodeWord64BE salt, encodeWord64BE mac, ct]
+
+decodeHizpack :: String -> BS.ByteString -> Either String (Map.Map FilePath T.Text)
+decodeHizpack key raw
+  | BS.length raw < 24 = Left "Invalid hizpack file: too short"
+  | BS.take 8 raw /= hizpackMagic = Left "Invalid hizpack file: bad magic header"
+  | otherwise =
+      let salt = decodeWord64BE (BS.take 8 (BS.drop 8 raw))
+          mac  = decodeWord64BE (BS.take 8 (BS.drop 16 raw))
+          ct   = BS.drop 24 raw
+          plain = xorKeystream (deriveSeed key salt) ct
+          expectedMac = computeMac key salt plain
+      in if mac /= expectedMac
+           then Left "Hizpack integrity check failed (wrong key or corrupted/tampered archive)"
+           else do
+             val <- Aeson.eitherDecodeStrict plain
+             AesonT.parseEither parseFileMap val
+  where
+    parseFileMap = Aeson.withObject "HizpackFiles" $ \km -> do
+      pairs <- forM (KM.toList km) $ \(k, v) -> do
+        t <- Aeson.parseJSON v
+        pure (normalizeRelPath (Key.toString k), t)
+      pure (Map.fromList pairs)
+
+-- | SplitMix64 avalanche finalizer
+splitMix64 :: Word64 -> (Word64, Word64)
+splitMix64 s =
+  let s' = s + 0x9e3779b97f4a7c15
+      z1 = (s' `xor` (s' `shiftR` 30)) * 0xbf58476d1ce4e5b9
+      z2 = (z1 `xor` (z1 `shiftR` 27)) * 0x94d049bb133111eb
+      z3 = z2 `xor` (z2 `shiftR` 31)
+  in (z3, s')
+
+fnv1a64 :: Word64 -> BS.ByteString -> Word64
+fnv1a64 initH = BS.foldl' (\h b -> (h `xor` fromIntegral b) * 0x100000001b3) initH
+
+deriveSeed :: String -> Word64 -> Word64
+deriveSeed key salt =
+  let kBytes = TE.encodeUtf8 (T.pack key)
+      h0 = fnv1a64 0xcbf29ce484222325 (encodeWord64BE salt <> kBytes)
+      (mixed, _) = splitMix64 h0
+  in mixed
+
+computeMac :: String -> Word64 -> BS.ByteString -> Word64
+computeMac key salt plain =
+  let kBytes = TE.encodeUtf8 (T.pack key)
+      h1 = fnv1a64 0x84222325cbf29ce4 (kBytes <> encodeWord64BE salt <> plain <> kBytes)
+      (m1, s1) = splitMix64 h1
+      (m2, _)  = splitMix64 (s1 `xor` m1)
+  in m2
+
+xorKeystream :: Word64 -> BS.ByteString -> BS.ByteString
+xorKeystream seed0 bs = BS.pack (go seed0 0 0 (BS.unpack bs))
+  where
+    go _ _ _ [] = []
+    go s buf remBytes (b:rest)
+      | remBytes <= 0 =
+          let (w, s') = splitMix64 s
+              kb = fromIntegral (w .&. 0xff) :: Word8
+          in (b `xor` kb) : go s' (w `shiftR` 8) 7 rest
+      | otherwise =
+          let kb = fromIntegral (buf .&. 0xff) :: Word8
+          in (b `xor` kb) : go s (buf `shiftR` 8) (remBytes - 1) rest
+
+encodeWord64BE :: Word64 -> BS.ByteString
+encodeWord64BE w = BS.pack
+  [ fromIntegral ((w `shiftR` 56) .&. 0xff)
+  , fromIntegral ((w `shiftR` 48) .&. 0xff)
+  , fromIntegral ((w `shiftR` 40) .&. 0xff)
+  , fromIntegral ((w `shiftR` 32) .&. 0xff)
+  , fromIntegral ((w `shiftR` 24) .&. 0xff)
+  , fromIntegral ((w `shiftR` 16) .&. 0xff)
+  , fromIntegral ((w `shiftR`  8) .&. 0xff)
+  , fromIntegral (w .&. 0xff)
+  ]
+
+decodeWord64BE :: BS.ByteString -> Word64
+decodeWord64BE bs =
+  BS.foldl' (\acc b -> (acc `shiftL` 8) + fromIntegral b) 0 bs

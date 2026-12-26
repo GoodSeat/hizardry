@@ -1,0 +1,39 @@
+[
+  {
+    "id": 11, "name": "halito", "kind": "M", "lv": 1,
+    "attrLabels": ["mage", "fire"],
+    "target": "OpponentSingle",
+    "effect": { "kind": "Damage", "formula": "1d8" },
+    "enableIn": ["InBattle"],
+    "information": { "en": "Hurls a small flame at one foe.", "jp": "敵1体に小さな火球を放つ。" }
+  },
+  {
+    "id": 14, "name": "dumapic", "kind": "M", "lv": 1,
+    "attrLabels": ["mage"],
+    "target": "Party",
+    "effect": { "kind": "CheckLocation", "mode": "ViewMap" },
+    "enableIn": ["InCamp"],
+    "information": { "en": "Reveals coordinates and map.", "jp": "現在座標と地図を表示する。" }
+  },
+  {
+    "id": 111, "name": "kalki", "kind": "P", "lv": 1,
+    "attrLabels": ["priest"],
+    "target": "AllyAll",
+    "effect": {
+      "kind": "ChangeParam",
+      "adParam": { "ac": "-1", "name": "" },
+      "term": "OnlyInBattle",
+      "message": { "en": "'s AC decreased by 1.", "jp": " のACが1下がった。" }
+    },
+    "enableIn": ["InBattle"],
+    "information": { "en": "Lowers party AC by 1.", "jp": "味方全員のACを1下げる。" }
+  },
+  {
+    "id": 112, "name": "dios", "kind": "P", "lv": 1,
+    "attrLabels": ["priest"],
+    "target": "AllySingle",
+    "effect": { "kind": "Cure", "formula": "1d8", "cureStatuses": [] },
+    "enableIn": ["InBattle", "InCamp", "InCastle"],
+    "information": { "en": "Restores 1d8 HP to one ally.", "jp": "味方1人のHPを1d8回復する。" }
+  }
+]

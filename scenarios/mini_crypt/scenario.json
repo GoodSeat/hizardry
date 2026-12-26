@@ -1,0 +1,60 @@
+{
+  "id": "MiniCrypt",
+  "version": [0, 1, 0, 0],
+  "enteringMazeMessage": "\n\n  *** 試練の小霊廟 ― Mini Crypt (External Scenario Pack) ***\n\n\n",
+  "encKey": "mini-crypt-secret",
+  "capabilities": {
+    "uiModes": ["cui", "gui2d", "gui3d"],
+    "defaultUI": "cui",
+    "inputModes": ["direct_key", "cursor_menu"],
+    "defaultInput": "direct_key"
+  },
+  "options": {
+    "dumapicModes": ["OnlyCoord", "ViewMap"],
+    "minimapModes": ["Disable", "Normal", "AlwaysN"],
+    "itemCompendium": true,
+    "enemyCompendium": true
+  },
+  "shopItems": {
+    "1": 10,
+    "10": 5,
+    "13": 5,
+    "51": 5,
+    "52": 3,
+    "70": 5
+  },
+  "initialParty": [],
+  "initialTavernMembers": [1, 2, 3],
+  "initialCharacters": [
+    {
+      "id": 1, "name": "ALICE", "raceId": "Human", "jobId": "Fighter", "alignment": "G",
+      "age": 18, "days": 0, "lv": 3, "exp": 2500, "gold": 500, "hp": 32, "maxhp": 32,
+      "param": { "str": 17, "iq": 10, "pie": 10, "vit": 15, "agi": 13, "luk": 11 },
+      "items": [{ "itemId": 13, "identified": true }, { "itemId": 52, "identified": true }, { "itemId": 70, "identified": true }],
+      "equipIndices": [0, 1, 2],
+      "spells": [],
+      "mp": { "mage": [0,0,0,0,0,0,0], "priest": [0,0,0,0,0,0,0] },
+      "maxmp": { "mage": [0,0,0,0,0,0,0], "priest": [0,0,0,0,0,0,0] }
+    },
+    {
+      "id": 2, "name": "BOB", "raceId": "Elf", "jobId": "Priest", "alignment": "G",
+      "age": 19, "days": 0, "lv": 3, "exp": 2500, "gold": 300, "hp": 24, "maxhp": 24,
+      "param": { "str": 11, "iq": 12, "pie": 16, "vit": 13, "agi": 12, "luk": 10 },
+      "items": [{ "itemId": 10, "identified": true }, { "itemId": 51, "identified": true }],
+      "equipIndices": [0, 1],
+      "spells": [111, 112],
+      "mp": { "mage": [0,0,0,0,0,0,0], "priest": [5,0,0,0,0,0,0] },
+      "maxmp": { "mage": [0,0,0,0,0,0,0], "priest": [5,0,0,0,0,0,0] }
+    },
+    {
+      "id": 3, "name": "CAROL", "raceId": "Elf", "jobId": "Mage", "alignment": "N",
+      "age": 18, "days": 0, "lv": 3, "exp": 2500, "gold": 300, "hp": 16, "maxhp": 16,
+      "param": { "str": 8, "iq": 17, "pie": 10, "vit": 11, "agi": 13, "luk": 12 },
+      "items": [{ "itemId": 10, "identified": true }, { "itemId": 51, "identified": true }],
+      "equipIndices": [0, 1],
+      "spells": [11, 14],
+      "mp": { "mage": [5,0,0,0,0,0,0], "priest": [0,0,0,0,0,0,0] },
+      "maxmp": { "mage": [5,0,0,0,0,0,0], "priest": [0,0,0,0,0,0,0] }
+    }
+  ]
+}

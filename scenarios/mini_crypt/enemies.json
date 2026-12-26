@@ -1,0 +1,51 @@
+[
+  {
+    "id": 1,
+    "name": { "en": "Crypt Slime", "jp": "霊廟スライム" },
+    "nameUndetermined": { "en": "STRANGE THING?", "jp": "うごめく物体?" },
+    "pic": 1170, "picUndetermined": 2131,
+    "lv": 1, "hpFormula": "1d4+1", "ac": 10, "exp": 120,
+    "numOfOccurrences": "1d3",
+    "actions": [{ "kind": "Fight", "count": 1, "damage": "1d3", "target": "1d3" }],
+    "dropGold": "2d6",
+    "attrLabels": ["slime"]
+  },
+  {
+    "id": 2,
+    "name": { "en": "Crypt Skeleton", "jp": "霊廟の骸骨" },
+    "nameUndetermined": { "en": "UNDEAD?", "jp": "不死の怪物?" },
+    "pic": 1332, "picUndetermined": 2129,
+    "lv": 2, "hpFormula": "1d6+2", "ac": 9, "exp": 220,
+    "numOfOccurrences": "1d3",
+    "actions": [{ "kind": "Fight", "count": 1, "damage": "1d6", "target": "1d3" }],
+    "dropGold": "3d6",
+    "attrLabels": ["undead"]
+  },
+  {
+    "id": 201,
+    "name": { "en": "Crypt Warden", "jp": "小霊廟の番人" },
+    "nameUndetermined": { "en": "UNDEAD?", "jp": "不死の怪物?" },
+    "pic": 1306, "picUndetermined": 2129,
+    "lv": 3, "hpFormula": "3d8+8", "ac": 6, "exp": 800,
+    "numOfOccurrences": "1",
+    "actions": [{ "kind": "Fight", "count": 2, "damage": "1d6+1", "target": "1d3" }],
+    "withBackProb": 100, "backEnemyID": "202",
+    "dropGold": "20d10",
+    "attrLabels": ["undead", "humanoid"]
+  },
+  {
+    "id": 202,
+    "name": { "en": "Crypt Acolyte", "jp": "霊廟の侍祭" },
+    "nameUndetermined": { "en": "UNDEAD?", "jp": "不死の怪物?" },
+    "pic": 1138, "picUndetermined": 2129,
+    "lv": 2, "hpFormula": "2d6+4", "ac": 8, "exp": 300,
+    "numOfOccurrences": "1",
+    "actions": [
+      { "kind": "Spelling", "spellId": "111" },
+      { "kind": "Spelling", "spellId": "112" },
+      { "kind": "Fight", "count": 1, "damage": "1d4", "target": "1d3" }
+    ],
+    "dropGold": "5d10",
+    "attrLabels": ["undead", "humanoid"]
+  }
+]

@@ -1,0 +1,106 @@
+{-# LANGUAGE OverloadedStrings #-}
+module Data.ScenarioLoaderSpec (spec) where
+
+import PreludeL
+import qualified Data.ByteString as BS
+import qualified Data.ByteString.Char8 as BS8
+import qualified Data.Map as Map
+import qualified Data.Text as T
+import System.Directory (doesFileExist, removeFile)
+import Test.Hspec
+
+import Data.Primitive
+import Data.Maze
+import Data.World
+import Data.Manifest
+import Data.ScenarioPack
+import Data.ScenarioLoader
+import Engine.GameAuto
+import Engine.InCastle (inCastle)
+
+spec :: Spec
+spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
+  describe "HIZPACK1 encrypted archive codec" $ do
+    it "encrypts plaintext secrets, round-trips UTF-8 files, and detects tampering or wrong key" $ do
+      let files = Map.fromList
+            [ ("scenario.json", T.pack "{\"secret\":\"TOMORROW_DAWN\"}")
+            , ("mazes/b1f.json", T.pack "{\"jp\":\"試練の小霊廟\"}")
+            ]
+          blob = encodeHizpack "my-secret-key" 0x123456789abcdef0 files
+      -- Magic header present & secret plaintext NOT visible in encrypted archive!
+      BS.take 8 blob `shouldBe` BS8.pack "HIZPACK1"
+      BS8.pack "TOMORROW_DAWN" `BS.isInfixOf` blob `shouldBe` False
+      -- Valid key decrypts identically
+      decodeHizpack "my-secret-key" blob `shouldBe` Right files
+      -- Wrong key fails integrity MAC check
+      case decodeHizpack "wrong-key" blob of
+        Left err -> err `shouldContain` "integrity"
+        Right _  -> expectationFailure "Expected failure for wrong key"
+      -- 1-byte flip tampers MAC and fails cleanly
+      let tampered = BS.take (BS.length blob - 1) blob <> BS.singleton (BS.last blob + 1)
+      case decodeHizpack "my-secret-key" tampered of
+        Left err -> err `shouldContain` "integrity"
+        Right _  -> expectationFailure "Expected failure for tampered archive"
+
+  describe "Loading scenarios/mini_crypt/ (plain directory & encrypted .hizpack)" $ do
+    it "loads scenario metadata, capabilities, finite flag-patched B1F, and infinite B2F" $ do
+      res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/mini_crypt"
+      case res of
+        Left err -> expectationFailure err
+        Right ls -> do
+          let s  = loadedScenario ls
+              iw = loadedInitWorld ls
+              w0 = initWorld iw 42 False
+          scenarioName s `shouldBe` "MiniCrypt"
+          loadedWarnings ls `shouldBe` []
+          supportedUIModes (scenarioCapabilities (scenarioOption s)) `shouldBe` [UICui, UIGui2D, UIGui3D]
+          Map.size (enemies s) `shouldBe` 4
+          Map.size (initAllCharacters iw) `shouldBe` 3
+
+          -- Verify dynamic flag_patches on B1F (1,1) N wall: Wall before evf.1=1, Door after!
+          case runGameState s w0 (mazes s 0) of
+            (Right (Just (_, Just _, mz0)), _) -> faceOf (mz0 (1, 1)) N `shouldBe` Wall
+            _ -> expectationFailure "Unexpected B1F maze before flag"
+
+          let wFlag1 = w0 { eventFlags = 0 : 1 : repeat 0 }
+          case runGameState s wFlag1 (mazes s 0) of
+            (Right (Just (_, Just _, mz1)), _) -> do
+              faceOf (mz1 (1, 1)) N `shouldBe` Door
+              faceOf (mz1 (1, 2)) S `shouldBe` Door
+            _ -> expectationFailure "Unexpected B1F maze after flag"
+
+          -- Verify infinite procedural B2F (size = Nothing, periodic pillars at multiples of 5, override at (5,5))
+          case runGameState s w0 (mazes s 1) of
+            (Right (Just (_, Nothing, mz2)), _) -> do
+              let Grid _ nts10 = mz2 (10, -15)
+                  Grid (fn5, _, _, _) nts5 = mz2 (5, 5)
+                  Grid _ nts1 = mz2 (1, 2)
+              nts10 `shouldBe` [Up]
+              fn5   `shouldBe` Wall
+              nts5  `shouldBe` [Down]
+              nts1  `shouldBe` []
+            _ -> expectationFailure "Unexpected infinite B2F maze"
+
+          -- Verify theme & encounter zone resolution
+          dtFogColor <$> resolveDungeonTheme (loadedAssetManifest ls) emptyAssetManifest 1 `shouldBe` Just "#e8eef5"
+          encountMap s (1, 1, 0) `shouldBe` Just (4, [EnemyID 1])
+          encountMap s (3, 3, 0) `shouldBe` Just (5, [EnemyID 1, EnemyID 2])
+
+    it "packs scenarios/mini_crypt into an encrypted .hizpack and loads it identically" $ do
+      let tmpPack = "mini_crypt.spec.hizpack"
+      pkRes <- packDirectoryToHizpack defaultPackKey "scenarios/mini_crypt" tmpPack
+      case pkRes of
+        Left err -> expectationFailure err
+        Right cnt -> cnt `shouldSatisfy` (>= 10)
+      rawBlob <- BS.readFile tmpPack
+      -- Plaintext Japanese title / spoiler text should NOT appear in .hizpack!
+      BS8.pack "MiniCrypt" `BS.isInfixOf` rawBlob `shouldBe` False
+      loadRes <- loadScenarioFromPath inCastle defaultPackKey tmpPack
+      ex <- doesFileExist tmpPack
+      if ex then removeFile tmpPack else return ()
+      case loadRes of
+        Left err -> expectationFailure err
+        Right ls -> do
+          scenarioName (loadedScenario ls) `shouldBe` "MiniCrypt"
+          loadedWarnings ls `shouldBe` []
+          Map.size (enemies (loadedScenario ls)) `shouldBe` 4

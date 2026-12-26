@@ -4,6 +4,8 @@ import PreludeL
 import Data.Version (showVersion, versionBranch)
 import Paths_hizardry (version)
 
+import System.Environment (getArgs)
+import System.Exit (exitFailure, exitSuccess)
 import System.IO (getChar, hSetBuffering, stdin, stdout, BufferMode(..), hReady, hGetEncoding, hSetEncoding, mkTextEncoding, TextEncoding)
 import System.Directory (doesFileExist, removeFile, createDirectoryIfMissing, listDirectory)
 import System.Console.ANSI (clearScreen, clearLine, hideCursor, showCursor, setCursorPosition, cursorUp)
@@ -25,6 +27,9 @@ import Engine.InCastle (inCastle)
 import Engine.InEdgeOfTown (inEdgeOfTown)
 import Data.World (World(..), Place(..), UIMode(..), InputMode(..), WorldOption(..), place, initWorld, Seed, switchBGM)
 import Data.SaveData (saveWorldJson, loadWorldJson)
+import Data.Manifest (defaultAudioManifest, resolveAudioBgm, resolveAudioSe)
+import Data.ScenarioPack (defaultPackKey, packDirectoryToHizpack)
+import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath)
 import Data.PlayEvent
 
 import Control.CUI
@@ -80,14 +85,62 @@ initConsoleEncoding = do
 main :: IO ()
 main = do
   initConsoleEncoding
+  args <- getArgs
+  case args of
+    ["--pack", srcDir, dstPath] -> do
+      res <- packDirectoryToHizpack defaultPackKey srcDir dstPath
+      case res of
+        Left err -> putStrLn ("Pack failed: " ++ err) >> exitFailure
+        Right n  -> putStrLn ("Packed " ++ show n ++ " files into " ++ dstPath) >> exitSuccess
+    ["--pack", srcDir, dstPath, key] -> do
+      res <- packDirectoryToHizpack key srcDir dstPath
+      case res of
+        Left err -> putStrLn ("Pack failed: " ++ err) >> exitFailure
+        Right n  -> putStrLn ("Packed " ++ show n ++ " files into " ++ dstPath) >> exitSuccess
+    ["--validate", scPath] -> do
+      res <- loadScenarioFromPath inCastle defaultPackKey scPath
+      case res of
+        Left err -> putStrLn ("Validation failed: " ++ err) >> exitFailure
+        Right ls -> do
+          putStrLn ("Loaded scenario: " ++ scenarioName (loadedScenario ls))
+          if null (loadedWarnings ls)
+            then putStrLn "Validation OK (0 warnings)." >> exitSuccess
+            else mapM_ (\w -> putStrLn ("  WARNING: " ++ w)) (loadedWarnings ls) >> exitSuccess
+    _ -> runApp args
+
+parseScenarioArg :: [String] -> Maybe FilePath
+parseScenarioArg ("--scenario" : p : _) = Just p
+parseScenarioArg (_ : rest)             = parseScenarioArg rest
+parseScenarioArg []                     = Nothing
+
+parseKeyArg :: [String] -> String
+parseKeyArg ("--key" : k : _) = k
+parseKeyArg (_ : rest)        = parseKeyArg rest
+parseKeyArg []                = defaultPackKey
+
+runApp :: [String] -> IO ()
+runApp args =
   bracket_ initSound quitSound $ do
 --  let seed0 = 0
     seed0 <- randomIO
 
-    (is, iw) <- Scenario.initScenario
-    let s' = initScenario is inCastle 
+    (s, iw, seFn, bgmFn) <- case parseScenarioArg args of
+      Nothing -> do
+        (is, iw0) <- Scenario.initScenario
+        let s' = initScenario is inCastle
+            s0 = Scenario.modScenario s'
+        return (s0, iw0, Scenario.seOf, Scenario.bgmOf)
+      Just scPath -> do
+        res <- loadScenarioFromPath inCastle (parseKeyArg args) scPath
+        case res of
+          Left err -> putStrLn ("Failed to load external scenario: " ++ err) >> exitFailure
+          Right ls -> return
+            ( loadedScenario ls
+            , loadedInitWorld ls
+            , resolveAudioSe  (loadedAudioManifest ls) defaultAudioManifest
+            , resolveAudioBgm (loadedAudioManifest ls) defaultAudioManifest
+            )
     let w0 = initWorld iw seed0 True
-        s  = Scenario.modScenario s' -- TODO:WIP
 
     let currentVersion  = versionBranch version -- if isn't match with major/minor/build version, invalid save data.
         currentVersionS = scenarioVersion s     -- if isn't match with major/minor/build version, invalid save data.
@@ -148,8 +201,8 @@ main = do
         cacheSound <- newIORef (EnteringMaze, "")
         lastFrameRef <- newIORef (Nothing :: Maybe (Event, World))
         let picOf = maybe mempty Scenario.pic
-            seOf  = Scenario.seOf
-            bgmOf = Scenario.bgmOf
+            seOf  = seFn
+            bgmOf = bgmFn
         drawCache <- newDrawCache
         let renderMethod = renderWithCache drawCache
             displayWith  = cuiRenderWithCursor renderMethod picOf s

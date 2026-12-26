@@ -1,0 +1,21 @@
+{
+  "z": 1,
+  "name": { "en": "B2F: Boundless Mist", "jp": "B2F: 無限の霧野" },
+  "infinite": true,
+  "theme": "mist_sanctum",
+  "generator": {
+    "type": "periodic_pillars",
+    "periodX": 5,
+    "periodY": 5,
+    "pillarNotices": ["Up"],
+    "overrides": [
+      { "x": 0, "y": 0, "notices": ["Up"] },
+      { "x": 5, "y": 5, "N": "Wall", "notices": ["Down"] }
+    ]
+  },
+  "encounters": [
+    { "maxDist": 8, "prob": 4, "enemies": [1, 2] },
+    { "prob": 5, "enemies": [2] }
+  ],
+  "roomBattles": []
+}

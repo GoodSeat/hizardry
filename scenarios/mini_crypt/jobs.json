@@ -1,0 +1,47 @@
+[
+  {
+    "id": "Fighter",
+    "name": { "en": "Fighter", "jp": "戦士" },
+    "alignments": ["G", "N", "E"],
+    "battleCommands": ["Fight", "Parry", "UseItem", "Run"],
+    "needParam": { "str": 11 },
+    "fightTryCount": "min(lv/5+1,10)",
+    "fightHitBonus": "lv/3+2",
+    "baseAC": "10",
+    "lvupExps": [1000, 1500, 2200, 3300, 5000],
+    "hpFormula": "(lv)d10",
+    "mpMage": [],
+    "mpPriest": [],
+    "learningSpells": []
+  },
+  {
+    "id": "Priest",
+    "name": { "en": "Priest", "jp": "僧侶" },
+    "alignments": ["G", "N"],
+    "battleCommands": ["Fight", "Parry", "Spell", { "kind": "Dispell", "formula": "min(95,max(50+5*lv-10*o.lv,5))" }, "UseItem", "Run"],
+    "needParam": { "pie": 11 },
+    "fightTryCount": "1",
+    "fightHitBonus": "lv/3+2",
+    "baseAC": "10",
+    "lvupExps": [1050, 1550, 2300, 3400, 5100],
+    "hpFormula": "(lv)d8",
+    "mpMage": ["0","0","0","0","0","0","0"],
+    "mpPriest": ["min(9,max(1,lv*2-mlv*4+pie/6+1d3))","0","0","0","0","0","0"],
+    "learningSpells": [{ "formula": "max(1,lv*2-4+1d(pie/5))", "spells": [111, 112] }]
+  },
+  {
+    "id": "Mage",
+    "name": { "en": "Mage", "jp": "魔法使い" },
+    "alignments": ["G", "N", "E"],
+    "battleCommands": ["Fight", "Parry", "Spell", "UseItem", "Run"],
+    "needParam": { "iq": 11 },
+    "fightTryCount": "1",
+    "fightHitBonus": "lv/5",
+    "baseAC": "10",
+    "lvupExps": [1100, 1650, 2400, 3600, 5300],
+    "hpFormula": "(lv)d4",
+    "mpMage": ["min(9,max(1,lv*2-mlv*4+iq/6+1d3))","0","0","0","0","0","0"],
+    "mpPriest": ["0","0","0","0","0","0","0"],
+    "learningSpells": [{ "formula": "max(1,lv*2-4+1d(iq/5))", "spells": [11, 14] }]
+  }
+]
