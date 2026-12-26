@@ -78,6 +78,7 @@ utilities = GameAuto $ do
 config :: GameMachine
 config = GameAuto $ do
     w <- world
+    caps <- asks (scenarioCapabilities . scenarioOption)
     let tE = effectDumapic    $ worldOption w
         tM = minimapType      $ worldOption w
         tH = hpHealType       $ worldOption w
@@ -86,6 +87,8 @@ config = GameAuto $ do
         tB = switchBGM        $ worldOption w
         tW = waitTimeInBattle $ worldOption w
         tL = language         $ worldOption w
+        tK = resolveInputMode caps [DirectKey, CursorMenu] (preferredInput $ worldOption w)
+        canToggleInput = length (supportedInputModes caps) > 1
         isENG = tL == ENG
     let eToT Spell.OnlyCoord      = if isENG then "Show coordinate"          else "座標表示"
         eToT Spell.ViewMap        = if isENG then "Show map"                 else "地図表示"
@@ -101,6 +104,10 @@ config = GameAuto $ do
         iToS False                = if isENG then "OFF"                      else "無効"
         iToB True                 = if isENG then "ON"                       else "有効"
         iToB False                = if isENG then "OFF"                      else "無効"
+        kToT DirectKey            = if isENG then "Direct Key"               else "キー直押し"
+        kToT CursorMenu           = if isENG then "Cursor / Key"             else "カーソル選択(↑↓+Enter)"
+    let kLineENG = if canToggleInput then "\n^K)ey / Cursor input mode       : " ++ kToT tK else ""
+        kLineJPN = if canToggleInput then "\n^K)コマンド操作方式             : " ++ kToT tK else ""
     let msgENG = "\n^C)hange language               : " ++ lToT tL
               ++ "\n^E)ffect of dumapic             : " ++ eToT tE
               ++ "\n^M)inimap visible               : " ++ mToT tM
@@ -110,6 +117,7 @@ config = GameAuto $ do
               ++ "\n^B)GM                           : " ++ iToB tB
               ++ "\n^W)ait time of battle message   : " ++ show tW ++ " ms"
               ++ "\n    (* set 0 to disable auto progress)"
+              ++ kLineENG
               ++ "\n                            "
               ++ "\n^L)eave  `[`E`S`C`]         "
     let msgJPN = "\n^C)言語設定                     : " ++ lToT tL
@@ -121,6 +129,7 @@ config = GameAuto $ do
               ++ "\n^B)音楽の有無                   : " ++ iToB tB
               ++ "\n^W)戦闘時のテキスト自動進行時間 : " ++ show tW ++ " ms"
               ++ "\n    (※ 0 を設定すると、自動進行しなくなります)"
+              ++ kLineJPN
               ++ "\n                            "
               ++ "\n^L)離れる  `[`E`S`C`]       "
     msg  <- switchL (EnJp msgENG msgJPN)
@@ -140,21 +149,24 @@ config = GameAuto $ do
         changeI = put $ w { worldOption = (worldOption w) { ignoreAlignment = not tI } }
         changeS = put $ w { worldOption = (worldOption w) { switchSE        = not tS } }
         changeB = put $ w { worldOption = (worldOption w) { switchBGM       = not tB } }
+        changeK = put $ w { worldOption = (worldOption w) { preferredInput  = next (supportedInputModes caps) tK } }
         changeW :: Int -> GameState ()
         changeW t = put $ w { worldOption = (worldOption w) { waitTimeInBattle = abs t } }
         inputW = GameAuto $ return (askFlashAndMessage msg txt1 Nothing
                                    ,\(Key s) -> case readMaybe s of Nothing -> config
                                                                     Just t  -> with [changeW t] config)
-    run $ selectEsc (message msg) [(Key "l", utilities)
-                                  ,(Key "c", with [changeL] config)
-                                  ,(Key "e", with [changeE] config)
-                                  ,(Key "m", with [changeM] config)
-                                  ,(Key "h", with [changeH] config)
-                                  ,(Key "i", with [changeI] config)
-                                  ,(Key "s", with [changeS] config)
-                                  ,(Key "b", with [changeB] config)
-                                  ,(Key "w", inputW)
-                                  ]
+    run $ selectWhenEsc (message msg)
+          [ (Key "l", utilities, True)
+          , (Key "c", with [changeL] config, True)
+          , (Key "e", with [changeE] config, True)
+          , (Key "m", with [changeM] config, True)
+          , (Key "h", with [changeH] config, True)
+          , (Key "i", with [changeI] config, True)
+          , (Key "s", with [changeS] config, True)
+          , (Key "b", with [changeB] config, True)
+          , (Key "w", inputW, True)
+          , (Key "k", with [changeK] config, canToggleInput)
+          ]
   where
     lToT ENG = "English"
     lToT JPN = "日本語"

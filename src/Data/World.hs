@@ -139,6 +139,12 @@ data HPHealType = Classic
 data Language = ENG | JPN 
     deriving (Eq, Show, Read)
 
+data UIMode = UICui | UIGui2D | UIGui3D
+    deriving (Eq, Show, Read)
+
+data InputMode = DirectKey | CursorMenu
+    deriving (Eq, Show, Read)
+
 data WorldOption = WorldOption {
       effectDumapic    :: !Spell.CheckLocationType
     , minimapType      :: !MiniMapType
@@ -148,6 +154,8 @@ data WorldOption = WorldOption {
     , switchBGM        :: !Bool
     , waitTimeInBattle :: !Int  -- ^ wait time in battle message (ms). 0 means infinity.
     , language         :: !Language
+    , preferredUI      :: !UIMode
+    , preferredInput   :: !InputMode
     } deriving (Eq, Show, Read)
 
 defaultWorldOption :: WorldOption
@@ -160,6 +168,8 @@ defaultWorldOption = WorldOption {
     , switchBGM        = True
     , waitTimeInBattle = 1000
     , language         = JPN
+    , preferredUI      = UICui
+    , preferredInput   = DirectKey
     }
 
 type Seed = Int

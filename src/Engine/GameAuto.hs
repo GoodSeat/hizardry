@@ -27,11 +27,45 @@ import qualified Data.RomajiToHiragana as R2H
 
 -- ==========================================================================
 
+data ScenarioCapabilities = ScenarioCapabilities {
+      supportedUIModes    :: ![UIMode]
+    , defaultUIMode       :: !UIMode
+    , supportedInputModes :: ![InputMode]
+    , defaultInputMode    :: !InputMode
+    } deriving (Show, Eq)
+
+defaultCapabilities :: ScenarioCapabilities
+defaultCapabilities = ScenarioCapabilities {
+      supportedUIModes    = [UICui]
+    , defaultUIMode       = UICui
+    , supportedInputModes = [DirectKey, CursorMenu]
+    , defaultInputMode    = DirectKey
+    }
+
+resolveUIMode :: ScenarioCapabilities -> [UIMode] -> UIMode -> UIMode
+resolveUIMode caps frontendModes pref =
+  let allowed = filter (`elem` frontendModes) (supportedUIModes caps)
+  in if pref `elem` allowed then pref
+     else if defaultUIMode caps `elem` allowed then defaultUIMode caps
+     else case allowed of
+            (m:_) -> m
+            []    -> UICui
+
+resolveInputMode :: ScenarioCapabilities -> [InputMode] -> InputMode -> InputMode
+resolveInputMode caps frontendModes pref =
+  let allowed = filter (`elem` frontendModes) (supportedInputModes caps)
+  in if pref `elem` allowed then pref
+     else if defaultInputMode caps `elem` allowed then defaultInputMode caps
+     else case allowed of
+            (m:_) -> m
+            []    -> DirectKey
+
 data ScenarioOption = ScenarioOption {
       enableEffectDumapic   :: [Spell.CheckLocationType]
     , enableMinimapType     :: [MiniMapType]
     , enableItemCompendium  :: !Bool
     , enableEnemyCompendium :: !Bool
+    , scenarioCapabilities  :: !ScenarioCapabilities
     }
       
 
@@ -267,14 +301,14 @@ stepGame s w g = let (res, w') = runGameState s w $ run g in case res of
 
 nextInputType :: Event -> InputType
 nextInputType e = case e of
-    General (Display _ _ _ w _ n _ _)
-      | isJust w  -> WaitClock $ fromJust w 
-      | n         -> SequenceKey
-      | otherwise -> SingleKey
-    ShowStatus _ _ (Display _ _ _ w _ n _ _)
-      | isJust w  -> WaitClock $ fromJust w 
-      | n         -> SequenceKey
-      | otherwise -> SingleKey
+    General d
+      | isJust (waitTime d) -> WaitClock $ fromJust (waitTime d)
+      | needPhrase d        -> SequenceKey
+      | otherwise           -> SingleKey
+    ShowStatus _ _ d
+      | isJust (waitTime d) -> WaitClock $ fromJust (waitTime d)
+      | needPhrase d        -> SequenceKey
+      | otherwise           -> SingleKey
     SaveGame _ _  -> WaitClock 1
     LoadGame _    -> WaitClock 1
     _             -> SingleKey
@@ -304,8 +338,10 @@ selectWhen' k e ns = selectWhen e ns'
     ns'                 = fs ns ++ ns
 
 selectWhen :: Event -> [(Input, GameMachine, Bool)] -> GameMachine
-selectWhen e ns = GameAuto $ return (e, select' ns)
+selectWhen e ns = GameAuto $ return (e', select' ns)
   where
+    keyPairs = [ (k, en) | (Key k, _, en) <- ns ]
+    e' = attachMenuFromKeys keyPairs e
     select' ((AnyKey, s1, enable):ns) (Key k) = if enable then s1 else select' ns (Key k)
     select' ((i1, s1, enable):ns) (Key k)     = if i1 `elem` (Key <$> addHiragana k) && enable then s1 else select' ns (Key k)
     select' ((i1, s1, enable):ns) i           = if i == i1 && enable then s1 else select' ns i

@@ -405,6 +405,8 @@ encodeWorldOption o = Aeson.object
   , "switchBGM"        .= switchBGM o
   , "waitTimeInBattle" .= waitTimeInBattle o
   , "language"         .= show (language o)
+  , "preferredUI"      .= show (preferredUI o)
+  , "preferredInput"   .= show (preferredInput o)
   ]
 
 parseWorldOption :: Aeson.Value -> AesonT.Parser WorldOption
@@ -418,16 +420,36 @@ parseWorldOption = Aeson.withObject "WorldOption" $ \o -> do
   swBGM  <- o .:? "switchBGM"        .!= switchBGM d
   wt     <- o .:? "waitTimeInBattle" .!= waitTimeInBattle d
   lngStr <- o .:? "language"
+  uiStr  <- o .:? "preferredUI"
+  inStr  <- o .:? "preferredInput"
   pure WorldOption
-    { effectDumapic    = fromMaybe (effectDumapic d) (edStr >>= readMaybe)
-    , minimapType      = fromMaybe (minimapType d)   (mmStr >>= readMaybe)
-    , hpHealType       = fromMaybe (hpHealType d)    (hpStr >>= readMaybe)
+    { effectDumapic    = fromMaybe (effectDumapic d)  (edStr >>= readMaybe)
+    , minimapType      = fromMaybe (minimapType d)    (mmStr >>= readMaybe)
+    , hpHealType       = fromMaybe (hpHealType d)     (hpStr >>= readMaybe)
     , ignoreAlignment  = ignAl
     , switchSE         = swSE
     , switchBGM        = swBGM
     , waitTimeInBattle = wt
-    , language         = fromMaybe (language d)      (lngStr >>= readMaybe)
+    , language         = fromMaybe (language d)       (lngStr >>= readMaybe)
+    , preferredUI      = fromMaybe (preferredUI d)    (uiStr >>= parseUIMode)
+    , preferredInput   = fromMaybe (preferredInput d) (inStr >>= parseInputMode)
     }
+
+parseUIMode :: String -> Maybe UIMode
+parseUIMode "UICui"   = Just UICui
+parseUIMode "cui"     = Just UICui
+parseUIMode "UIGui2D" = Just UIGui2D
+parseUIMode "gui2d"   = Just UIGui2D
+parseUIMode "UIGui3D" = Just UIGui3D
+parseUIMode "gui3d"   = Just UIGui3D
+parseUIMode s         = readMaybe s
+
+parseInputMode :: String -> Maybe InputMode
+parseInputMode "DirectKey"   = Just DirectKey
+parseInputMode "direct_key"  = Just DirectKey
+parseInputMode "CursorMenu"  = Just CursorMenu
+parseInputMode "cursor_menu" = Just CursorMenu
+parseInputMode s             = readMaybe s
 
 encodePosition :: Position -> Aeson.Value
 encodePosition p = Aeson.object

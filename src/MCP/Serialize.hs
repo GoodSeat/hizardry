@@ -95,16 +95,26 @@ serializeBGM (EventBGM s)      = "EventBGM:" ++ s
 serializeBGM (EventBGMOnce s)  = "EventBGMOnce:" ++ s
 serializeBGM bgm               = show bgm
 
+serializeMenuOption :: MenuOption -> JValue
+serializeMenuOption o = JObj
+  [ "key"       .= JStr (optKey o)
+  , "label"     .= JStr (optLabel o)
+  , "enabled"   .= JBool (optEnabled o)
+  , "isDefault" .= JBool (optDefault o)
+  ]
+
 serializeDisplay :: Display -> JValue
 serializeDisplay d = jObjClean
-  [ ("messageBox", JStr . stripMarkup <$> messageBox d)
-  , ("commandBox", JStr . stripMarkup <$> commandBox d)
-  , ("flashBox"  , JStr . stripMarkup <$> flashBox d)
-  , ("waitTime"  , jIntVal <$> waitTime d)
-  , ("needPhrase", Just (JBool (needPhrase d)))
-  , ("hasPicture", Just (JBool (picture d /= Nothing)))
-  , ("typeSE"    , Just (JStr (serializeSE (typeSE d))))
-  , ("typeBGM"   , Just (JStr (serializeBGM (typeBGM d))))
+  [ ("messageBox" , JStr . stripMarkup <$> messageBox d)
+  , ("commandBox" , JStr . stripMarkup <$> commandBox d)
+  , ("flashBox"   , JStr . stripMarkup <$> flashBox d)
+  , ("waitTime"   , jIntVal <$> waitTime d)
+  , ("needPhrase" , Just (JBool (needPhrase d)))
+  , ("hasPicture" , Just (JBool (picture d /= Nothing)))
+  , ("typeSE"     , Just (JStr (serializeSE (typeSE d))))
+  , ("typeBGM"    , Just (JStr (serializeBGM (typeBGM d))))
+  , ("promptMode" , Just (JStr (show (promptMode d))))
+  , ("menuOptions", if null (menuOptions d) then Nothing else Just (JArr (map serializeMenuOption (menuOptions d))))
   ]
 
 serializeEvent :: Event -> JValue
@@ -306,6 +316,8 @@ serializeWorldOption o = JObj
   , "switchBGM" .= JBool (switchBGM o)
   , "waitTimeInBattle" .= jIntVal (waitTimeInBattle o)
   , "language" .= JStr (show (language o))
+  , "preferredUI" .= JStr (show (preferredUI o))
+  , "preferredInput" .= JStr (show (preferredInput o))
   ]
 
 serializeWorld :: Scenario -> World -> JValue
@@ -468,7 +480,9 @@ serializeMazeInfo s w mZ =
 
 serializeDatabase :: Scenario -> World -> String -> Maybe Int -> JValue
 serializeDatabase s w category mId = case category of
-  "summary" -> JObj
+  "summary" ->
+    let caps = GA.scenarioCapabilities (GA.scenarioOption s)
+    in JObj
     [ "scenarioName" .= JStr (scenarioName s)
     , "scenarioVersion" .= JArr (map jIntVal (scenarioVersion s))
     , "enemyCount" .= jIntVal (Map.size (enemies s))
@@ -476,6 +490,12 @@ serializeDatabase s w category mId = case category of
     , "spellCount" .= jIntVal (Map.size (GA.spells s))
     , "jobCount" .= jIntVal (length (jobs s))
     , "raceCount" .= jIntVal (length (racies s))
+    , "capabilities" .= JObj
+        [ "supportedUIModes"    .= jStrList (map show (GA.supportedUIModes caps))
+        , "defaultUIMode"       .= JStr (show (GA.defaultUIMode caps))
+        , "supportedInputModes" .= jStrList (map show (GA.supportedInputModes caps))
+        , "defaultInputMode"    .= JStr (show (GA.defaultInputMode caps))
+        ]
     , "formulas" .= serializeFormulas (scenarioFormulas s)
     ]
   "formulas" -> serializeFormulas (scenarioFormulas s)

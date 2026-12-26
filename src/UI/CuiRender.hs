@@ -1,5 +1,7 @@
 module UI.CuiRender (
       cuiRender
+    , cuiRenderWithCursor
+    , highlightCursorInText
     , renderWithCache
     , render
     ) where
@@ -7,6 +9,7 @@ module UI.CuiRender (
 import PreludeL
 import Control.Monad
 import Control.Monad.Except (throwError)
+import Data.Char (toLower)
 import Data.List (isPrefixOf, intersperse, intercalate)
 import Data.String (IsString(..))
 
@@ -44,14 +47,53 @@ renderWithCache cache showDebugWindow = if showDebugWindow then drawWithCache (w
 -- ========================================================================
 
 cuiRender :: RenderMethod -> (Maybe PictureInf -> Craphic) -> Scenario -> DisplayIO
-cuiRender rm picOf s (General            (Display m c f t p n _ _)) w = rendering rm picOf s (toT m) (toT f) (toT c) Nothing p w
-cuiRender rm picOf s (ShowStatus cid his (Display m c f t p n _ _)) w = rendering rm picOf s (toT m) (toT f) (toT c) (Just (cid, his)) p w
-cuiRender rm picOf s None                                           w = cuiRender rm picOf s (wait 0 Nothing) w
-cuiRender rm _ s (ShowMap m trans z mark) w = rm (debugMode w) (mapView m (place w) z trans mark (visitHitory w) $ mazeInfZ z s w)
-cuiRender rm _ _ (SaveGame _ _)           w = rm (debugMode w) (flashMsgBox $ choiceLang w $ EnJp "  ** NOW SAVING ... **  " "  ** セーブ中 ... **  ")
-cuiRender rm _ _ (LoadGame _  )           w = rm (debugMode w) (flashMsgBox $ choiceLang w $ EnJp "  ** NOW LOADING... **  " "  ** ロード中 ... **  ")
-cuiRender rm _ _ Exit                     w = undefined
-cuiRender rm _ _ (Resume _)               w = undefined
+cuiRender rm picOf s = cuiRenderWithCursor rm picOf s Nothing
+
+cuiRenderWithCursor :: RenderMethod -> (Maybe PictureInf -> Craphic) -> Scenario -> Maybe MenuOption -> DisplayIO
+cuiRenderWithCursor rm picOf s mCur (General d) w =
+  let mTxt = applyCursor mCur (toT (messageBox d))
+      cTxt = applyCursor mCur (toT (commandBox d))
+      fTxt = appendCursorHint mCur (toT (flashBox d)) (toT (messageBox d) ++ toT (commandBox d))
+  in rendering rm picOf s mTxt fTxt cTxt Nothing (picture d) w
+cuiRenderWithCursor rm picOf s mCur (ShowStatus cid his d) w =
+  let mTxt = applyCursor mCur (toT (messageBox d))
+      cTxt = applyCursor mCur (toT (commandBox d))
+      fTxt = appendCursorHint mCur (toT (flashBox d)) (toT (messageBox d) ++ toT (commandBox d))
+  in rendering rm picOf s mTxt fTxt cTxt (Just (cid, his)) (picture d) w
+cuiRenderWithCursor rm picOf s _ None w = cuiRender rm picOf s (wait 0 Nothing) w
+cuiRenderWithCursor rm _ s _ (ShowMap m trans z mark) w = rm (debugMode w) (mapView m (place w) z trans mark (visitHitory w) $ mazeInfZ z s w)
+cuiRenderWithCursor rm _ _ _ (SaveGame _ _) w = rm (debugMode w) (flashMsgBox $ choiceLang w $ EnJp "  ** NOW SAVING ... **  " "  ** セーブ中 ... **  ")
+cuiRenderWithCursor rm _ _ _ (LoadGame _  ) w = rm (debugMode w) (flashMsgBox $ choiceLang w $ EnJp "  ** NOW LOADING... **  " "  ** ロード中 ... **  ")
+cuiRenderWithCursor rm _ _ _ Exit w = undefined
+cuiRenderWithCursor rm _ _ _ (Resume _) w = undefined
+
+applyCursor :: Maybe MenuOption -> String -> String
+applyCursor Nothing    txt = txt
+applyCursor (Just opt) txt = highlightCursorInText (optKey opt) txt
+
+-- | Mark the currently cursor-selected "^K)" option in CUI text with a leading ">".
+highlightCursorInText :: String -> String -> String
+highlightCursorInText [k] = go
+  where
+    lk = toLower k
+    go [] = []
+    go (' ':'^':c:')':rs) | toLower c == lk = '`':'>':'^':c:')':rs
+    go ('^':c:')':rs)     | toLower c == lk = '`':'>':'^':c:')':rs
+    go (x:xs) = x : go xs
+highlightCursorInText _ = id
+
+appendCursorHint :: Maybe MenuOption -> String -> String -> String
+appendCursorHint Nothing    fTxt _      = fTxt
+appendCursorHint (Just opt) fTxt allTxt
+  | not (null fTxt) = fTxt
+  | hasInlineToken (optKey opt) allTxt = fTxt
+  | otherwise = " > [" ++ optKey opt ++ "] " ++ optLabel opt
+  where
+    hasInlineToken [k] = go (toLower k)
+    hasInlineToken _   = const False
+    go _ [] = False
+    go lk ('^':c:')':_) | toLower c == lk = True
+    go lk (_:xs) = go lk xs
 
 mazeInf :: Scenario -> World -> MazeInf
 mazeInf s w = case runGameState s w mazeInf' of (Right m, w') -> m

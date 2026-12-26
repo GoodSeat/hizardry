@@ -14,7 +14,7 @@ import Control.Concurrent.Async (race)
 import Control.Monad (void, when, forM)
 import qualified Data.Map as Map
 import Data.Maybe (maybe)
-import Data.List (isSuffixOf, intersperse, isInfixOf)
+import Data.List (isSuffixOf, intersperse, isInfixOf, findIndex)
 import Data.Char (ord, chr, toLower)
 import Data.IORef (IORef, newIORef, readIORef, modifyIORef, writeIORef)
 import Text.Read (readMaybe)
@@ -23,13 +23,13 @@ import qualified Data.Bits as Bits
 import Engine.GameAuto
 import Engine.InCastle (inCastle)
 import Engine.InEdgeOfTown (inEdgeOfTown)
-import Data.World (World(..), Place(..), place, initWorld, Seed, switchBGM)
+import Data.World (World(..), Place(..), UIMode(..), InputMode(..), WorldOption(..), place, initWorld, Seed, switchBGM)
 import Data.SaveData (saveWorldJson, loadWorldJson)
 import Data.PlayEvent
 
 import Control.CUI
 import Control.Sound (playBGM, stopBGM)
-import UI.CuiRender (cuiRender, renderWithCache)
+import UI.CuiRender (cuiRender, cuiRenderWithCursor, renderWithCache)
 import UI.SoundControl
 
 import qualified Scenario1.Home as Scenario
@@ -146,15 +146,20 @@ main = do
                  
         -- setting for CUI
         cacheSound <- newIORef (EnteringMaze, "")
+        lastFrameRef <- newIORef (Nothing :: Maybe (Event, World))
         let picOf = maybe mempty Scenario.pic
             seOf  = Scenario.seOf
             bgmOf = Scenario.bgmOf
         drawCache <- newDrawCache
         let renderMethod = renderWithCache drawCache
-            display      = cuiRender renderMethod picOf s
-            display' e w = playSound cacheSound seOf bgmOf e w
-                        >> setCursorPosition 0 0 >> display e w
-        let cmd          = getKey indx ekey (clearCache drawCache)
+            displayWith  = cuiRenderWithCursor renderMethod picOf s
+            display' e w = do
+              writeIORef lastFrameRef (Just (e, w))
+              playSound cacheSound seOf bgmOf e w
+              setCursorPosition 0 0
+              let mInitCur = initialCursorOpt s e w
+              displayWith mInitCur e w
+        let cmd = getKey indx ekey (clearCache drawCache) s lastFrameRef (\mOpt e w -> setCursorPosition 0 0 >> displayWith mOpt e w)
 
         clearScreen
         hideCursor
@@ -209,21 +214,53 @@ loadingGame resetInputLog slot s = do
 
 -- ==========================================================================
 
-getKey :: IORef Int -> String -> IO () -> InputIO
-getKey indx encKey refresh itype = do
+activeMenuOptions :: Scenario -> Event -> World -> [MenuOption]
+activeMenuOptions s e w =
+  let caps = scenarioCapabilities (scenarioOption s)
+      mode = resolveInputMode caps [DirectKey, CursorMenu] (preferredInput (worldOption w))
+  in if mode /= CursorMenu then []
+     else case eventDisplay e of
+            Just d | promptMode d == PromptMenu ->
+              let en = filter optEnabled (menuOptions d)
+              in if length en >= 2 then en else []
+            _ -> []
+
+initialCursorIndex :: [MenuOption] -> Int
+initialCursorIndex opts = fromMaybe 0 (findIndex optDefault opts)
+  where fromMaybe def = maybe def id
+
+initialCursorOpt :: Scenario -> Event -> World -> Maybe MenuOption
+initialCursorOpt s e w =
+  case activeMenuOptions s e w of
+    []   -> Nothing
+    opts -> Just (opts !! initialCursorIndex opts)
+
+getKey :: IORef Int
+       -> String
+       -> IO ()
+       -> Scenario
+       -> IORef (Maybe (Event, World))
+       -> (Maybe MenuOption -> Event -> World -> IO ())
+       -> InputIO
+getKey indx encKey refresh s lastFrameRef redrawWithCursor itype = do
     i <- getKey' itype
     appendFile inputLogPath =<< crypt indx encKey (show i ++ "\n")
     return i
   where
     getKey' SingleKey = do
         hSetBuffering stdin NoBuffering
-        x <- getChar
-        when (x == '\ESC') refresh
-        return $ Key [x]
+        mFrame <- readIORef lastFrameRef
+        case mFrame of
+          Just (ev, w) ->
+            let opts = activeMenuOptions s ev w
+            in if null opts
+                 then readRawSingle
+                 else cursorLoop ev w opts (initialCursorIndex opts)
+          Nothing -> readRawSingle
     getKey' SequenceKey = do
         hSetBuffering stdin LineBuffering
         showCursor
-        let mod s = let s' = filter (/= '\n') . filter (/= '\r') $ s in if s' == "" then "\n" else s'
+        let mod s' = let s'' = filter (/= '\n') . filter (/= '\r') $ s' in if s'' == "" then "\n" else s''
         (Key . mod <$> getLine) <* (cursorUp 1 >> clearLine >> hideCursor >> refresh)
     getKey' (WaitClock n)
       | n > 0     = race (threadDelay $ n * 1000) ignoreKey >> return Clock
@@ -231,6 +268,48 @@ getKey indx encKey refresh itype = do
           x <- race (threadDelay $ n * (-1000)) waitKey
           return $ case x of Left  _ -> Clock
                              Right c -> Key [c]
+
+    readRawSingle = do
+        x <- getChar
+        when (x == '\ESC') refresh
+        return $ Key [x]
+
+    -- Cursor selection loop: Up/Down moves cursor, Enter confirms selected optKey,
+    -- while any direct shortcut key still works immediately!
+    cursorLoop ev w opts idx = do
+        x <- getChar
+        case x of
+          '\r' -> return $ Key (optKey (opts !! idx))
+          '\n' -> return $ Key (optKey (opts !! idx))
+          '\ESC' -> do
+            hasNext <- hReady stdin
+            if not hasNext
+              then refresh >> return (Key "\ESC")
+              else do
+                c1 <- getChar
+                if c1 == '[' || c1 == 'O'
+                  then do
+                    c2 <- getChar
+                    case c2 of
+                      'A' -> stepCursor ev w opts ((idx - 1 + length opts) `mod` length opts)
+                      'B' -> stepCursor ev w opts ((idx + 1) `mod` length opts)
+                      _   -> cursorLoop ev w opts idx
+                  else cursorLoop ev w opts idx
+          '\224' -> do
+            hasNext <- hReady stdin
+            if not hasNext
+              then cursorLoop ev w opts idx
+              else do
+                c2 <- getChar
+                case c2 of
+                  'H' -> stepCursor ev w opts ((idx - 1 + length opts) `mod` length opts)
+                  'P' -> stepCursor ev w opts ((idx + 1) `mod` length opts)
+                  _   -> cursorLoop ev w opts idx
+          _ -> return $ Key [x]
+
+    stepCursor ev w opts newIdx = do
+        redrawWithCursor (Just (opts !! newIdx)) ev w
+        cursorLoop ev w opts newIdx
 
 waitKey :: IO Char
 waitKey = do

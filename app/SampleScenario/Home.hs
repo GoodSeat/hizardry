@@ -66,6 +66,7 @@ initScenario = return (s, w)
         , enableMinimapType     = [Disable, Normal, AlwaysN]
         , enableItemCompendium  = True
         , enableEnemyCompendium = True
+        , scenarioCapabilities  = defaultCapabilities
         }
     s = InitScenario {
           initScenarioName        = "SampleScenario"

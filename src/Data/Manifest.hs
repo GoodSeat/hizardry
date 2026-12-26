@@ -1,0 +1,215 @@
+module Data.Manifest
+  ( VisualAssetId(..)
+  , VisualAssetEntry(..)
+  , DungeonTheme(..)
+  , AssetManifest(..)
+  , BgmSpec(..)
+  , AudioManifest(..)
+  , emptyAssetManifest
+  , defaultAudioManifest
+  , resolveVisualAsset
+  , resolveDungeonTheme
+  , resolveAudioBgm
+  , resolveAudioSe
+  ) where
+
+import PreludeL
+import Data.List (isInfixOf)
+import qualified Data.Map as Map
+
+import Data.Primitive (EnemyID(..))
+import Data.Maze (Position(..))
+import Data.PlayEvent (BGMType(..), SEType(..))
+import Data.World (Place(..))
+import qualified Data.Enemies as Enemy
+import UI.SoundControl (BGMTypeToFilePath, SETypeToFilePath)
+
+-- ==========================================================================
+-- Visual Asset Manifest (CUI / 2D GUI / 3D GUI unified logical IDs)
+-- ==========================================================================
+
+data VisualAssetId
+  = BgCastle
+  | BgTavern
+  | BgInn
+  | BgTradingPost
+  | BgTemple
+  | BgEdgeOfTown
+  | BgTrainingGrounds
+  | BgAnnihilation
+  | EnemyPicAsset EnemyID
+  | EnemyUnidPicAsset EnemyID
+  | CustomVisualAsset String
+  deriving (Show, Eq, Ord)
+
+data VisualAssetEntry = VisualAssetEntry
+  { vaCuiPath   :: !(Maybe FilePath)
+  , vaImagePath :: !(Maybe FilePath)
+  , vaLayers    :: ![FilePath]
+  } deriving (Show, Eq)
+
+data DungeonTheme = DungeonTheme
+  { dtWall     :: !FilePath
+  , dtFloor    :: !FilePath
+  , dtCeiling  :: !FilePath
+  , dtDoor     :: !FilePath
+  , dtFogColor :: !String
+  , dtFogNear  :: !Double
+  , dtFogFar   :: !Double
+  } deriving (Show, Eq)
+
+data AssetManifest = AssetManifest
+  { amVisuals       :: !(Map.Map VisualAssetId VisualAssetEntry)
+  , amDungeonThemes :: !(Map.Map String DungeonTheme)
+  , amFloorThemes   :: !(Map.Map Int String)
+  } deriving (Show, Eq)
+
+emptyAssetManifest :: AssetManifest
+emptyAssetManifest = AssetManifest Map.empty Map.empty Map.empty
+
+-- | Resolve a visual asset using Scenario manifest first, falling back to Engine RTP.
+resolveVisualAsset :: AssetManifest -> AssetManifest -> VisualAssetId -> Maybe VisualAssetEntry
+resolveVisualAsset scenarioM rtpM aid =
+  case Map.lookup aid (amVisuals scenarioM) of
+    Just entry -> Just entry
+    Nothing    -> Map.lookup aid (amVisuals rtpM)
+
+-- | Resolve dungeon theme for floor Z (Scenario manifest -> Engine RTP).
+resolveDungeonTheme :: AssetManifest -> AssetManifest -> Int -> Maybe DungeonTheme
+resolveDungeonTheme scenarioM rtpM floorZ =
+  let lookupTheme m = do
+        tName <- Map.lookup floorZ (amFloorThemes m)
+        Map.lookup tName (amDungeonThemes m)
+  in case lookupTheme scenarioM of
+       Just t  -> Just t
+       Nothing -> lookupTheme rtpM
+
+-- ==========================================================================
+-- Audio Manifest (Logical BGM / SE IDs + Floor/Boss Overrides + RTP Fallback)
+-- ==========================================================================
+
+data BgmSpec = BgmSpec
+  { bgmFile   :: !FilePath
+  , bgmLoop   :: !Bool
+  , bgmFadeMs :: !Int
+  } deriving (Show, Eq)
+
+data AudioManifest = AudioManifest
+  { audBgmDefaults   :: !(Map.Map String BgmSpec)
+  , audBgmMazeFloors :: !(Map.Map Int BgmSpec)
+  , audBgmBattleBoss :: !(Map.Map EnemyID BgmSpec)
+  , audBgmEvents     :: !(Map.Map String BgmSpec)
+  , audSeMap         :: !(Map.Map String FilePath)
+  } deriving (Show, Eq)
+
+-- | Engine default RTP audio manifest matching existing res/ assets.
+defaultAudioManifest :: AudioManifest
+defaultAudioManifest = AudioManifest
+  { audBgmDefaults = Map.fromList
+      [ ("castle",       BgmSpec "res/inCastle.mp3"        True  300)
+      , ("tavern",       BgmSpec "res/inTavern.mp3"        True  300)
+      , ("inn",          BgmSpec "res/inAdventuresInn.mp3" True  300)
+      , ("shop",         BgmSpec "res/inPost.mp3"          True  300)
+      , ("temple",       BgmSpec "res/inTemple.mp3"        True  300)
+      , ("edge_of_town", BgmSpec "res/inEdgeOfTown.mp3"    True  300)
+      , ("training",     BgmSpec "res/inEdgeOfTown.mp3"    True  300)
+      , ("maze",         BgmSpec "res/inMaze1.mp3"         True  400)
+      , ("battle",       BgmSpec "res/inBattle1.mp3"       True  150)
+      , ("camp",         BgmSpec "res/inCamp.mp3"          True  200)
+      , ("encounter",    BgmSpec "res/encounter.mp3"       False 0)
+      , ("win_battle",   BgmSpec "res/fanfare1.mp3"        False 0)
+      , ("level_up",     BgmSpec "res/lvup.mp3"            False 0)
+      , ("annihilation", BgmSpec "res/annihilation.mp3"    True  200)
+      ]
+  , audBgmMazeFloors = Map.empty
+  , audBgmBattleBoss = Map.empty
+  , audBgmEvents     = Map.empty
+  , audSeMap = Map.fromList
+      [ ("walk",        "res/walk.mp3")
+      , ("turn",        "res/walk.mp3")
+      , ("hit_wall",    "res/hit1.mp3")
+      , ("kick_door",   "res/kickDoor.mp3")
+      , ("spelled",     "res/spell1.mp3")
+      , ("fight_hit_p", "res/hit1.mp3")
+      , ("fight_hit_e", "res/hit2.mp3")
+      , ("spell_hit_p", "res/hit1.mp3")
+      , ("spell_hit_e", "res/hit2.mp3")
+      ]
+  }
+
+-- | Resolve BGM using Scenario AudioManifest with Engine RTP fallback.
+--   Supports both logical EventBGM IDs (e.g. "chime") and legacy filenames (e.g. "foo.mp3").
+resolveAudioBgm :: AudioManifest -> AudioManifest -> BGMTypeToFilePath
+resolveAudioBgm scM rtpM _ np typ =
+  case typ of
+    TurnOff          -> Just (Left "")
+    Encounter        -> toEither <$> lookupDefault "encounter"
+    WinBattle        -> toEither <$> lookupDefault "win_battle"
+    LevelUp          -> toEither <$> lookupDefault "level_up"
+    AllDead          -> toEither <$> lookupDefault "annihilation"
+    EventBGM key     -> Just (Right (resolveEventPath True key))
+    EventBGMOnce key -> Just (Left  (resolveEventPath False key))
+    Ambient          -> case np of
+      InCastle              -> toEither <$> lookupDefault "castle"
+      Gilgamesh'sTavern     -> toEither <$> lookupDefault "tavern"
+      Adventure'sInn        -> toEither <$> lookupDefault "inn"
+      Boltac'sTradingPost   -> toEither <$> lookupDefault "shop"
+      TempleOfCant          -> toEither <$> lookupDefault "temple"
+      InEdgeOfTown          -> toEither <$> lookupDefault "edge_of_town"
+      TrainingGrounds       -> toEither <$> lookupDefault "training"
+      EnteringMaze          -> Just (Left "")
+      InMaze pos            -> toEither <$> lookupMazeFloor (z pos)
+      InBattle _ ess        -> toEither <$> lookupBattleBgm ess
+      FindTreasureChest _ _ -> Just (Right "")
+      Camping _ ""          -> toEither <$> lookupDefault "camp"
+      Camping _ _           -> Nothing
+      TotalAnnihilation     -> toEither <$> lookupDefault "annihilation"
+  where
+    toEither spec = if bgmLoop spec then Right (bgmFile spec) else Left (bgmFile spec)
+    lookupDefault k =
+      case Map.lookup k (audBgmDefaults scM) of
+        Just sp -> Just sp
+        Nothing -> Map.lookup k (audBgmDefaults rtpM)
+    lookupMazeFloor fz =
+      case Map.lookup fz (audBgmMazeFloors scM) of
+        Just sp -> Just sp
+        Nothing -> case Map.lookup fz (audBgmMazeFloors rtpM) of
+                     Just sp -> Just sp
+                     Nothing -> lookupDefault "maze"
+    lookupBattleBgm ess =
+      let mLeadId = case ess of
+                      ((e:_):_) -> Just (Enemy.id e)
+                      _         -> Nothing
+      in case mLeadId >>= (\eid -> Map.lookup eid (audBgmBattleBoss scM)) of
+           Just sp -> Just sp
+           Nothing -> case mLeadId >>= (\eid -> Map.lookup eid (audBgmBattleBoss rtpM)) of
+                        Just sp -> Just sp
+                        Nothing -> lookupDefault "battle"
+    resolveEventPath _ key =
+      case Map.lookup key (audBgmEvents scM) of
+        Just sp -> bgmFile sp
+        Nothing -> case Map.lookup key (audBgmEvents rtpM) of
+                     Just sp -> bgmFile sp
+                     Nothing -> if "/" `isInfixOf` key then key else "res/" ++ key
+
+-- | Resolve SE using Scenario AudioManifest with Engine RTP fallback.
+resolveAudioSe :: AudioManifest -> AudioManifest -> SETypeToFilePath
+resolveAudioSe scM rtpM se = case se of
+  NoSE            -> Nothing
+  Walk            -> lookupSe "walk"
+  TurnLeftOrRight -> lookupSe "turn"
+  HitWall         -> lookupSe "hit_wall"
+  KickDoor        -> lookupSe "kick_door"
+  Spelled         -> lookupSe "spelled"
+  FightHitToP     -> lookupSe "fight_hit_p"
+  FightHitToE     -> lookupSe "fight_hit_e"
+  SpellHitToP     -> lookupSe "spell_hit_p"
+  SpellHitToE     -> lookupSe "spell_hit_e"
+  EventSE key     -> case lookupSe key of
+                       Just fp -> Just fp
+                       Nothing -> Just (if "/" `isInfixOf` key then key else "res/" ++ key)
+  where
+    lookupSe k =
+      case Map.lookup k (audSeMap scM) of
+        Just fp -> Just fp
+        Nothing -> Map.lookup k (audSeMap rtpM)
