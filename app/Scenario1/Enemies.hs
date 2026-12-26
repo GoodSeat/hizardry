@@ -523,52 +523,155 @@ enemies = Map.fromList [
     })
 
     -- =========================================================================
-    -- Scenario1 Unique Enemies / Bosses (201+)
+    -- Scenario1 Unique Enemies / Bosses (201+) & Boss Retainers (211-221)
     -- =========================================================================
+    -- B1F Boss Formation: Gareth (L1) + Mausoleum Skeleton x2 (L2) + Fallen Field Priest (L3)
     , (EnemyID 201, Enemy.emptyDefine {
           Enemy.name = EnJp "Rusted Guard Gareth" "錆びた門番ガレス"
         , Enemy.nameUndetermined = EnJp "RUSTED KNIGHT?" "錆びた騎士?"
         , Enemy.pic = Single (PictureID 1306), Enemy.picUndetermined = Single (PictureID 2096)
-        , Enemy.lv = 4, Enemy.hpFormula = read "4d8+16", Enemy.ac = 4, Enemy.exp = 1400, Enemy.numOfOccurrences = read "1"
+        , Enemy.lv = 4, Enemy.hpFormula = read "4d8+14", Enemy.ac = 4, Enemy.exp = 1200, Enemy.numOfOccurrences = read "1"
         , Enemy.actions = [Enemy.Fight 2 (read "1d8+2") (read "1d3") []]
+        , Enemy.withBackProb = 100, Enemy.backEnemyID = read "211"
         , Enemy.dropGold = read "20d10", Enemy.dropItem = [(100, read "304")]
         , Enemy.enableRun = True, Enemy.attrLabels = [EnemyLabel "undead", EnemyLabel "humanoid"]
     })
+    , (EnemyID 211, Enemy.emptyDefine {
+          Enemy.name = EnJp "Mausoleum Guard" "霊廟の骸兵"
+        , Enemy.nameUndetermined = EnJp "UNDEAD?" "武装した骸?"
+        , Enemy.pic = Single (PictureID 1332), Enemy.picUndetermined = Single (PictureID 2129)
+        , Enemy.lv = 2, Enemy.hpFormula = read "2d6+4", Enemy.ac = 8, Enemy.exp = 240, Enemy.numOfOccurrences = read "2"
+        , Enemy.actions = [Enemy.Fight 1 (read "1d6") (read "1d3") []]
+        , Enemy.withBackProb = 100, Enemy.backEnemyID = read "212"
+        , Enemy.dropGold = read "3d6", Enemy.attrLabels = [EnemyLabel "undead"]
+    })
+    , (EnemyID 212, Enemy.emptyDefine {
+          Enemy.name = EnJp "Fallen Field Priest" "朽ちた従軍司祭"
+        , Enemy.nameUndetermined = EnJp "MAN IN ROBES?" "朽ちた法衣?"
+        , Enemy.pic = Single (PictureID 1138), Enemy.picUndetermined = Single (PictureID 2099)
+        , Enemy.lv = 3, Enemy.hpFormula = read "3d6+6", Enemy.ac = 7, Enemy.exp = 360, Enemy.numOfOccurrences = read "1"
+        , Enemy.actions =
+            [ Enemy.Spelling (read "111") -- kalki
+            , Enemy.Spelling (read "112") -- dios
+            , Enemy.Spelling (read "113") -- badios
+            , Enemy.Fight 1 (read "1d4") (read "1d3") []
+            ]
+        , Enemy.dropGold = read "5d6", Enemy.attrLabels = [EnemyLabel "undead", EnemyLabel "humanoid"]
+    })
+
+    -- B4F Belfry Guardian Formation: Ashwing Gargoyle (L1) + Belfry Gargoyle x2 (L2)
     , (EnemyID 202, Enemy.emptyDefine {
           Enemy.name = EnJp "Ashwing Gargoyle" "灰翼のガーゴイル"
         , Enemy.nameUndetermined = EnJp "ASHEN STATUE?" "灰の石像?"
         , Enemy.pic = Single (PictureID 1144), Enemy.picUndetermined = Single (PictureID 2073)
-        , Enemy.lv = 12, Enemy.hpFormula = read "12d8+40", Enemy.ac = 0, Enemy.exp = 12000, Enemy.numOfOccurrences = read "1"
+        , Enemy.lv = 12, Enemy.hpFormula = read "11d8+36", Enemy.ac = 0, Enemy.exp = 10000, Enemy.numOfOccurrences = read "1"
         , Enemy.actions = [Enemy.Fight 2 (read "3d6") (read "1d3") [(read "20", Stoned, [])], Enemy.Breath (read "3d6") [EffectLabel "ice"]]
         , Enemy.vsEffectLabels = [(EffectLabel "fire", read "value*2")]
+        , Enemy.withBackProb = 100, Enemy.backEnemyID = read "216"
         , Enemy.dropGold = read "40d10", Enemy.dropItem = [(12, read "332")]
         , Enemy.attrLabels = [EnemyLabel "beast"]
     })
+    , (EnemyID 216, Enemy.emptyDefine {
+          Enemy.name = EnJp "Belfry Gargoyle" "鐘楼の石像鬼"
+        , Enemy.nameUndetermined = EnJp "STATUE?" "羽根のある石像?"
+        , Enemy.pic = Single (PictureID 1144), Enemy.picUndetermined = Single (PictureID 2073)
+        , Enemy.lv = 9, Enemy.hpFormula = read "7d8+16", Enemy.ac = 2, Enemy.exp = 3800, Enemy.numOfOccurrences = read "2"
+        , Enemy.actions = [Enemy.Fight 2 (read "2d6") (read "1d3") [], Enemy.CallBakup (read "30")]
+        , Enemy.vsEffectLabels = [(EffectLabel "fire", read "value*2")]
+        , Enemy.dropGold = read "15d10", Enemy.attrLabels = [EnemyLabel "beast"]
+    })
+
+    -- B3F Rival Party Formation (4 groups!): Mordo's Guard x2 (L1) + Cutthroat x2 (L2) + Arcanist (L3) + Corrupt Priest (L4)
     , (EnemyID 203, Enemy.emptyDefine {
           Enemy.name = EnJp "Mordo's Guard" "モルドの用心棒"
         , Enemy.nameUndetermined = EnJp "ARMED THUG?" "武装した男?"
         , Enemy.pic = Single (PictureID 1311), Enemy.picUndetermined = Single (PictureID 2085)
-        , Enemy.lv = 8, Enemy.hpFormula = read "8d8+20", Enemy.ac = 2, Enemy.exp = 6500, Enemy.numOfOccurrences = read "2"
+        , Enemy.lv = 8, Enemy.hpFormula = read "7d8+16", Enemy.ac = 2, Enemy.exp = 4500, Enemy.numOfOccurrences = read "2"
         , Enemy.actions = [Enemy.Fight 2 (read "2d6+2") (read "1d3") []]
+        , Enemy.withBackProb = 100, Enemy.backEnemyID = read "213"
         , Enemy.dropGold = read "30d10", Enemy.dropItem = [(10, read "322")]
         , Enemy.enableRun = True, Enemy.attrLabels = [EnemyLabel "humanoid"]
     })
+    , (EnemyID 213, Enemy.emptyDefine {
+          Enemy.name = EnJp "Black-Market Cutthroat" "闇市の暗殺者"
+        , Enemy.nameUndetermined = EnJp "MAN IN BLACK?" "黒装束の影?"
+        , Enemy.pic = Single (PictureID 1274), Enemy.picUndetermined = Single (PictureID 2106)
+        , Enemy.lv = 7, Enemy.hpFormula = read "6d6+12", Enemy.ac = 3, Enemy.exp = 3200, Enemy.numOfOccurrences = read "2"
+        , Enemy.actions = [Enemy.Fight 2 (read "1d8+2") (read "1d3") [(read "15", Poison 2, []), (read "10", Paralysis, [])]]
+        , Enemy.withBackProb = 100, Enemy.backEnemyID = read "214"
+        , Enemy.dropGold = read "20d10", Enemy.attrLabels = [EnemyLabel "humanoid"]
+    })
+    , (EnemyID 214, Enemy.emptyDefine {
+          Enemy.name = EnJp "Hired Arcanist" "雇われ魔導士"
+        , Enemy.nameUndetermined = EnJp "MAN IN ROBES?" "怪しい魔術師?"
+        , Enemy.pic = Single (PictureID 1240), Enemy.picUndetermined = Single (PictureID 2099)
+        , Enemy.lv = 8, Enemy.hpFormula = read "6d4+16", Enemy.ac = 6, Enemy.exp = 3800, Enemy.numOfOccurrences = read "1"
+        , Enemy.actions =
+            [ Enemy.Spelling (read "31") -- mahalito
+            , Enemy.Spelling (read "21") -- dilto
+            , Enemy.Spelling (read "13") -- katino
+            , Enemy.Fight 1 (read "1d4") (read "1d3") []
+            ]
+        , Enemy.withBackProb = 100, Enemy.backEnemyID = read "215"
+        , Enemy.dropGold = read "25d10", Enemy.attrLabels = [EnemyLabel "humanoid"]
+    })
+    , (EnemyID 215, Enemy.emptyDefine {
+          Enemy.name = EnJp "Corrupt Street Priest" "闇市の堕ちた司祭"
+        , Enemy.nameUndetermined = EnJp "MAN IN ROBES?" "黒い法衣の男?"
+        , Enemy.pic = Single (PictureID 1138), Enemy.picUndetermined = Single (PictureID 2099)
+        , Enemy.lv = 8, Enemy.hpFormula = read "6d6+18", Enemy.ac = 5, Enemy.exp = 3800, Enemy.numOfOccurrences = read "1"
+        , Enemy.actions =
+            [ Enemy.Spelling (read "121") -- matu
+            , Enemy.Spelling (read "141") -- dial
+            , Enemy.Spelling (read "124") -- montino
+            , Enemy.Fight 1 (read "1d6") (read "1d3") []
+            ]
+        , Enemy.dropGold = read "25d10", Enemy.attrLabels = [EnemyLabel "humanoid"]
+    })
+
+    -- B5F Boss Formation: Sir Val (L1) + Ashen Royal Guard x2 (L2) + Ashen War Priest (L3)
     , (EnemyID 204, Enemy.emptyDefine {
           Enemy.name = EnJp "Sir Val the Ashen Knight" "灰の騎士ヴァル"
         , Enemy.nameUndetermined = EnJp "ASHEN KNIGHT?" "灰色の騎士?"
         , Enemy.pic = Single (PictureID 1326), Enemy.picUndetermined = Single (PictureID 2096)
-        , Enemy.lv = 15, Enemy.hpFormula = read "15d10+120", Enemy.ac = -2, Enemy.exp = 32000, Enemy.numOfOccurrences = read "1"
+        , Enemy.lv = 15, Enemy.hpFormula = read "14d10+100", Enemy.ac = -2, Enemy.exp = 24000, Enemy.numOfOccurrences = read "1"
         , Enemy.actions = [Enemy.Fight 3 (read "2d8+4") (read "1d3") []]
         , Enemy.resistError = [(Dead, read "100"), (Sleep, read "100")]
+        , Enemy.withBackProb = 100, Enemy.backEnemyID = read "217"
         , Enemy.dropGold = read "100d10", Enemy.dropItem = [(25, read "341")]
         , Enemy.enableRun = True, Enemy.attrLabels = [EnemyLabel "undead", EnemyLabel "humanoid"]
     })
+    , (EnemyID 217, Enemy.emptyDefine {
+          Enemy.name = EnJp "Ashen Royal Guard" "灰の近衛騎士"
+        , Enemy.nameUndetermined = EnJp "MAN IN ARMOR?" "灰鎧の近衛兵?"
+        , Enemy.pic = Single (PictureID 1243), Enemy.picUndetermined = Single (PictureID 2096)
+        , Enemy.lv = 13, Enemy.hpFormula = read "10d8+30", Enemy.ac = 0, Enemy.exp = 8500, Enemy.numOfOccurrences = read "2"
+        , Enemy.actions = [Enemy.Fight 2 (read "2d8+2") (read "1d3") [(read "15", Fear 3, [])]]
+        , Enemy.resistError = [(Sleep, read "80")]
+        , Enemy.withBackProb = 100, Enemy.backEnemyID = read "218"
+        , Enemy.dropGold = read "40d10", Enemy.attrLabels = [EnemyLabel "undead", EnemyLabel "humanoid"]
+    })
+    , (EnemyID 218, Enemy.emptyDefine {
+          Enemy.name = EnJp "Ashen War Priest" "灰の軍団司祭"
+        , Enemy.nameUndetermined = EnJp "MAN IN ROBES?" "灰衣の司祭?"
+        , Enemy.pic = Single (PictureID 1138), Enemy.picUndetermined = Single (PictureID 2099)
+        , Enemy.lv = 14, Enemy.hpFormula = read "10d8+35", Enemy.ac = 2, Enemy.exp = 11000, Enemy.numOfOccurrences = read "1"
+        , Enemy.actions =
+            [ Enemy.Spelling (read "134") -- bamatu
+            , Enemy.Spelling (read "151") -- dialma
+            , Enemy.Spelling (read "161") -- lorto
+            , Enemy.Spelling (read "124") -- montino
+            ]
+        , Enemy.dropGold = read "50d10", Enemy.attrLabels = [EnemyLabel "undead", EnemyLabel "humanoid"]
+    })
+
+    -- B7F Normal Ending Boss Formation: Astral Bell Guardian (L1) + Astral Steelwing x2 (L2) + Resonance Choir x2 (L3)
     , (EnemyID 205, Enemy.emptyDefine {
           Enemy.name = EnJp "Astral Bell Guardian" "暴走せし星鐘の守護者"
         , Enemy.nameUndetermined = EnJp "ASTRAL ENTITY?" "星鐘の化身?"
         , Enemy.pic = Single (PictureID 1009), Enemy.picUndetermined = Single (PictureID 2159)
-        , Enemy.lv = 24, Enemy.hpFormula = read "20d16+300", Enemy.ac = -6, Enemy.exp = 150000, Enemy.numOfOccurrences = read "1"
-        , Enemy.healPerTurn = 20
+        , Enemy.lv = 24, Enemy.hpFormula = read "18d14+240", Enemy.ac = -6, Enemy.exp = 120000, Enemy.numOfOccurrences = read "1"
+        , Enemy.healPerTurn = 15
         , Enemy.actions =
             [ Enemy.Fight 4 (read "3d10+4") (read "1d3") [(read "15", Stoned, [])]
             , Enemy.Spelling (read "73")
@@ -576,14 +679,41 @@ enemies = Map.fromList [
             , Enemy.Breath (read "10d6") [EffectLabel "ice", EffectLabel "lightning"]
             ]
         , Enemy.resistError = [(Dead, read "100"), (Paralysis, read "100"), (Stoned, read "100"), (Sleep, read "100"), (Silence, read "100")]
+        , Enemy.withBackProb = 100, Enemy.backEnemyID = read "219"
         , Enemy.dropGold = read "0", Enemy.dropItem = [(100, read "363")]
         , Enemy.enableRun = True, Enemy.attrLabels = [EnemyLabel "demon"]
     })
+    , (EnemyID 219, Enemy.emptyDefine {
+          Enemy.name = EnJp "Astral Steelwing" "星鐘の鋼翼兵"
+        , Enemy.nameUndetermined = EnJp "MAN IN ARMOR?" "銀翼の衛士?"
+        , Enemy.pic = Single (PictureID 1372), Enemy.picUndetermined = Single (PictureID 2096)
+        , Enemy.lv = 18, Enemy.hpFormula = read "12d10+45", Enemy.ac = -4, Enemy.exp = 22000, Enemy.numOfOccurrences = read "2"
+        , Enemy.actions = [Enemy.Fight 3 (read "2d8+4") (read "1d3") [(read "12", Stoned, [])]]
+        , Enemy.resistError = [(Dead, read "100"), (Sleep, read "100")]
+        , Enemy.withBackProb = 100, Enemy.backEnemyID = read "220"
+        , Enemy.dropGold = read "80d10", Enemy.attrLabels = [EnemyLabel "demon", EnemyLabel "humanoid"]
+    })
+    , (EnemyID 220, Enemy.emptyDefine {
+          Enemy.name = EnJp "Astral Resonance Choir" "星鐘の響律霊"
+        , Enemy.nameUndetermined = EnJp "WIZARD?" "光を纏う詠唱者?"
+        , Enemy.pic = Single (PictureID 1231), Enemy.picUndetermined = Single (PictureID 2129)
+        , Enemy.lv = 17, Enemy.hpFormula = read "11d8+40", Enemy.ac = -2, Enemy.exp = 20000, Enemy.numOfOccurrences = read "2"
+        , Enemy.actions =
+            [ Enemy.Spelling (read "63")  -- masopic
+            , Enemy.Spelling (read "51")  -- mamorlis
+            , Enemy.Spelling (read "53")  -- madalto
+            , Enemy.Spelling (read "171") -- malikto
+            ]
+        , Enemy.resistError = [(Dead, read "80")]
+        , Enemy.dropGold = read "80d10", Enemy.attrLabels = [EnemyLabel "undead"]
+    })
+
+    -- B7F True Ending Boss Formation: Echo of the Astral Bell (L1) + Frozen Memory Shade x2 (L2)
     , (EnemyID 206, Enemy.emptyDefine {
           Enemy.name = EnJp "Echo of the Astral Bell" "星鐘の残滓"
         , Enemy.nameUndetermined = EnJp "PALE ECHO?" "白い残滓?"
         , Enemy.pic = Single (PictureID 1148), Enemy.picUndetermined = Single (PictureID 2122)
-        , Enemy.lv = 20, Enemy.hpFormula = read "16d12+200", Enemy.ac = -4, Enemy.exp = 120000, Enemy.numOfOccurrences = read "1"
+        , Enemy.lv = 20, Enemy.hpFormula = read "14d12+170", Enemy.ac = -4, Enemy.exp = 95000, Enemy.numOfOccurrences = read "1"
         , Enemy.healPerTurn = 0
         , Enemy.actions =
             [ Enemy.Fight 3 (read "3d8+2") (read "1d3") []
@@ -591,7 +721,22 @@ enemies = Map.fromList [
             , Enemy.Breath (read "6d6") [EffectLabel "ice"]
             ]
         , Enemy.resistError = [(Dead, read "100"), (Paralysis, read "100"), (Stoned, read "100"), (Sleep, read "100")]
+        , Enemy.withBackProb = 100, Enemy.backEnemyID = read "221"
         , Enemy.dropGold = read "0", Enemy.dropItem = [(100, read "361")]
         , Enemy.enableRun = True, Enemy.attrLabels = [EnemyLabel "undead"]
+    })
+    , (EnemyID 221, Enemy.emptyDefine {
+          Enemy.name = EnJp "Frozen Memory Shade" "凍てつく記憶の影"
+        , Enemy.nameUndetermined = EnJp "UNDEAD?" "凍てつく影?"
+        , Enemy.pic = Single (PictureID 1344), Enemy.picUndetermined = Single (PictureID 2129)
+        , Enemy.lv = 15, Enemy.hpFormula = read "9d8+30", Enemy.ac = -1, Enemy.exp = 15000, Enemy.numOfOccurrences = read "2"
+        , Enemy.actions =
+            [ Enemy.Spelling (read "42")  -- dalto
+            , Enemy.Spelling (read "21")  -- dilto
+            , Enemy.Spelling (read "124") -- montino
+            , Enemy.Fight 2 (read "2d6") (read "1d3") []
+            ]
+        , Enemy.resistError = [(Dead, read "100")]
+        , Enemy.dropGold = read "50d10", Enemy.attrLabels = [EnemyLabel "undead"]
     })
     ]
