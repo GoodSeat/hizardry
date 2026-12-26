@@ -559,11 +559,19 @@
     const placeName = (frame.world && frame.world.place && frame.world.place.name) || "";
     const inFreeMaze = placeName === "InMaze" && opts.length === 0 && !disp.messageBox && !disp.needPhrase && ev.type !== "ShowMap";
 
-    // Skippable WaitClock? Any key advances immediately
+    // Skippable WaitClock? Enter confirms highlighted option (e.g. Inn W)起きる), other keys pass through or skip
     if (itype.kind === "wait_clock") {
       if (itype.skippable) {
         e.preventDefault();
-        sendGameInput("CLOCK", false);
+        if (e.key === "Enter" && opts.length > 0 && opts[state.cursorIndex] && opts[state.cursorIndex].enabled !== false) {
+          sendGameInput(opts[state.cursorIndex].key, false);
+        } else if (e.key === "Escape") {
+          sendGameInput("ESC", false);
+        } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          sendGameInput(e.key.toLowerCase(), false);
+        } else {
+          sendGameInput("CLOCK", false);
+        }
       }
       return;
     }

@@ -71,14 +71,17 @@ applyCursor :: Maybe MenuOption -> String -> String
 applyCursor Nothing    txt = txt
 applyCursor (Just opt) txt = highlightCursorInText (optKey opt) txt
 
--- | Mark the currently cursor-selected "^K)" option in CUI text with a leading ">".
+-- | Mark the currently cursor-selected "^K)" or "(^Y/^N)" option in CUI text with a leading ">".
+--   Skips numeric range end markers like "~^6)" so party target #6 never jumps into "(^1~^6)".
 highlightCursorInText :: String -> String -> String
 highlightCursorInText [k] = go
   where
     lk = toLower k
     go [] = []
+    go ('~':'^':c:')':rs) = '~':'^':c:')' : go rs
     go (' ':'^':c:')':rs) | toLower c == lk = '`':'>':'^':c:')':rs
     go ('^':c:')':rs)     | toLower c == lk = '`':'>':'^':c:')':rs
+    go ('^':c:'/':rs)     | toLower c == lk = '`':'>':'^':c:'/':rs
     go (x:xs) = x : go xs
 highlightCursorInText _ = id
 
@@ -92,7 +95,9 @@ appendCursorHint (Just opt) fTxt allTxt
     hasInlineToken [k] = go (toLower k)
     hasInlineToken _   = const False
     go _ [] = False
+    go lk ('~':'^':_:rs) = go lk rs
     go lk ('^':c:')':_) | toLower c == lk = True
+    go lk ('^':c:'/':_) | toLower c == lk = True
     go lk (_:xs) = go lk xs
 
 mazeInf :: Scenario -> World -> MazeInf

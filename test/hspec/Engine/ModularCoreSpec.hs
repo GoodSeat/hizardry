@@ -64,6 +64,34 @@ spec = describe "Phase 2 Modular Core (Capabilities, MenuOptions, Manifests)" $ 
       let txt = "^G)酒場\n^A)宿屋\n"
       highlightCursorInText "a" txt `shouldBe` "^G)酒場\n`>^A)宿屋\n"
 
+    it "orders options in visual display order even when key transitions are scrambled" $ do
+      let txt = "^A)加える\n^R)外す\n^L)離れる\n"
+          opts = extractMenuOptionsFromText txt [("l", True), ("r", True), ("a", True)]
+      map optKey opts `shouldBe` ["a", "r", "l"]
+
+    it "extracts and highlights (^Y/^N) shorthand prompts cleanly" $ do
+      let txt = "アストリアへ続く上り階段がある。\n登りますか？\n\n(^Y/^N)"
+          opts = extractMenuOptionsFromText txt [("y", True), ("n", True)]
+      map optKey opts `shouldBe` ["y", "n"]
+      highlightCursorInText "y" txt `shouldBe` "アストリアへ続く上り階段がある。\n登りますか？\n\n(`>^Y/^N)"
+      highlightCursorInText "n" txt `shouldBe` "アストリアへ続く上り階段がある。\n登りますか？\n\n(^Y/`>^N)"
+
+    it "does not jump #6 cursor into (^1~^6) range text and keeps numeric targets before cancel" $ do
+      let txt = "対象とする味方を選択 (^1~^6)\n\n^C)キャンセル `[`E`S`C`]"
+          opts = extractMenuOptionsFromText txt [("c", True), ("1", True), ("2", True), ("3", True), ("4", True), ("5", True), ("6", True)]
+      map optKey opts `shouldBe` ["1", "2", "3", "4", "5", "6", "c"]
+      highlightCursorInText "6" txt `shouldBe` txt
+
+    it "extracts single-option menu (e.g. Inn ^W)起きる) on skippable WaitClock prompt" $ do
+      let ev = attachMenuFromKeys [("w", True)] (messageTime (-1000) "FIG1 は寝ています。\n\n^W)起きる `[`E`S`C`]" Nothing)
+      case eventDisplay ev of
+        Nothing -> expectationFailure "Expected Display"
+        Just d  -> do
+          promptMode d `shouldBe` PromptWait
+          map optKey (menuOptions d) `shouldBe` ["w"]
+          highlightCursorInText "w" (maybe "" id (messageBox d))
+            `shouldBe` "FIG1 は寝ています。\n\n`>^W)起きる `[`E`S`C`]"
+
   describe "Visual & Audio Manifest with RTP fallback" $ do
     it "resolves scenario floor/boss/event BGM overrides and falls back to RTP defaults" $ do
       let scAudio = AudioManifest

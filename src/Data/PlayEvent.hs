@@ -2,8 +2,9 @@ module Data.PlayEvent
 where
 
 import PreludeL
-import Data.Char (isAlphaNum, isDigit, isSpace, toLower)
-import Data.List (nubBy)
+import Data.Char (isAlphaNum, isDigit, isSpace, toLower, toUpper)
+import Data.List (nubBy, sortBy)
+import Data.Ord (comparing)
 import Data.Maybe (isJust)
 import Data.Primitive
 import Data.Characters
@@ -177,12 +178,17 @@ attachMenuFromKeys keyPairs = mapEventDisplay $ \d ->
                  in extractMenuOptionsFromText srcTxt keyPairs
   in d { menuOptions = opts, promptMode = inferPromptMode d opts }
 
--- | Parse "^K)Label" menu items from CUI-marked text and align them with keyPairs.
+data ParsedToken
+  = TokKey !String !String !Bool
+  | TokNumRange
+
+-- | Parse "^K)Label", "(^Y/^N)", and "^1~^N)"/"^#)" menu items from CUI-marked
+--   text in exact visual display order and align them with keyPairs.
 extractMenuOptionsFromText :: String -> [(String, Bool)] -> [MenuOption]
 extractMenuOptionsFromText txt keyPairs =
-  let parsed = parseMarkedTokens txt
+  let tokens = parseMarkedTokens txt
       cleanKeys = nubBy (\(a, _) (b, _) -> map toLower a == map toLower b)
-                    [ (k, en)
+                    [ (map toLower k, en)
                     | (k, en) <- keyPairs
                     , not (null k)
                     , k /= " "
@@ -190,17 +196,50 @@ extractMenuOptionsFromText txt keyPairs =
                     , k /= "\n"
                     , length k == 1
                     ]
-      mkOpt (k, en) =
-        let lk = map toLower k
-        in case lookup lk parsed of
-             Just (lbl, isDef) -> Just (MenuOption lk lbl en isDef)
-             Nothing
-               | all isDigit lk -> Just (MenuOption lk ("#" ++ lk) en (lk == "1"))
-               | otherwise      -> Nothing
-  in foldr (\p acc -> maybe acc (: acc) (mkOpt p)) [] cleanKeys
+      numKeys = sortBy (comparing fst)
+                  [ (k, en) | (k, en) <- cleanKeys, all isDigit k ]
+      emitNumKeys used =
+        [ MenuOption k ("#" ++ k) en (k == "1")
+        | (k, en) <- numKeys
+        , k `notElem` used
+        ]
+      go _ [] = []
+      go used (TokNumRange : ts) =
+        let nOpts = emitNumKeys used
+            used' = map optKey nOpts ++ used
+        in nOpts ++ go used' ts
+      go used (TokKey lk lbl isDef : ts)
+        | lk `elem` used = go used ts
+        | otherwise = case lookup lk cleanKeys of
+            Just en -> MenuOption lk lbl en isDef : go (lk : used) ts
+            Nothing -> go used ts
+      ordered = go [] tokens
+      usedKeys = map optKey ordered
+      remainingNums = emitNumKeys usedKeys
+  in ordered ++ remainingNums
 
-parseMarkedTokens :: String -> [(String, (String, Bool))]
+parseMarkedTokens :: String -> [ParsedToken]
 parseMarkedTokens [] = []
+-- Skip range end "~^6)" so it is never mistaken for an option "^6)"
+parseMarkedTokens ('~':'^':k:')':rest)
+  | isDigit k = parseMarkedTokens rest
+-- Match numeric range markers like "^1~^6)" or "^1~^4" so numeric targets keep visual order
+parseMarkedTokens ('^':k1:'~':'^':k2:rest)
+  | isDigit k1 && isDigit k2 =
+      let rest' = case rest of (')':rs) -> rs; _ -> rest
+      in TokNumRange : parseMarkedTokens rest'
+-- Match "^#)" numeric selection marker
+parseMarkedTokens ('^':'#':')':rest) =
+  let (_, after) = takeLabel rest
+  in TokNumRange : parseMarkedTokens after
+-- Match shorthand binary/slash choice like "(^Y/^N)"
+parseMarkedTokens ('^':k1:'/':'^':k2:rest)
+  | isAlphaNum k1 && isAlphaNum k2 =
+      let rest' = case rest of (')':rs) -> rs; _ -> rest
+      in TokKey [toLower k1] [toUpper k1] False
+         : TokKey [toLower k2] [toUpper k2] False
+         : parseMarkedTokens rest'
+-- Standard "^K)Label" menu token
 parseMarkedTokens ('^':k:')':rest)
   | isAlphaNum k || k == '?' =
       let (rawLbl, after) = takeLabel rest
@@ -208,7 +247,7 @@ parseMarkedTokens ('^':k:')':rest)
           lbl = cleanLabel rawLbl
       in if null lbl
            then parseMarkedTokens after
-           else ( [toLower k], (lbl, hasStar) ) : parseMarkedTokens after
+           else TokKey [toLower k] lbl hasStar : parseMarkedTokens after
   where
     isInfixOf' _ [] = False
     isInfixOf' pat xs@(_:xs') = take (length pat) xs == pat || isInfixOf' pat xs'

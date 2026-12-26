@@ -390,9 +390,11 @@ activeMenuOptions s e w =
       mode = resolveInputMode caps [DirectKey, CursorMenu] (preferredInput (worldOption w))
   in if mode /= CursorMenu then []
      else case eventDisplay e of
-            Just d | promptMode d == PromptMenu ->
-              let en = filter optEnabled (menuOptions d)
-              in if length en >= 2 then en else []
+            Just d
+              | not (needPhrase d)
+              , promptMode d == PromptMenu
+                  || (promptMode d == PromptWait && maybe False (< 0) (waitTime d)) ->
+                  filter optEnabled (menuOptions d)
             _ -> []
 
 initialCursorIndex :: [MenuOption] -> Int
@@ -436,8 +438,17 @@ getKey indx encKey refresh s lastFrameRef redrawWithCursor itype = do
       | n > 0     = race (threadDelay $ n * 1000) ignoreKey >> return Clock
       | otherwise = do
           x <- race (threadDelay $ n * (-1000)) waitKey
-          return $ case x of Left  _ -> Clock
-                             Right c -> Key [c]
+          case x of
+            Left  _ -> return Clock
+            Right c
+              | c == '\r' || c == '\n' -> do
+                  mFrame <- readIORef lastFrameRef
+                  case mFrame >>= \(ev, w) -> case activeMenuOptions s ev w of
+                                                []   -> Nothing
+                                                opts -> Just (optKey (opts !! initialCursorIndex opts)) of
+                    Just k  -> return (Key k)
+                    Nothing -> return (Key [c])
+              | otherwise -> return (Key [c])
 
     readRawSingle = do
         ck <- readConsoleKey
