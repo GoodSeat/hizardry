@@ -135,14 +135,12 @@ initScenario = return (s, w)
         , initScenarioFormulas = defaultFormulas
         , initEncKey           = "hizardry-secret-key"
         }
-    param = Parameter {
-          strength = 12
-        , iq       = 10
-        , piety    = 10
-        , vitality = 10
-        , agility  = 10
-        , luck     = 10
-        }
+    paramFig1 = Parameter { strength = 17, iq = 9,  piety = 8,  vitality = 15, agility = 11, luck = 10 }
+    paramFig2 = Parameter { strength = 16, iq = 9,  piety = 9,  vitality = 14, agility = 12, luck = 10 }
+    paramSam1 = Parameter { strength = 16, iq = 11, piety = 10, vitality = 14, agility = 12, luck = 10 }
+    paramPri1 = Parameter { strength = 10, iq = 11, piety = 16, vitality = 12, agility = 11, luck = 10 }
+    paramThi1 = Parameter { strength = 11, iq = 10, piety = 8,  vitality = 11, agility = 16, luck = 14 }
+    paramMag1 = Parameter { strength = 8,  iq = 16, piety = 9,  vitality = 10, agility = 12, luck = 11 }
     testChara1 = Character.Character {
           Character.name     = "FIG1"
         , Character.race     = SampleRacies.human
@@ -158,7 +156,7 @@ initScenario = return (s, w)
 
         , Character.hp       = 12
         , Character.maxhp    = 12
-        , Character.param    = param
+        , Character.param    = paramFig1
         , Character.marks    = 0
         , Character.rips     = 0
         , Character.statusErrors = []
@@ -180,9 +178,10 @@ initScenario = return (s, w)
         }
     testChara2 = testChara1 {
           Character.name     = "FIG2"
-        , Character.hp       = 10
-        , Character.maxhp    = 10
+        , Character.hp       = 11
+        , Character.maxhp    = 11
         , Character.lv       = 1
+        , Character.param    = paramFig2
         , Character.items    = [ItemInf (ItemID 12) True  -- SHORT SWORD
                                ,ItemInf (ItemID 51) True  -- LEATHER ARMOR
                                ]
@@ -193,11 +192,12 @@ initScenario = return (s, w)
     testChara3 = testChara1 {
           Character.name     = "SAM1"
         , Character.race     = SampleRacies.human
-        , Character.hp       = 10
-        , Character.maxhp    = 10
+        , Character.hp       = 11
+        , Character.maxhp    = 11
         , Character.lv       = 1
         , Character.job      = SampleJobs.samurai
         , Character.alignment= Character.N
+        , Character.param    = paramSam1
         , Character.items    = [ItemInf (ItemID 18) True  -- KATANA
                                ,ItemInf (ItemID 51) True  -- LEATHER ARMOR
                                ]
@@ -211,11 +211,12 @@ initScenario = return (s, w)
     testChara4 = testChara1 {
           Character.name     = "PRI1"
         , Character.race     = SampleRacies.elf
-        , Character.hp       = 8
-        , Character.maxhp    = 8
+        , Character.hp       = 9
+        , Character.maxhp    = 9
         , Character.lv       = 1
         , Character.job      = SampleJobs.priest
         , Character.alignment= Character.N
+        , Character.param    = paramPri1
         , Character.items    = [ItemInf (ItemID 14) True  -- MACE
                                ,ItemInf (ItemID 51) True  -- LEATHER ARMOR
                                ,ItemInf (ItemID 1) True   -- POTION OF DIOS (identified)
@@ -229,11 +230,12 @@ initScenario = return (s, w)
         }
     testChara5 = testChara1 {
           Character.name     = "THI1"
-        , Character.hp       = 6
-        , Character.maxhp    = 6
+        , Character.hp       = 7
+        , Character.maxhp    = 7
         , Character.lv       = 1
         , Character.job      = SampleJobs.thief
         , Character.alignment= Character.N
+        , Character.param    = paramThi1
         , Character.items    = [ItemInf (ItemID 10) True  -- DAGGER
                                ,ItemInf (ItemID 51) True  -- LEATHER ARMOR
                                ]
@@ -243,11 +245,12 @@ initScenario = return (s, w)
         }
     testChara6 = testChara1 {
           Character.name     = "MAG1"
-        , Character.hp       = 4
-        , Character.maxhp    = 4
+        , Character.hp       = 5
+        , Character.maxhp    = 5
         , Character.lv       = 1
         , Character.job      = SampleJobs.mage
         , Character.alignment= Character.N
+        , Character.param    = paramMag1
         , Character.items    = [ItemInf (ItemID 11) True  -- STAFF
                                ,ItemInf (ItemID 50) True  -- ROBES
                                ]
