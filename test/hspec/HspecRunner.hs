@@ -7,6 +7,7 @@ import qualified Data.SaveDataSpec
 import qualified Data.ScenarioLoaderSpec
 import qualified Engine.CharacterActionSpec
 import qualified Engine.ModularCoreSpec
+import qualified UI.BridgeSpec
 
 main :: IO ()
 main = hspec $ do
@@ -15,3 +16,4 @@ main = hspec $ do
     Data.ScenarioLoaderSpec.spec
     Engine.CharacterActionSpec.spec
     Engine.ModularCoreSpec.spec
+    UI.BridgeSpec.spec

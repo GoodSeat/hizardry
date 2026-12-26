@@ -1,0 +1,691 @@
+module UI.Bridge
+  ( BridgeConfig(..)
+  , BridgeSession(..)
+  , runUiBridge
+  , initBridgeSession
+  , stepBridgeInput
+  , serializeUiFrame
+  , buildMazeViewJson
+  , parseClientInput
+  , resolvePlaceBackground
+  ) where
+
+import PreludeL
+import Control.Monad (void, when)
+import Data.Char (toUpper)
+import Data.IORef (IORef, newIORef, readIORef, writeIORef)
+import Data.List (isInfixOf)
+import qualified Data.Map as Map
+import Data.Maybe (fromMaybe)
+import System.Directory (createDirectoryIfMissing, doesFileExist)
+import System.IO
+  ( BufferMode (LineBuffering)
+  , hFlush
+  , hIsEOF
+  , hSetBuffering
+  , hSetEncoding
+  , stdin
+  , stdout
+  , stderr
+  , utf8
+  )
+import System.Random (randomIO)
+
+import Control.CUI (Craphic)
+import Data.Characters as Chara
+import qualified Data.Enemies as Enemy
+import Data.Manifest
+  ( AssetManifest(..)
+  , AudioManifest(..)
+  , DungeonTheme(..)
+  , VisualAssetEntry(..)
+  , VisualAssetId(..)
+  , defaultAssetManifest
+  , defaultAudioManifest
+  , resolveAudioBgm
+  , resolveAudioSe
+  , resolveDungeonTheme
+  , resolveVisualAsset
+  )
+import Data.Maze
+import Data.PlayEvent
+import Data.Primitive
+import Data.SaveData (loadWorldJson, saveWorldJson)
+import Data.World
+import Engine.GameAuto
+  ( GameMachine
+  , Scenario(..)
+  , ScenarioCapabilities(..)
+  , ScenarioOption(..)
+  , nextInputType
+  , resolveInputMode
+  , resolveUIMode
+  , runGameState
+  , saveContextOf
+  , stepGame
+  )
+import Engine.InCastle (inCastle)
+import Engine.InEdgeOfTown (inEdgeOfTown)
+import MCP.Json
+import MCP.Serialize
+  ( craphicToText
+  , langText
+  , renderEventText
+  , serializeCharacter
+  , serializeEvent
+  , serializePlace
+  , serializeWorld
+  , serializeWorldOption
+  )
+
+-- ==========================================================================
+-- Configuration & Session State
+-- ==========================================================================
+
+data BridgeConfig = BridgeConfig
+  { bcInitScenario  :: IO (Scenario, InitWorld, AssetManifest, AudioManifest)
+  , bcPicOf         :: Maybe PictureInf -> Craphic
+  , bcScenarioPath  :: !(Maybe FilePath)
+  , bcSaveDir       :: !FilePath
+  , bcServerVer     :: !String
+  }
+
+data BridgeSession = BridgeSession
+  { bsScenario       :: !Scenario
+  , bsInitWorld      :: !InitWorld
+  , bsAssetManifest  :: !AssetManifest
+  , bsAudioManifest  :: !AudioManifest
+  , bsWorld          :: !World
+  , bsCurrentEvent   :: !Event
+  , bsNextFn         :: !(Input -> GameMachine)
+  , bsExited         :: !Bool
+  , bsClientUIs      :: ![UIMode]
+  , bsClientInputs   :: ![InputMode]
+  , bsLastBgmPath    :: !(Maybe String)
+  , bsSaveNotice     :: !(Maybe String)
+  }
+
+-- ==========================================================================
+-- Stdio JSON-RPC 2.0 Loop (for Local Web Server / Tauri Sidecar)
+-- ==========================================================================
+
+runUiBridge :: BridgeConfig -> IO ()
+runUiBridge cfg = do
+  hSetEncoding stdin  utf8
+  hSetEncoding stdout utf8
+  hSetEncoding stderr utf8
+  hSetBuffering stdin  LineBuffering
+  hSetBuffering stdout LineBuffering
+  hSetBuffering stderr LineBuffering
+
+  sessRef <- newIORef (Nothing :: Maybe BridgeSession)
+  loop sessRef
+  where
+    loop sessRef = do
+      eof <- hIsEOF stdin
+      when (not eof) $ do
+        line <- getLine
+        let trimmed = dropWhile (== '\r') line
+        when (not (null trimmed)) $
+          case parseJson trimmed of
+            Left err -> do
+              putStrLn (encodeJson (rpcErr JNull (-32700) ("Parse error: " ++ err)))
+              hFlush stdout
+            Right req -> do
+              resp <- handleRpc cfg sessRef req
+              putStrLn (encodeJson resp)
+              hFlush stdout
+        loop sessRef
+
+rpcOk :: JValue -> JValue -> JValue
+rpcOk reqId res = JObj
+  [ "jsonrpc" .= JStr "2.0"
+  , "id"      .= reqId
+  , "result"  .= res
+  ]
+
+rpcErr :: JValue -> Int -> String -> JValue
+rpcErr reqId code msg = JObj
+  [ "jsonrpc" .= JStr "2.0"
+  , "id"      .= reqId
+  , "error"   .= JObj ["code" .= jIntVal code, "message" .= JStr msg]
+  ]
+
+-- ==========================================================================
+-- Session Lifecycle & Stepping
+-- ==========================================================================
+
+saveSlotPath :: BridgeConfig -> Scenario -> Int -> FilePath
+saveSlotPath cfg s slot =
+  bcSaveDir cfg ++ "/" ++ scenarioName s ++ "_slot" ++ show slot ++ ".json"
+
+initBridgeSession :: BridgeConfig
+                  -> [UIMode]
+                  -> [InputMode]
+                  -> Maybe Int
+                  -> Bool
+                  -> Maybe Language
+                  -> IO BridgeSession
+initBridgeSession cfg clientUIs clientIns mSeed tryLoad mLang = do
+  (s, iw, am, audM) <- bcInitScenario cfg
+  seed <- maybe randomIO return mSeed
+  let wBase = initWorld iw seed False
+  wLoaded <- if tryLoad
+    then do
+      let sp = saveSlotPath cfg s 0
+      ex <- doesFileExist sp
+      if ex
+        then do
+          res <- loadWorldJson (saveContextOf s) sp
+          case res of
+            Right (w0, _) -> return w0
+            Left  _       -> return wBase
+        else return wBase
+    else return wBase
+  let w1 = case mLang of
+        Just l  -> wLoaded { worldOption = (worldOption wLoaded) { language = l } }
+        Nothing -> wLoaded
+      startMachine = case place w1 of
+        InCastle -> inCastle
+        _        -> inEdgeOfTown
+      baseSess = BridgeSession
+        { bsScenario      = s
+        , bsInitWorld     = iw
+        , bsAssetManifest = am
+        , bsAudioManifest = audM
+        , bsWorld         = w1
+        , bsCurrentEvent  = None
+        , bsNextFn        = const startMachine
+        , bsExited        = False
+        , bsClientUIs     = if null clientUIs then [UICui, UIGui2D] else clientUIs
+        , bsClientInputs  = if null clientIns then [DirectKey, CursorMenu] else clientIns
+        , bsLastBgmPath   = Nothing
+        , bsSaveNotice    = Nothing
+        }
+  advanceMachine cfg baseSess startMachine None
+
+-- | Advance GameMachine until it produces a user-visible Event (handling SaveGame/LoadGame on disk).
+advanceMachine :: BridgeConfig -> BridgeSession -> GameMachine -> Event -> IO BridgeSession
+advanceMachine cfg sess0 gm prevEv = go (0 :: Int) sess0 gm prevEv
+  where
+    go steps sess g e0
+      | steps > 32 = return sess
+      | otherwise =
+          let (ev, wn, nextFn) = stepGame (bsScenario sess) (bsWorld sess) g
+          in case ev of
+            Exit -> return sess
+              { bsWorld        = wn
+              , bsCurrentEvent = Exit
+              , bsNextFn       = nextFn
+              , bsExited       = True
+              }
+            SaveGame slot _ -> do
+              createDirectoryIfMissing True (bcSaveDir cfg)
+              let sp = saveSlotPath cfg (bsScenario sess) slot
+              void $ saveWorldJson (saveContextOf (bsScenario sess)) wn sp
+              let sess' = sess
+                    { bsWorld      = wn
+                    , bsSaveNotice = Just ("Saved to slot " ++ show slot)
+                    }
+              go (steps + 1) sess' (nextFn Clock) e0
+            LoadGame slot -> do
+              let sp = saveSlotPath cfg (bsScenario sess) slot
+              ex <- doesFileExist sp
+              wNext <- if ex
+                then do
+                  res <- loadWorldJson (saveContextOf (bsScenario sess)) sp
+                  return $ either (const wn) fst res
+                else return wn
+              let sess' = sess
+                    { bsWorld      = wNext
+                    , bsSaveNotice = Just ("Loaded slot " ++ show slot)
+                    }
+              go (steps + 1) sess' (nextFn Clock) e0
+            Resume f ->
+              let eu = f e0
+              in return sess
+                { bsWorld        = wn
+                , bsCurrentEvent = eu
+                , bsNextFn       = nextFn
+                , bsExited       = False
+                }
+            _ ->
+              return sess
+                { bsWorld        = wn
+                , bsCurrentEvent = ev
+                , bsNextFn       = nextFn
+                , bsExited       = False
+                }
+
+stepBridgeInput :: BridgeConfig -> BridgeSession -> Input -> IO BridgeSession
+stepBridgeInput cfg sess inp
+  | bsExited sess = return sess
+  | otherwise =
+      let sess1 = sess { bsSaveNotice = Nothing }
+          nextG = bsNextFn sess inp
+      in advanceMachine cfg sess1 nextG (bsCurrentEvent sess)
+
+parseClientInput :: Bool -> String -> Input
+parseClientInput True raw = Key raw
+parseClientInput False s = case map toUpper s of
+  "ESC"      -> Key "\ESC"
+  "<ESC>"    -> Key "\ESC"
+  "ESCAPE"   -> Key "\ESC"
+  "ENTER"    -> Key "\n"
+  "RETURN"   -> Key "\n"
+  "SPACE"    -> Key " "
+  "CLOCK"    -> Clock
+  _          -> Key s
+
+-- ==========================================================================
+-- RPC Dispatcher
+-- ==========================================================================
+
+handleRpc :: BridgeConfig -> IORef (Maybe BridgeSession) -> JValue -> IO JValue
+handleRpc cfg sessRef req = do
+  let reqId  = fromMaybe JNull (jLookup "id" req)
+      method = fromMaybe "" (jLookupStr "method" req)
+      params = fromMaybe (JObj []) (jLookup "params" req)
+  case method of
+    "ui/init" -> do
+      let clientUIs = parseUIs (jLookup "clientUIModes" params)
+          clientIns = parseIns (jLookup "clientInputModes" params)
+          mSeed     = jLookupInt "seed" params
+          tryLoad   = fromMaybe False (jLookupBool "loadSave" params)
+          mLang     = jLookupStr "language" params >>= parseLangStr
+      sess <- initBridgeSession cfg clientUIs clientIns mSeed tryLoad mLang
+      let sess' = applyOptionalPrefs params sess
+      writeIORef sessRef (Just sess')
+      frame <- serializeUiFrame cfg sess'
+      return (rpcOk reqId frame)
+
+    "ui/input" -> do
+      mSess <- readIORef sessRef
+      case mSess of
+        Nothing -> return (rpcErr reqId (-32000) "Session not initialized. Call ui/init first.")
+        Just sess -> case jLookupStr "key" params of
+          Nothing -> return (rpcErr reqId (-32602) "Missing 'key' parameter.")
+          Just rawKey -> do
+            let isPhrase = case bsCurrentEvent sess of
+                  General d        -> needPhrase d
+                  ShowStatus _ _ d -> needPhrase d
+                  _                -> False
+                isRaw = fromMaybe isPhrase (jLookupBool "raw" params)
+                inp = parseClientInput isRaw rawKey
+            sess' <- stepBridgeInput cfg sess inp
+            writeIORef sessRef (Just sess')
+            frame <- serializeUiFrame cfg sess'
+            return (rpcOk reqId frame)
+
+    "ui/state" -> do
+      mSess <- readIORef sessRef
+      case mSess of
+        Nothing   -> return (rpcErr reqId (-32000) "Session not initialized.")
+        Just sess -> rpcOk reqId <$> serializeUiFrame cfg sess
+
+    "ui/set_preferences" -> do
+      mSess <- readIORef sessRef
+      case mSess of
+        Nothing   -> return (rpcErr reqId (-32000) "Session not initialized.")
+        Just sess -> do
+          let sess' = applyOptionalPrefs params sess
+          writeIORef sessRef (Just sess')
+          frame <- serializeUiFrame cfg sess'
+          return (rpcOk reqId frame)
+
+    "ui/save_now" -> do
+      mSess <- readIORef sessRef
+      case mSess of
+        Nothing   -> return (rpcErr reqId (-32000) "Session not initialized.")
+        Just sess -> do
+          let slot = fromMaybe 0 (jLookupInt "slot" params)
+              sp   = saveSlotPath cfg (bsScenario sess) slot
+          createDirectoryIfMissing True (bcSaveDir cfg)
+          void $ saveWorldJson (saveContextOf (bsScenario sess)) (bsWorld sess) sp
+          let sess' = sess { bsSaveNotice = Just ("Saved to " ++ sp) }
+          writeIORef sessRef (Just sess')
+          frame <- serializeUiFrame cfg sess'
+          return (rpcOk reqId frame)
+
+    "ui/reset" -> do
+      mSess <- readIORef sessRef
+      let prevUIs = maybe [UICui, UIGui2D] bsClientUIs mSess
+          prevIns = maybe [DirectKey, CursorMenu] bsClientInputs mSess
+          mSeed   = jLookupInt "seed" params
+          tryLoad = fromMaybe False (jLookupBool "loadSave" params)
+          mLang   = jLookupStr "language" params >>= parseLangStr
+      sess <- initBridgeSession cfg prevUIs prevIns mSeed tryLoad mLang
+      writeIORef sessRef (Just sess)
+      frame <- serializeUiFrame cfg sess
+      return (rpcOk reqId frame)
+
+    _ -> return (rpcErr reqId (-32601) ("Unknown method: " ++ method))
+
+applyOptionalPrefs :: JValue -> BridgeSession -> BridgeSession
+applyOptionalPrefs params sess =
+  let w  = bsWorld sess
+      o0 = worldOption w
+      o1 = case jLookupStr "preferredUI" params >>= parseUIStr of
+             Just u  -> o0 { preferredUI = u }
+             Nothing -> o0
+      o2 = case jLookupStr "preferredInput" params >>= parseInStr of
+             Just i  -> o1 { preferredInput = i }
+             Nothing -> o1
+      o3 = case jLookupStr "language" params >>= parseLangStr of
+             Just l  -> o2 { language = l }
+             Nothing -> o2
+      o4 = case jLookupBool "switchBGM" params of
+             Just b  -> o3 { switchBGM = b }
+             Nothing -> o3
+      o5 = case jLookupBool "switchSE" params of
+             Just b  -> o4 { switchSE = b }
+             Nothing -> o4
+      o6 = case jLookupStr "minimapType" params >>= parseMinimapStr of
+             Just m  -> o5 { minimapType = m }
+             Nothing -> o5
+      o7 = case jLookupInt "waitTimeInBattle" params of
+             Just t  -> o6 { waitTimeInBattle = max 0 t }
+             Nothing -> o6
+  in sess { bsWorld = w { worldOption = o7 } }
+
+parseUIs :: Maybe JValue -> [UIMode]
+parseUIs (Just (JArr xs)) = [ u | JStr s <- xs, Just u <- [parseUIStr s] ]
+parseUIs _                = [UICui, UIGui2D]
+
+parseIns :: Maybe JValue -> [InputMode]
+parseIns (Just (JArr xs)) = [ i | JStr s <- xs, Just i <- [parseInStr s] ]
+parseIns _                = [DirectKey, CursorMenu]
+
+parseUIStr :: String -> Maybe UIMode
+parseUIStr s = case map toUpper s of
+  "CUI"     -> Just UICui
+  "UICUI"   -> Just UICui
+  "GUI2D"   -> Just UIGui2D
+  "UIGUI2D" -> Just UIGui2D
+  "GUI3D"   -> Just UIGui3D
+  "UIGUI3D" -> Just UIGui3D
+  _         -> Nothing
+
+parseInStr :: String -> Maybe InputMode
+parseInStr s = case map toUpper s of
+  "DIRECT_KEY"  -> Just DirectKey
+  "DIRECTKEY"   -> Just DirectKey
+  "CURSOR_MENU" -> Just CursorMenu
+  "CURSORMENU"  -> Just CursorMenu
+  _             -> Nothing
+
+parseLangStr :: String -> Maybe Language
+parseLangStr s = case map toUpper s of
+  "JPN" -> Just JPN
+  "JP"  -> Just JPN
+  "ENG" -> Just ENG
+  "EN"  -> Just ENG
+  _     -> Nothing
+
+parseMinimapStr :: String -> Maybe MiniMapType
+parseMinimapStr s = case map toUpper s of
+  "DISABLE" -> Just Disable
+  "NORMAL"  -> Just Normal
+  "ALWAYSN" -> Just AlwaysN
+  _         -> Nothing
+
+uiModeTag :: UIMode -> String
+uiModeTag UICui   = "cui"
+uiModeTag UIGui2D = "gui2d"
+uiModeTag UIGui3D = "gui3d"
+
+inputModeTag :: InputMode -> String
+inputModeTag DirectKey  = "direct_key"
+inputModeTag CursorMenu = "cursor_menu"
+
+-- ==========================================================================
+-- Rich UI Frame Serialization (CUI + 2D GUI + 3D-ready Maze Grid + Audio)
+-- ==========================================================================
+
+serializeUiFrame :: BridgeConfig -> BridgeSession -> IO JValue
+serializeUiFrame cfg sess = do
+  let s    = bsScenario sess
+      w    = bsWorld sess
+      ev   = bsCurrentEvent sess
+      am   = bsAssetManifest sess
+      audM = bsAudioManifest sess
+      caps = scenarioCapabilities (scenarioOption s)
+      opt  = worldOption w
+      activeUI    = resolveUIMode    caps (bsClientUIs sess)    (preferredUI opt)
+      activeInput = resolveInputMode caps (bsClientInputs sess) (preferredInput opt)
+      bgAsset     = resolvePlaceBackground am (place w)
+      (bgmJ, seJ) = resolveAudioFrame audM (place w) ev
+      mazeJ       = buildMazeViewJson s w am ev
+      picAscii    = case ev of
+        General d        -> renderPicAscii cfg (picture d)
+        ShowStatus _ _ d -> renderPicAscii cfg (picture d)
+        _                -> Nothing
+      statusJ     = case ev of
+        ShowStatus cid his _ ->
+          case Map.lookup cid (allCharacters w) of
+            Just c  -> JObj
+              [ "character"      .= serializeCharacter s w cid c
+              , "highlightItems" .= jMaybe (JArr . map (JStr . itemPosToText)) his
+              ]
+            Nothing -> JNull
+        _ -> JNull
+      enemyVisJ   = serializeEnemyVisuals cfg am w (place w)
+  cuiScreen <- renderEventText s (bcPicOf cfg) ev w
+  return $ JObj
+    [ "protocolVersion" .= jIntVal 1
+    , "serverVersion"   .= JStr (bcServerVer cfg)
+    , "exited"          .= JBool (bsExited sess)
+    , "saveNotice"      .= jMaybe JStr (bsSaveNotice sess)
+    , "scenario"        .= JObj
+        [ "name"         .= JStr (scenarioName s)
+        , "version"      .= JArr (map jIntVal (scenarioVersion s))
+        , "externalPath" .= jMaybe JStr (bcScenarioPath cfg)
+        , "capabilities" .= JObj
+            [ "supportedUIModes"    .= JArr (map (JStr . uiModeTag) (supportedUIModes caps))
+            , "defaultUIMode"       .= JStr (uiModeTag (defaultUIMode caps))
+            , "supportedInputModes" .= JArr (map (JStr . inputModeTag) (supportedInputModes caps))
+            , "defaultInputMode"    .= JStr (inputModeTag (defaultInputMode caps))
+            ]
+        ]
+    , "resolved" .= JObj
+        [ "activeUI"    .= JStr (uiModeTag activeUI)
+        , "activeInput" .= JStr (inputModeTag activeInput)
+        , "cuiOnly"     .= JBool (supportedUIModes caps == [UICui])
+        ]
+    , "event"        .= serializeEvent ev
+    , "pictureAscii" .= jMaybe JStr picAscii
+    , "cuiScreen"    .= JStr cuiScreen
+    , "world"        .= serializeWorld s w
+    , "mazeView"     .= mazeJ
+    , "statusScreen" .= statusJ
+    , "visual"       .= JObj
+        [ "backgroundPath" .= jMaybe JStr bgAsset
+        , "enemyVisuals"   .= enemyVisJ
+        ]
+    , "audio"        .= JObj
+        [ "bgm" .= bgmJ
+        , "se"  .= seJ
+        ]
+    ]
+
+renderPicAscii :: BridgeConfig -> Maybe PictureInf -> Maybe String
+renderPicAscii _ Nothing = Nothing
+renderPicAscii cfg mp =
+  let txt = craphicToText (40, 22) (bcPicOf cfg mp)
+  in if null (filter (\c -> c /= ' ' && c /= '\n') txt) then Nothing else Just txt
+
+resolvePlaceBackground :: AssetManifest -> Place -> Maybe FilePath
+resolvePlaceBackground scM pl = do
+  vid <- case pl of
+    InCastle              -> Just BgCastle
+    Gilgamesh'sTavern     -> Just BgTavern
+    Adventure'sInn        -> Just BgInn
+    Boltac'sTradingPost   -> Just BgTradingPost
+    TempleOfCant          -> Just BgTemple
+    InEdgeOfTown          -> Just BgEdgeOfTown
+    EnteringMaze          -> Just BgEdgeOfTown
+    TrainingGrounds       -> Just BgTrainingGrounds
+    TotalAnnihilation     -> Just BgAnnihilation
+    _                     -> Nothing
+  entry <- resolveVisualAsset scM defaultAssetManifest vid
+  vaImagePath entry
+
+serializeEnemyVisuals :: BridgeConfig -> AssetManifest -> World -> Place -> JValue
+serializeEnemyVisuals cfg scM w (InBattle _ ess) =
+  JArr [ groupVis lineNo es | (lineNo, es) <- zip [1..] ess, not (null es) ]
+  where
+    groupVis lineNo es =
+      let lead = head es
+          def  = Enemy.define lead
+          det  = Enemy.determined lead
+          eid  = Enemy.id lead
+          vid  = if det then EnemyPicAsset eid else EnemyUnidPicAsset eid
+          mImg = resolveVisualAsset scM defaultAssetManifest vid >>= vaImagePath
+          pInf = if det then Enemy.pic def else Enemy.picUndetermined def
+          aa   = renderPicAscii cfg (Just pInf)
+          alive = length (filter (\e -> Enemy.hp e > 0) es)
+      in JObj
+        [ "line"        .= jIntVal lineNo
+        , "enemyId"     .= jIntVal (enemyID eid)
+        , "displayName" .= JStr (langText w (if det then Enemy.name def else Enemy.nameUndetermined def))
+        , "determined"  .= JBool det
+        , "count"       .= jIntVal (length es)
+        , "aliveCount"  .= jIntVal alive
+        , "imagePath"   .= jMaybe JStr mImg
+        , "ascii"       .= jMaybe JStr aa
+        ]
+serializeEnemyVisuals _ _ _ _ = JArr []
+
+resolveAudioFrame :: AudioManifest -> Place -> Event -> (JValue, JValue)
+resolveAudioFrame audM pl ev =
+  let (mBgmType, mSeType) = case ev of
+        General d        -> (Just (typeBGM d), Just (typeSE d))
+        ShowStatus _ _ d -> (Just (typeBGM d), Just (typeSE d))
+        _                -> (Just Ambient, Nothing)
+      bgmVal = case mBgmType >>= resolveAudioBgm audM defaultAudioManifest (pl, "") pl of
+        Nothing         -> JNull
+        Just (Left  "") -> JObj ["stop" .= JBool True]
+        Just (Right "") -> JNull
+        Just (Left  fp) -> JObj ["path" .= JStr fp, "loop" .= JBool False]
+        Just (Right fp) -> JObj ["path" .= JStr fp, "loop" .= JBool True]
+      seVal = case mSeType >>= resolveAudioSe audM defaultAudioManifest of
+        Nothing -> JNull
+        Just fp -> JObj ["path" .= JStr fp]
+  in (bgmVal, seVal)
+
+-- ==========================================================================
+-- Maze View Geometry (2D Classic Perspective + Local 13x13 Grid for Map & 3D)
+-- ==========================================================================
+
+faceTag :: Bool -> Face -> String
+faceTag _          Passage    = "Passage"
+faceTag _          Wall       = "Wall"
+faceTag _          Door       = "Door"
+faceTag superLight SecretDoor = if superLight then "SecretDoor" else "Wall"
+
+noticeTag :: Notice -> String
+noticeTag Up    = "Up"
+noticeTag Down  = "Down"
+noticeTag Dark  = "Dark"
+noticeTag Stone = "Stone"
+
+buildMazeViewJson :: Scenario -> World -> AssetManifest -> Event -> JValue
+buildMazeViewJson s w am ev =
+  let mPos = case place w of
+        InMaze p              -> Just p
+        InBattle p _          -> Just p
+        FindTreasureChest p _ -> Just p
+        Camping p _           -> Just p
+        _                     -> Nothing
+      (mTargetZ, mapRadius) = case ev of
+        ShowMap _ _ zt _ -> (Just zt, 12)
+        _                -> (z <$> mPos, 6)
+  in case (mPos, mTargetZ) of
+    (Just pos, Just fz) ->
+      case runGameState s w (mazes s fz) of
+        (Right (Just (floorName, mBounds, mz)), _) ->
+          let onLight    = partyLight w > 0
+              superLight = partyLight' w > 0
+              maxDepth   = if onLight || superLight then 3 else 1
+              maxSide    = if onLight || superLight then 2 else 1
+              -- Classic 2D first-person relative perspective cells
+              relCells =
+                [ let nts   = noticesInView mz pos d sOff
+                      isDrk = Dark `elem` nts && not superLight
+                      fF    = faceTag superLight (visiblityAt mz pos d sOff F)
+                      fL    = faceTag superLight (visiblityAt mz pos d sOff L)
+                      fR    = faceTag superLight (visiblityAt mz pos d sOff R)
+                  in JObj
+                    [ "depth"   .= jIntVal d
+                    , "offset"  .= jIntVal sOff
+                    , "front"   .= JStr fF
+                    , "left"    .= JStr fL
+                    , "right"   .= JStr fR
+                    , "notices" .= JArr (map (JStr . noticeTag) nts)
+                    , "isDark"  .= JBool isDrk
+                    ]
+                | d    <- [0 .. maxDepth]
+                , sOff <- [(-maxSide) .. maxSide]
+                ]
+              -- Local world-space grid around player (for automap + Phase 5 3D mesh!)
+              cx0 = x pos
+              cy0 = y pos
+              localCells =
+                [ let Grid (fn, fe, fs, fw) nts = mz (gx, gy)
+                      vis = Map.findWithDefault False (gx, gy, fz) (visitHitory w)
+                  in JObj
+                    [ "x"       .= jIntVal gx
+                    , "y"       .= jIntVal gy
+                    , "n"       .= JStr (faceTag superLight fn)
+                    , "e"       .= JStr (faceTag superLight fe)
+                    , "s"       .= JStr (faceTag superLight fs)
+                    , "w"       .= JStr (faceTag superLight fw)
+                    , "notices" .= JArr (map (JStr . noticeTag) nts)
+                    , "visited" .= JBool vis
+                    ]
+                | gy <- [cy0 - mapRadius .. cy0 + mapRadius]
+                , gx <- [cx0 - mapRadius .. cx0 + mapRadius]
+                ]
+              theme = fromMaybe
+                (DungeonTheme "" "" "" "" "#0b0d13" 1.2 5.5)
+                (resolveDungeonTheme am defaultAssetManifest fz)
+              boundsJ = case mBounds of
+                Nothing -> JNull
+                Just ((ox, oy), (bw, bh)) -> JObj
+                  [ "originX" .= jIntVal ox
+                  , "originY" .= jIntVal oy
+                  , "width"   .= jIntVal bw
+                  , "height"  .= jIntVal bh
+                  ]
+              inDark = Dark `elem` noticesInView mz pos 0 0 && not superLight
+              inStone = Stone `elem` noticesInView mz pos 0 0
+          in JObj
+            [ "floorName"   .= JStr floorName
+            , "z"           .= jIntVal fz
+            , "isInfinite"  .= JBool (mBounds == Nothing)
+            , "bounds"      .= boundsJ
+            , "position"    .= JObj
+                [ "x"         .= jIntVal (x pos)
+                , "y"         .= jIntVal (y pos)
+                , "z"         .= jIntVal (z pos)
+                , "direction" .= JStr (show (direction pos))
+                ]
+            , "onLight"     .= JBool onLight
+            , "superLight"  .= JBool superLight
+            , "inDark"      .= JBool inDark
+            , "inStone"     .= JBool inStone
+            , "maxDepth"    .= jIntVal maxDepth
+            , "theme"       .= JObj
+                [ "wall"     .= JStr (dtWall theme)
+                , "floor"    .= JStr (dtFloor theme)
+                , "ceiling"  .= JStr (dtCeiling theme)
+                , "door"     .= JStr (dtDoor theme)
+                , "fogColor" .= JStr (dtFogColor theme)
+                , "fogNear"  .= JFloat (dtFogNear theme)
+                , "fogFar"   .= JFloat (dtFogFar theme)
+                ]
+            , "relativeView" .= JArr relCells
+            , "localCells"   .= JArr localCells
+            ]
+        _ -> JNull
+    _ -> JNull

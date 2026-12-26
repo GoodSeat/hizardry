@@ -27,13 +27,14 @@ import Engine.InCastle (inCastle)
 import Engine.InEdgeOfTown (inEdgeOfTown)
 import Data.World (World(..), Place(..), UIMode(..), InputMode(..), WorldOption(..), place, initWorld, Seed, switchBGM)
 import Data.SaveData (saveWorldJson, loadWorldJson)
-import Data.Manifest (defaultAudioManifest, resolveAudioBgm, resolveAudioSe)
+import Data.Manifest (emptyAssetManifest, defaultAudioManifest, resolveAudioBgm, resolveAudioSe)
 import Data.ScenarioPack (defaultPackKey, packDirectoryToHizpack)
 import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath)
 import Data.PlayEvent
 
 import Control.CUI
 import Control.Sound (playBGM, stopBGM)
+import UI.Bridge (BridgeConfig(..), runUiBridge)
 import UI.CuiRender (cuiRender, cuiRenderWithCursor, renderWithCache)
 import UI.SoundControl
 
@@ -106,7 +107,30 @@ main = do
           if null (loadedWarnings ls)
             then putStrLn "Validation OK (0 warnings)." >> exitSuccess
             else mapM_ (\w -> putStrLn ("  WARNING: " ++ w)) (loadedWarnings ls) >> exitSuccess
-    _ -> runApp args
+    _ | "--ui-bridge" `elem` args -> runBridgeMode args
+      | otherwise                 -> runApp args
+
+runBridgeMode :: [String] -> IO ()
+runBridgeMode args = do
+  let mScPath = parseScenarioArg args
+      packKey = parseKeyArg args
+  runUiBridge BridgeConfig
+    { bcInitScenario = case mScPath of
+        Nothing -> do
+          (is, iw) <- Scenario.initScenario
+          let s' = initScenario is inCastle
+              s0 = Scenario.modScenario s'
+          return (s0, iw, emptyAssetManifest, defaultAudioManifest)
+        Just scPath -> do
+          res <- loadScenarioFromPath inCastle packKey scPath
+          case res of
+            Left err -> error ("Failed to load external scenario: " ++ err)
+            Right ls -> return (loadedScenario ls, loadedInitWorld ls, loadedAssetManifest ls, loadedAudioManifest ls)
+    , bcPicOf        = maybe mempty Scenario.pic
+    , bcScenarioPath = mScPath
+    , bcSaveDir      = backupDirectory
+    , bcServerVer    = showVersion version
+    }
 
 parseScenarioArg :: [String] -> Maybe FilePath
 parseScenarioArg ("--scenario" : p : _) = Just p

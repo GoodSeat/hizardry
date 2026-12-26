@@ -10,7 +10,7 @@
         },
         "branches": [
           { "match": "y", "event": { "kind": "ReturnCastle" } },
-          { "match": "n\n\u001b", "event": { "kind": "End" } }
+          { "match": "n\n\u001b", "event": { "kind": "Escape" } }
         ]
       }
     },
@@ -48,7 +48,7 @@
                     ]
                   }
                 },
-                { "match": "n\n\u001b", "event": { "kind": "End" } }
+                { "match": "n\n\u001b", "event": { "kind": "Escape" } }
               ]
             }
           }

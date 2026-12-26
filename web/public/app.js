@@ -1,0 +1,711 @@
+"use strict";
+
+/**
+ * hizardry 2D GUI Frontend Controller
+ * - WebSocket client to web/server.js -> hizardry-exe --ui-bridge
+ * - Supports 3 input modes seamlessly: Mouse Click, Cursor Menu (↑↓+Enter), Direct Key
+ * - Respects ScenarioCapabilities (auto-locks to CUI view for CUI-only scenarios, with optional 2D preview)
+ */
+(function () {
+  const $ = (id) => document.getElementById(id);
+
+  const state = {
+    ws: null,
+    connected: false,
+    frame: null,
+    cursorIndex: 0,
+    waitTimer: null,
+    preview2d: false,
+    currentScenarioPath: null,
+    scenarios: [],
+    inFlight: false
+  };
+
+  // DOM References
+  const elScenarioBadge = $("scenarioBadge");
+  const elCapBadge = $("capabilityBadge");
+  const elConnStatus = $("connStatus");
+  const elSelUi = $("selUiMode");
+  const elSelInput = $("selInputMode");
+  const elSelLang = $("selLang");
+  const elPreview2dWrap = $("preview2dWrap");
+  const elChkPreview2d = $("chkPreview2d");
+  const elBtnMute = $("btnMute");
+  const elVolBgm = $("volBgm");
+  const elBtnSave = $("btnSave");
+  const elBtnScenarios = $("btnScenarios");
+
+  const elGuiWorkspace = $("guiWorkspace");
+  const elCuiWorkspace = $("cuiWorkspace");
+  const elCuiNotice = $("cuiNoticeBanner");
+  const elCuiTerminal = $("cuiTerminal");
+  const elCuiMenuStrip = $("cuiMenuStrip");
+  const elCuiPhraseForm = $("cuiPhraseForm");
+  const elCuiPhraseInput = $("cuiPhraseInput");
+
+  const elPlaceLabel = $("placeLabel");
+  const elFloorLabel = $("floorLabel");
+  const elBgImage = $("bgImage");
+  const elMazeCanvas = $("mazeCanvas");
+  const elBattleLayer = $("battleLayer");
+  const elPicAscii = $("picAsciiOverlay");
+  const elFlashBanner = $("flashBanner");
+  const elStatusOverlay = $("statusOverlay");
+  const elMapOverlay = $("mapOverlay");
+  const elMapOverlayTitle = $("mapOverlayTitle");
+  const elFullMapCanvas = $("fullMapCanvas");
+  const elMazeNavBar = $("mazeNavBar");
+
+  const elMinimapCanvas = $("minimapCanvas");
+  const elCompassBadge = $("compassBadge");
+  const elWaitIndicator = $("waitIndicator");
+  const elMessageContent = $("messageContent");
+  const elCommandRaw = $("commandRawText");
+  const elMenuList = $("menuList");
+  const elPhraseForm = $("phraseForm");
+  const elPhraseInput = $("phraseInput");
+  const elConfirmBar = $("confirmBar");
+  const elBtnConfirm = $("btnConfirm");
+  const elInputHint = $("inputHint");
+  const elPartyGrid = $("partyGrid");
+
+  const elModal = $("scenarioModal");
+  const elScenarioList = $("scenarioList");
+  const elChkLoadSave = $("chkLoadSave");
+
+  // ========================================================================
+  // WebSocket Connection
+  // ========================================================================
+
+  function setConn(kind, title) {
+    elConnStatus.className = `conn-dot conn-${kind}`;
+    elConnStatus.title = title;
+  }
+
+  function wsSend(obj) {
+    if (!state.ws || state.ws.readyState !== WebSocket.OPEN) return;
+    state.ws.send(JSON.stringify(obj));
+  }
+
+  function clearWaitTimer() {
+    if (state.waitTimer) {
+      clearTimeout(state.waitTimer);
+      state.waitTimer = null;
+    }
+    elWaitIndicator.classList.add("hidden");
+  }
+
+  function sendGameInput(key, raw = undefined) {
+    clearWaitTimer();
+    if (!state.connected) return;
+    wsSend({ type: "input", key, raw });
+  }
+
+  function startScenario(scenarioPath, loadSave = false) {
+    clearWaitTimer();
+    state.currentScenarioPath = scenarioPath;
+    state.preview2d = false;
+    elChkPreview2d.checked = false;
+    wsSend({
+      type: "start",
+      scenarioPath,
+      clientUIModes: ["cui", "gui2d"],
+      clientInputModes: ["direct_key", "cursor_menu"],
+      preferredUI: elSelUi.value,
+      preferredInput: elSelInput.value,
+      language: elSelLang.value,
+      loadSave
+    });
+  }
+
+  function connect() {
+    setConn("wait", "接続中...");
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const ws = new WebSocket(`${proto}//${location.host}/ws`);
+    state.ws = ws;
+
+    ws.onopen = async () => {
+      state.connected = true;
+      setConn("ok", "ブリッジ接続済み");
+      try {
+        const resp = await fetch("/api/scenarios");
+        const data = await resp.json();
+        state.scenarios = data.scenarios || [];
+        // Prefer external multi-UI scenario (e.g. mini_crypt) if specified or available, else builtin
+        const initial = data.defaultScenario !== null && data.defaultScenario !== undefined
+          ? data.defaultScenario
+          : (state.scenarios.find((s) => s.uiModes && s.uiModes.includes("gui2d"))?.path ?? null);
+        startScenario(initial, false);
+      } catch {
+        startScenario(null, false);
+      }
+    };
+
+    ws.onmessage = (ev) => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch { return; }
+      if (msg.type === "frame" && msg.frame) {
+        renderFrame(msg.frame);
+      } else if (msg.type === "error") {
+        elMessageContent.textContent = `[Bridge Error] ${msg.message}`;
+      }
+    };
+
+    ws.onclose = () => {
+      state.connected = false;
+      setConn("err", "切断されました（再接続中...）");
+      clearWaitTimer();
+      setTimeout(connect, 1800);
+    };
+
+    ws.onerror = () => {
+      setConn("err", "接続エラー");
+    };
+  }
+
+  // ========================================================================
+  // Frame Rendering
+  // ========================================================================
+
+  const PLACE_LABELS = {
+    InCastle: "城下町 (Castle)",
+    "Gilgamesh'sTavern": "ギルガメッシュの酒場",
+    "Adventure'sInn": "冒険者の宿",
+    "Boltac'sTradingPost": "ボルタック商店",
+    TempleOfCant: "カント寺院",
+    InEdgeOfTown: "街はずれ (Edge of Town)",
+    TrainingGrounds: "訓練場 (Training Grounds)",
+    EnteringMaze: "迷宮へ...",
+    InMaze: "迷宮探索",
+    InBattle: "戦闘中！",
+    FindTreasureChest: "宝箱発見",
+    Camping: "キャンプ",
+    TotalAnnihilation: "全滅"
+  };
+
+  function getEnabledMenuOptions(frame) {
+    const d = frame && frame.event && frame.event.display;
+    if (!d || !Array.isArray(d.menuOptions)) return [];
+    return d.menuOptions;
+  }
+
+  function renderFrame(frame) {
+    clearWaitTimer();
+    state.frame = frame;
+
+    const sc = frame.scenario || {};
+    const res = frame.resolved || {};
+    const world = frame.world || {};
+    const wopt = world.worldOption || {};
+    const place = world.place || {};
+    const ev = frame.event || {};
+    const disp = ev.display || {};
+
+    // Header badges & selectors
+    elScenarioBadge.textContent = sc.name || "Unknown";
+    const uiList = (sc.capabilities && sc.capabilities.supportedUIModes) || ["cui"];
+    elCapBadge.textContent = `UI: ${uiList.join("/")}`;
+
+    if (wopt.language) elSelLang.value = wopt.language;
+    if (res.activeInput) elSelInput.value = res.activeInput;
+
+    // Capability Negotiation: CUI-only scenarios lock to CUI unless user toggles 2D preview
+    const cuiOnly = Boolean(res.cuiOnly);
+    elPreview2dWrap.classList.toggle("hidden", !cuiOnly);
+    const useCui = (res.activeUI === "cui") && !(cuiOnly && state.preview2d);
+    elSelUi.value = useCui ? "cui" : "gui2d";
+
+    elGuiWorkspace.classList.toggle("hidden", useCui);
+    elCuiWorkspace.classList.toggle("hidden", !useCui);
+
+    // Play BGM / SE via AudioManager
+    if (window.HizardryAudio) {
+      window.HizardryAudio.applyFrameAudio(frame.audio, wopt);
+    }
+
+    // Reset cursor to default option or 0
+    const opts = getEnabledMenuOptions(frame);
+    const defIdx = opts.findIndex((o) => o.isDefault && o.enabled !== false);
+    const firstEnabled = opts.findIndex((o) => o.enabled !== false);
+    state.cursorIndex = defIdx >= 0 ? defIdx : (firstEnabled >= 0 ? firstEnabled : 0);
+
+    // Render Party Roster Bar (shared by both 2D GUI and CUI views)
+    renderPartyBar(world.party || []);
+
+    if (useCui) {
+      renderCuiView(frame, cuiOnly, opts, disp);
+    } else {
+      renderGui2dView(frame, place, world, wopt, ev, disp, opts);
+    }
+
+    // Schedule WaitClock auto-advance if needed
+    const itype = ev.inputType || {};
+    if (itype.kind === "wait_clock") {
+      const ms = Math.abs(itype.ms || 0);
+      elWaitIndicator.classList.remove("hidden");
+      state.waitTimer = setTimeout(() => {
+        sendGameInput("CLOCK", false);
+      }, Math.max(40, ms));
+    }
+  }
+
+  function renderCuiView(frame, cuiOnly, opts, disp) {
+    elCuiTerminal.textContent = frame.cuiScreen || "";
+    if (cuiOnly) {
+      elCuiNotice.textContent = "このシナリオは CUI 専用として宣言されているため、CUI モードで起動しました（右上の「2Dプレビュー」で2D表示も確認できます）。";
+      elCuiNotice.classList.remove("hidden");
+    } else {
+      elCuiNotice.classList.add("hidden");
+    }
+
+    // Render clickable menu strip under CUI terminal too!
+    elCuiMenuStrip.innerHTML = "";
+    opts.forEach((opt, idx) => {
+      const btn = makeMenuButton(opt, idx);
+      elCuiMenuStrip.appendChild(btn);
+    });
+
+    const isPhrase = Boolean(disp.needPhrase);
+    elCuiPhraseForm.classList.toggle("hidden", !isPhrase);
+    if (isPhrase) {
+      elCuiPhraseInput.value = "";
+      setTimeout(() => elCuiPhraseInput.focus(), 10);
+    }
+  }
+
+  function renderGui2dView(frame, place, world, wopt, ev, disp, opts) {
+    const pName = place.name || "";
+    elPlaceLabel.textContent = PLACE_LABELS[pName] || pName;
+    if (frame.mazeView && frame.mazeView.floorName) {
+      const pos = frame.mazeView.position || {};
+      elFloorLabel.textContent = `${frame.mazeView.floorName}  [${pos.direction || "N"}]`;
+    } else {
+      elFloorLabel.textContent = frame.saveNotice || "";
+    }
+
+    const inDungeonPlace = ["InMaze", "InBattle", "FindTreasureChest", "Camping"].includes(pName);
+
+    // 1. Viewport Background vs 2D Perspective Maze
+    if (inDungeonPlace && frame.mazeView) {
+      elBgImage.classList.add("hidden");
+      elMazeCanvas.classList.remove("hidden");
+      window.HizardryMaze2D.renderMaze2D(elMazeCanvas, frame.mazeView);
+    } else if (frame.visual && frame.visual.backgroundPath) {
+      elMazeCanvas.classList.add("hidden");
+      const src = "/" + frame.visual.backgroundPath.replace(/^\/+/, "");
+      if (elBgImage.getAttribute("src") !== src) elBgImage.src = src;
+      elBgImage.classList.remove("hidden");
+    } else {
+      elMazeCanvas.classList.add("hidden");
+      elBgImage.classList.add("hidden");
+    }
+
+    // 2. Battle Enemy Formation Cards
+    const enemyVis = (frame.visual && frame.visual.enemyVisuals) || [];
+    if (pName === "InBattle" && enemyVis.length > 0) {
+      elBattleLayer.innerHTML = "";
+      for (const g of enemyVis) {
+        const card = document.createElement("div");
+        card.className = "enemy-card";
+        card.innerHTML = `
+          <div class="enemy-card-line">GROUP ${g.line}</div>
+          <div class="enemy-card-name">${escapeHtml(g.displayName)}</div>
+          <div class="enemy-card-count">${g.aliveCount} / ${g.count}</div>
+        `;
+        if (g.imagePath) {
+          const img = document.createElement("img");
+          img.className = "enemy-card-img";
+          img.src = "/" + g.imagePath.replace(/^\/+/, "");
+          card.appendChild(img);
+        } else if (g.ascii) {
+          const pre = document.createElement("pre");
+          pre.className = "enemy-card-ascii";
+          pre.textContent = g.ascii;
+          card.appendChild(pre);
+        }
+        elBattleLayer.appendChild(card);
+      }
+      elBattleLayer.classList.remove("hidden");
+    } else {
+      elBattleLayer.classList.add("hidden");
+    }
+
+    // 3. Picture ASCII Overlay (Events / NPCs / Items)
+    if (frame.pictureAscii && pName !== "InBattle") {
+      elPicAscii.textContent = frame.pictureAscii;
+      elPicAscii.classList.remove("hidden");
+    } else {
+      elPicAscii.classList.add("hidden");
+    }
+
+    // 4. Flash Banner (e.g. Ouch!! / ↑)
+    if (disp.flashBox) {
+      elFlashBanner.textContent = disp.flashBox.trim();
+      elFlashBanner.classList.remove("hidden");
+    } else {
+      elFlashBanner.classList.add("hidden");
+    }
+
+    // 5. Status Sheet Overlay (ShowStatus)
+    if (ev.type === "ShowStatus" && frame.statusScreen && frame.statusScreen.character) {
+      renderStatusOverlay(frame.statusScreen);
+      elStatusOverlay.classList.remove("hidden");
+    } else {
+      elStatusOverlay.classList.add("hidden");
+    }
+
+    // 6. Full Automap Overlay (ShowMap / Dumapic)
+    if (ev.type === "ShowMap" && frame.mazeView) {
+      elMapOverlayTitle.textContent = ev.message || frame.mazeView.floorName || "AUTOMAP";
+      window.HizardryMaze2D.renderMiniMap2D(elFullMapCanvas, frame.mazeView, "AlwaysN", true);
+      elMapOverlay.classList.remove("hidden");
+    } else {
+      elMapOverlay.classList.add("hidden");
+    }
+
+    // 7. On-Screen Maze Nav Pad (only when freely exploring InMaze with no dialog/menu)
+    const showNav = pName === "InMaze" && !disp.messageBox && !disp.needPhrase && opts.length === 0 && ev.type !== "ShowMap";
+    elMazeNavBar.classList.toggle("hidden", !showNav);
+
+    // 8. Live Mini-Map & Compass
+    elCompassBadge.textContent = (frame.mazeView && frame.mazeView.position && frame.mazeView.position.direction) || "—";
+    window.HizardryMaze2D.renderMiniMap2D(elMinimapCanvas, frame.mazeView, wopt.minimapType || "Normal", false);
+
+    // 9. Message Box
+    const msgParts = [];
+    if (disp.messageBox) msgParts.push(disp.messageBox);
+    if (ev.type === "ShowMap" && ev.message) msgParts.push(ev.message);
+    if (frame.saveNotice) msgParts.push(`[${frame.saveNotice}]`);
+    elMessageContent.textContent = msgParts.join("\n\n") || (showNav ? "方向キー / WASD / ボタンで迷宮を探索してください。" : "");
+
+    // 10. Structured Command Menu & Text Phrase Input
+    elCommandRaw.classList.toggle("hidden", !disp.commandBox || opts.length > 0);
+    if (disp.commandBox) elCommandRaw.textContent = disp.commandBox;
+
+    elMenuList.innerHTML = "";
+    opts.forEach((opt, idx) => {
+      elMenuList.appendChild(makeMenuButton(opt, idx));
+    });
+
+    const isPhrase = Boolean(disp.needPhrase);
+    elPhraseForm.classList.toggle("hidden", !isPhrase);
+    if (isPhrase) {
+      elPhraseInput.value = "";
+      setTimeout(() => elPhraseInput.focus(), 10);
+    }
+
+    // Show Confirm button when waiting for a single key without explicit menu options
+    const itype = ev.inputType || {};
+    const needConfirm = !isPhrase && opts.length === 0 && !showNav && itype.kind === "single_key";
+    elConfirmBar.classList.toggle("hidden", !needConfirm);
+
+    elInputHint.textContent = (frame.resolved && frame.resolved.activeInput === "direct_key")
+      ? "キー直押し / クリック"
+      : "↑↓+Enter / クリック / キー";
+  }
+
+  function makeMenuButton(opt, idx) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "menu-item" + (idx === state.cursorIndex ? " menu-selected" : "");
+    btn.disabled = opt.enabled === false;
+    btn.dataset.index = String(idx);
+    btn.innerHTML = `
+      <span class="menu-key">${escapeHtml(opt.key.toUpperCase())}</span>
+      <span class="menu-label">${escapeHtml(opt.label)}</span>
+    `;
+    btn.addEventListener("mouseenter", () => {
+      if (opt.enabled !== false) {
+        state.cursorIndex = idx;
+        refreshCursorHighlight();
+      }
+    });
+    btn.addEventListener("click", () => {
+      if (opt.enabled !== false) sendGameInput(opt.key, false);
+    });
+    return btn;
+  }
+
+  function refreshCursorHighlight() {
+    for (const container of [elMenuList, elCuiMenuStrip]) {
+      const items = container.querySelectorAll(".menu-item");
+      items.forEach((el) => {
+        const idx = parseInt(el.dataset.index, 10);
+        el.classList.toggle("menu-selected", idx === state.cursorIndex);
+      });
+    }
+  }
+
+  function renderStatusOverlay(ss) {
+    const c = ss.character;
+    const hl = new Set(ss.highlightItems || []);
+    const ep = c.effectiveParam || c.baseParam || {};
+    const mMp = (c.mp && c.mp.mage) || [];
+    const mMax = (c.maxmp && c.maxmp.mage) || [];
+    const pMp = (c.mp && c.mp.priest) || [];
+    const pMax = (c.maxmp && c.maxmp.priest) || [];
+
+    const itemsHtml = (c.items || []).map((it) => {
+      const cls = ["item-row", it.equipped ? "equipped" : "", hl.has(it.slot) ? "highlighted" : ""].join(" ");
+      const nm = it.identified ? it.name : it.nameUndetermined;
+      return `<div class="${cls}">${escapeHtml(it.slot)}) ${it.equipped ? "★" : ""}${escapeHtml(nm)}</div>`;
+    }).join("") || `<div class="item-row">(所持品なし)</div>`;
+
+    elStatusOverlay.innerHTML = `
+      <div class="overlay-title">${escapeHtml(c.name)} — ${escapeHtml(c.alignment)} ${escapeHtml(c.race)} ${escapeHtml(c.job)} (LV ${c.lv})</div>
+      <div class="stat-grid">
+        <div class="stat-cell"><strong>HP</strong>: ${c.hp} / ${c.maxhp}</div>
+        <div class="stat-cell"><strong>AC</strong>: ${c.ac}</div>
+        <div class="stat-cell"><strong>GOLD</strong>: ${c.gold}</div>
+        <div class="stat-cell"><strong>EXP</strong>: ${c.exp} (次: ${c.nextLvExp})</div>
+        <div class="stat-cell"><strong>AGE</strong>: ${c.age} / RIP: ${c.rips}</div>
+        <div class="stat-cell"><strong>STATUS</strong>: ${(c.statusErrors || []).join(",") || "OK"}</div>
+        <div class="stat-cell">STR ${ep.str ?? "-"} / IQ ${ep.iq ?? "-"}</div>
+        <div class="stat-cell">PIE ${ep.pie ?? "-"} / VIT ${ep.vit ?? "-"}</div>
+        <div class="stat-cell">AGI ${ep.agi ?? "-"} / LUK ${ep.luk ?? "-"}</div>
+      </div>
+      <div style="font-size:11px;color:#b4bdd6;font-family:monospace;">
+        MAGE MP: ${mMp.map((v, i) => `${v}/${mMax[i] ?? 0}`).join(" ")}<br/>
+        PRIEST MP: ${pMp.map((v, i) => `${v}/${pMax[i] ?? 0}`).join(" ")}
+      </div>
+      <div class="overlay-title" style="font-size:12px;">ITEMS</div>
+      <div class="item-list">${itemsHtml}</div>
+    `;
+  }
+
+  function renderPartyBar(party) {
+    elPartyGrid.innerHTML = "";
+    for (let i = 0; i < 6; i++) {
+      const c = party[i];
+      const card = document.createElement("div");
+      if (!c) {
+        card.className = "party-card empty";
+        card.textContent = `#${i + 1} —`;
+      } else {
+        card.className = "party-card";
+        const ratio = c.maxhp > 0 ? Math.max(0, Math.min(100, (c.hp / c.maxhp) * 100)) : 0;
+        const hpCol = ratio > 50 ? "var(--hp-good)" : ratio > 22 ? "var(--hp-warn)" : "var(--hp-crit)";
+        const stArr = c.statusErrors || [];
+        const statusText = stArr.length > 0 ? stArr[0] : "OK";
+        const statusCls = stArr.length > 0 ? "status-bad" : "status-ok";
+        card.innerHTML = `
+          <div class="pc-top">
+            <span>#${i + 1} ${escapeHtml(c.name)}</span>
+            <span>AC ${c.ac}</span>
+          </div>
+          <div class="pc-meta">
+            <span>${escapeHtml(c.alignment)}-${escapeHtml(c.job)}</span>
+            <span>LV ${c.lv}</span>
+          </div>
+          <div class="hp-bar-track"><div class="hp-bar-fill" style="width:${ratio}%;background:${hpCol};"></div></div>
+          <div class="pc-bottom">
+            <span>HP ${c.hp}/${c.maxhp}</span>
+            <span class="${statusCls}">${escapeHtml(statusText)}</span>
+          </div>
+        `;
+        // Clicking a party card sends numeric key "1".."6" when selecting a character!
+        card.addEventListener("click", () => {
+          sendGameInput(String(i + 1), false);
+        });
+      }
+      elPartyGrid.appendChild(card);
+    }
+  }
+
+  function escapeHtml(s) {
+    return String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  // ========================================================================
+  // Keyboard Input (Cursor Selection + Direct Key Shortcuts + Arrow Maze Move)
+  // ========================================================================
+
+  function moveCursor(delta) {
+    const opts = getEnabledMenuOptions(state.frame);
+    if (opts.length === 0) return false;
+    let idx = state.cursorIndex;
+    for (let step = 0; step < opts.length; step++) {
+      idx = (idx + delta + opts.length) % opts.length;
+      if (opts[idx].enabled !== false) {
+        state.cursorIndex = idx;
+        refreshCursorHighlight();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  window.addEventListener("keydown", (e) => {
+    if (!elModal.classList.contains("hidden")) {
+      if (e.key === "Escape") elModal.classList.add("hidden");
+      return;
+    }
+
+    const active = document.activeElement;
+    if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT")) {
+      return;
+    }
+
+    const frame = state.frame;
+    if (!frame) return;
+    const ev = frame.event || {};
+    const disp = ev.display || {};
+    const itype = ev.inputType || {};
+    const opts = getEnabledMenuOptions(frame);
+    const placeName = (frame.world && frame.world.place && frame.world.place.name) || "";
+    const inFreeMaze = placeName === "InMaze" && opts.length === 0 && !disp.messageBox && !disp.needPhrase && ev.type !== "ShowMap";
+
+    // Skippable WaitClock? Any key advances immediately
+    if (itype.kind === "wait_clock") {
+      if (itype.skippable) {
+        e.preventDefault();
+        sendGameInput("CLOCK", false);
+      }
+      return;
+    }
+
+    if (disp.needPhrase) return;
+
+    // Arrow keys: cursor selection when menu exists, or classic maze movement when exploring!
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (opts.length > 0) moveCursor(-1);
+      else if (inFreeMaze) sendGameInput("w", false);
+      return;
+    }
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (opts.length > 0) moveCursor(1);
+      return;
+    }
+    if (e.key === "ArrowLeft" && inFreeMaze) {
+      e.preventDefault();
+      sendGameInput("a", false);
+      return;
+    }
+    if (e.key === "ArrowRight" && inFreeMaze) {
+      e.preventDefault();
+      sendGameInput("d", false);
+      return;
+    }
+
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (opts.length > 0 && opts[state.cursorIndex] && opts[state.cursorIndex].enabled !== false) {
+        sendGameInput(opts[state.cursorIndex].key, false);
+      } else if (inFreeMaze) {
+        sendGameInput("k", false);
+      } else {
+        sendGameInput("ENTER", false);
+      }
+      return;
+    }
+
+    if (e.key === "Escape") {
+      e.preventDefault();
+      sendGameInput("ESC", false);
+      return;
+    }
+
+    if (e.key === " ") {
+      e.preventDefault();
+      sendGameInput("SPACE", false);
+      return;
+    }
+
+    // Direct single-character key passthrough (Wizardry native keys: w/a/d/k/f/p/s/1-6/y/n...)
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      sendGameInput(e.key.toLowerCase(), false);
+    }
+  });
+
+  // ========================================================================
+  // UI Button & Control Listeners
+  // ========================================================================
+
+  elPhraseForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    sendGameInput(elPhraseInput.value, true);
+    elPhraseInput.value = "";
+  });
+
+  elCuiPhraseForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    sendGameInput(elCuiPhraseInput.value, true);
+    elCuiPhraseInput.value = "";
+  });
+
+  elBtnConfirm.addEventListener("click", () => sendGameInput("SPACE", false));
+
+  document.querySelectorAll(".nav-btn[data-key]").forEach((btn) => {
+    btn.addEventListener("click", () => sendGameInput(btn.dataset.key, false));
+  });
+
+  elSelUi.addEventListener("change", () => {
+    wsSend({ type: "preferences", prefs: { preferredUI: elSelUi.value } });
+  });
+
+  elSelInput.addEventListener("change", () => {
+    wsSend({ type: "preferences", prefs: { preferredInput: elSelInput.value } });
+  });
+
+  elSelLang.addEventListener("change", () => {
+    wsSend({ type: "preferences", prefs: { language: elSelLang.value } });
+  });
+
+  elChkPreview2d.addEventListener("change", () => {
+    state.preview2d = elChkPreview2d.checked;
+    if (state.frame) renderFrame(state.frame);
+  });
+
+  elBtnMute.addEventListener("click", () => {
+    const nextMuted = !window.HizardryAudio.muted;
+    window.HizardryAudio.setMuted(nextMuted);
+    elBtnMute.textContent = nextMuted ? "🔇" : "🔊";
+  });
+
+  elVolBgm.addEventListener("input", () => {
+    window.HizardryAudio.setBgmVolume(parseInt(elVolBgm.value, 10) / 100);
+  });
+
+  elBtnSave.addEventListener("click", () => {
+    wsSend({ type: "save", slot: 0 });
+  });
+
+  elBtnScenarios.addEventListener("click", async () => {
+    try {
+      const resp = await fetch("/api/scenarios");
+      const data = await resp.json();
+      state.scenarios = data.scenarios || [];
+    } catch {}
+    elScenarioList.innerHTML = "";
+    for (const sc of state.scenarios) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "scenario-item";
+      btn.innerHTML = `
+        <div>
+          <div class="scenario-item-title">${escapeHtml(sc.name)}</div>
+          <div class="scenario-item-desc">${escapeHtml(sc.description)}</div>
+        </div>
+        <span class="badge">${escapeHtml((sc.uiModes || ["cui"]).join(" / "))}</span>
+      `;
+      btn.addEventListener("click", () => {
+        elModal.classList.add("hidden");
+        startScenario(sc.path, elChkLoadSave.checked);
+      });
+      elScenarioList.appendChild(btn);
+    }
+    elModal.classList.remove("hidden");
+  });
+
+  $("btnCloseModal").addEventListener("click", () => elModal.classList.add("hidden"));
+
+  // Boot!
+  connect();
+})();

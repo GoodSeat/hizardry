@@ -1,0 +1,561 @@
+#!/usr/bin/env node
+"use strict";
+
+/**
+ * hizardry Local Web / WebSocket UI Bridge Server
+ * - Zero external npm dependencies (Node.js standard library only)
+ * - Serves 2D GUI frontend (web/public), Engine RTP (/res), and scenario assets
+ * - Bridges browser WebSocket (/ws) and HTTP JSON-RPC (/api/rpc) to `hizardry-exe --ui-bridge`
+ */
+
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const { spawn } = require("child_process");
+
+const ROOT_DIR = path.resolve(__dirname, "..");
+const PUBLIC_DIR = path.join(__dirname, "public");
+const RES_DIR = path.join(ROOT_DIR, "res");
+const SCENARIOS_DIR = path.join(ROOT_DIR, "scenarios");
+
+function parseArg(flag, fallback) {
+  const idx = process.argv.indexOf(flag);
+  if (idx !== -1 && idx + 1 < process.argv.length) return process.argv[idx + 1];
+  return fallback;
+}
+
+const PORT = parseInt(parseArg("--port", process.env.HIZARDRY_GUI_PORT || "8780"), 10);
+const DEFAULT_SCENARIO = parseArg("--scenario", null);
+const DEFAULT_KEY = parseArg("--key", null);
+
+// ============================================================================
+// Locate hizardry-exe binary
+// ============================================================================
+
+function findHizardryExe() {
+  const explicit = parseArg("--exe", process.env.HIZARDRY_EXE || null);
+  if (explicit && fs.existsSync(explicit)) return explicit;
+
+  const exeName = process.platform === "win32" ? "hizardry-exe.exe" : "hizardry-exe";
+  const localBin = path.join(ROOT_DIR, "bin", exeName);
+  if (fs.existsSync(localBin)) return localBin;
+
+  const installDir = path.join(ROOT_DIR, ".stack-work", "install");
+  if (fs.existsSync(installDir)) {
+    const candidates = [];
+    function walk(dir, depth) {
+      if (depth > 4) return;
+      let entries;
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const e of entries) {
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) walk(full, depth + 1);
+        else if (e.name === exeName) {
+          try {
+            const st = fs.statSync(full);
+            candidates.push({ path: full, mtime: st.mtimeMs });
+          } catch {}
+        }
+      }
+    }
+    walk(installDir, 0);
+    candidates.sort((a, b) => b.mtime - a.mtime);
+    if (candidates.length > 0) return candidates[0].path;
+  }
+  return exeName;
+}
+
+const HIZARDRY_EXE = findHizardryExe();
+
+// ============================================================================
+// Scenario Discovery
+// ============================================================================
+
+function listScenarios() {
+  const list = [
+    {
+      id: "builtin",
+      name: "Echoes of the Endless (Built-in)",
+      path: null,
+      encrypted: false,
+      uiModes: ["cui"],
+      description: "内蔵シナリオ1『忘却の星鐘』（現行CUI宣言・2Dプレビュー対応）"
+    }
+  ];
+
+  if (!fs.existsSync(SCENARIOS_DIR)) return list;
+  let entries;
+  try { entries = fs.readdirSync(SCENARIOS_DIR, { withFileTypes: true }); } catch { return list; }
+
+  for (const e of entries) {
+    const relPath = path.join("scenarios", e.name).replace(/\\/g, "/");
+    const fullPath = path.join(SCENARIOS_DIR, e.name);
+    if (e.isDirectory()) {
+      const metaPath = path.join(fullPath, "scenario.json");
+      if (fs.existsSync(metaPath)) {
+        try {
+          const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+          list.push({
+            id: meta.id || e.name,
+            name: meta.id || e.name,
+            path: relPath,
+            encrypted: false,
+            uiModes: (meta.capabilities && meta.capabilities.uiModes) || ["cui"],
+            description: `外部シナリオパック (${relPath})`
+          });
+        } catch {
+          list.push({
+            id: e.name,
+            name: e.name,
+            path: relPath,
+            encrypted: false,
+            uiModes: ["cui"],
+            description: `外部シナリオパック (${relPath})`
+          });
+        }
+      }
+    } else if (e.isFile() && e.name.toLowerCase().endsWith(".hizpack")) {
+      const base = e.name.replace(/\.hizpack$/i, "");
+      list.push({
+        id: base,
+        name: `${base} (.hizpack)`,
+        path: relPath,
+        encrypted: true,
+        uiModes: ["cui", "gui2d", "gui3d"],
+        description: `暗号化シナリオアーカイブ (${relPath})`
+      });
+    }
+  }
+  return list;
+}
+
+// ============================================================================
+// Haskell Bridge Process Wrapper (Newline-delimited JSON-RPC 2.0 over stdio)
+// ============================================================================
+
+class HaskellBridge {
+  constructor(scenarioPath = null, packKey = null) {
+    this.scenarioPath = scenarioPath;
+    this.packKey = packKey;
+    this.nextId = 1;
+    this.pending = new Map();
+    this.buffer = "";
+    this.closed = false;
+
+    const args = ["--ui-bridge"];
+    if (scenarioPath) args.push("--scenario", scenarioPath);
+    if (packKey) args.push("--key", packKey);
+
+    this.proc = spawn(HIZARDRY_EXE, args, {
+      cwd: ROOT_DIR,
+      stdio: ["pipe", "pipe", "pipe"]
+    });
+
+    this.proc.stdout.setEncoding("utf8");
+    this.proc.stdout.on("data", (chunk) => {
+      this.buffer += chunk;
+      let idx;
+      while ((idx = this.buffer.indexOf("\n")) >= 0) {
+        const line = this.buffer.slice(0, idx).trim();
+        this.buffer = this.buffer.slice(idx + 1);
+        if (!line) continue;
+        try {
+          const msg = JSON.parse(line);
+          if (msg.id != null && this.pending.has(msg.id)) {
+            const { resolve, reject } = this.pending.get(msg.id);
+            this.pending.delete(msg.id);
+            if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+            else resolve(msg.result);
+          }
+        } catch (err) {
+          console.error("[bridge] JSON parse error:", err.message, line.slice(0, 120));
+        }
+      }
+    });
+
+    this.proc.stderr.setEncoding("utf8");
+    this.proc.stderr.on("data", (chunk) => {
+      const txt = chunk.trim();
+      if (txt) console.error("[hizardry-exe stderr]", txt);
+    });
+
+    this.proc.on("exit", (code, sig) => {
+      this.closed = true;
+      for (const [, { reject }] of this.pending) {
+        reject(new Error(`Bridge exited (code=${code}, sig=${sig})`));
+      }
+      this.pending.clear();
+    });
+  }
+
+  rpc(method, params = {}) {
+    if (this.closed) return Promise.reject(new Error("Bridge process is closed"));
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      const payload = JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n";
+      this.proc.stdin.write(payload, "utf8");
+    });
+  }
+
+  close() {
+    if (!this.closed) {
+      this.closed = true;
+      try { this.proc.kill(); } catch {}
+    }
+  }
+}
+
+// ============================================================================
+// Pure RFC 6455 WebSocket Implementation (Zero External Dependencies)
+// ============================================================================
+
+const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+
+function wsEncodeFrame(opcode, payloadBuf) {
+  const len = payloadBuf.length;
+  let header;
+  if (len < 126) {
+    header = Buffer.alloc(2);
+    header[0] = 0x80 | (opcode & 0x0f);
+    header[1] = len;
+  } else if (len < 65536) {
+    header = Buffer.alloc(4);
+    header[0] = 0x80 | (opcode & 0x0f);
+    header[1] = 126;
+    header.writeUInt16BE(len, 2);
+  } else {
+    header = Buffer.alloc(10);
+    header[0] = 0x80 | (opcode & 0x0f);
+    header[1] = 127;
+    header.writeBigUInt64BE(BigInt(len), 2);
+  }
+  return Buffer.concat([header, payloadBuf]);
+}
+
+function attachWebSocket(req, socket, head, onConnection) {
+  const key = req.headers["sec-websocket-key"];
+  if (!key) {
+    socket.destroy();
+    return;
+  }
+  const accept = crypto.createHash("sha1").update(key + WS_GUID).digest("base64");
+  socket.write(
+    "HTTP/1.1 101 Switching Protocols\r\n" +
+    "Upgrade: websocket\r\n" +
+    "Connection: Upgrade\r\n" +
+    `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
+  );
+
+  let buf = head && head.length > 0 ? Buffer.from(head) : Buffer.alloc(0);
+  let closed = false;
+  let msgHandler = null;
+  let closeHandler = null;
+
+  const ws = {
+    sendJson(obj) {
+      if (closed || socket.destroyed) return;
+      const data = Buffer.from(JSON.stringify(obj), "utf8");
+      socket.write(wsEncodeFrame(0x1, data));
+    },
+    onMessage(fn) { msgHandler = fn; },
+    onClose(fn) { closeHandler = fn; },
+    close() {
+      if (closed) return;
+      closed = true;
+      try { socket.write(wsEncodeFrame(0x8, Buffer.alloc(0))); } catch {}
+      try { socket.end(); } catch {}
+    }
+  };
+
+  function processBuffer() {
+    while (buf.length >= 2) {
+      const b0 = buf[0];
+      const b1 = buf[1];
+      const opcode = b0 & 0x0f;
+      const masked = (b1 & 0x80) !== 0;
+      let payloadLen = b1 & 0x7f;
+      let offset = 2;
+
+      if (payloadLen === 126) {
+        if (buf.length < offset + 2) return;
+        payloadLen = buf.readUInt16BE(offset);
+        offset += 2;
+      } else if (payloadLen === 127) {
+        if (buf.length < offset + 8) return;
+        payloadLen = Number(buf.readBigUInt64BE(offset));
+        offset += 8;
+      }
+
+      let maskKey = null;
+      if (masked) {
+        if (buf.length < offset + 4) return;
+        maskKey = buf.subarray(offset, offset + 4);
+        offset += 4;
+      }
+
+      if (buf.length < offset + payloadLen) return;
+      const payload = Buffer.from(buf.subarray(offset, offset + payloadLen));
+      buf = buf.subarray(offset + payloadLen);
+
+      if (masked && maskKey) {
+        for (let i = 0; i < payload.length; i++) {
+          payload[i] ^= maskKey[i & 3];
+        }
+      }
+
+      if (opcode === 0x8) {
+        closed = true;
+        if (closeHandler) closeHandler();
+        socket.end();
+        return;
+      } else if (opcode === 0x9) {
+        // Ping -> Pong
+        socket.write(wsEncodeFrame(0xA, payload));
+      } else if (opcode === 0x1) {
+        if (msgHandler) msgHandler(payload.toString("utf8"));
+      }
+    }
+  }
+
+  socket.on("data", (chunk) => {
+    buf = Buffer.concat([buf, chunk]);
+    processBuffer();
+  });
+  socket.on("close", () => {
+    if (!closed) {
+      closed = true;
+      if (closeHandler) closeHandler();
+    }
+  });
+  socket.on("error", () => {
+    if (!closed) {
+      closed = true;
+      if (closeHandler) closeHandler();
+    }
+  });
+
+  onConnection(ws);
+  if (buf.length > 0) processBuffer();
+}
+
+// ============================================================================
+// HTTP Static & Asset File Server
+// ============================================================================
+
+const MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".css":  "text/css; charset=utf-8",
+  ".js":   "application/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".jpg":  "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png":  "image/png",
+  ".webp": "image/webp",
+  ".svg":  "image/svg+xml",
+  ".mp3":  "audio/mpeg",
+  ".ogg":  "audio/ogg",
+  ".wav":  "audio/wav",
+  ".txt":  "text/plain; charset=utf-8"
+};
+
+function serveFileSafe(baseDir, relPath, req, res) {
+  const cleanRel = decodeURIComponent(relPath).replace(/^\/+/, "");
+  const resolved = path.resolve(baseDir, cleanRel);
+  if (!resolved.startsWith(path.resolve(baseDir))) {
+    res.writeHead(403);
+    res.end("Forbidden");
+    return;
+  }
+  fs.stat(resolved, (err, stat) => {
+    if (err || !stat.isFile()) {
+      res.writeHead(404);
+      res.end("Not Found");
+      return;
+    }
+    const ext = path.extname(resolved).toLowerCase();
+    const mime = MIME_TYPES[ext] || "application/octet-stream";
+
+    // Support Range requests for smooth HTML5 Audio playback/looping
+    const range = req.headers.range;
+    if (range) {
+      const m = /^bytes=(\d*)-(\d*)$/.exec(range);
+      if (m) {
+        const start = m[1] ? parseInt(m[1], 10) : 0;
+        const end = m[2] ? Math.min(parseInt(m[2], 10), stat.size - 1) : stat.size - 1;
+        res.writeHead(206, {
+          "Content-Type": mime,
+          "Content-Range": `bytes ${start}-${end}/${stat.size}`,
+          "Accept-Ranges": "bytes",
+          "Content-Length": end - start + 1
+        });
+        fs.createReadStream(resolved, { start, end }).pipe(res);
+        return;
+      }
+    }
+
+    res.writeHead(200, {
+      "Content-Type": mime,
+      "Content-Length": stat.size,
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-cache"
+    });
+    fs.createReadStream(resolved).pipe(res);
+  });
+}
+
+// Optional shared bridge for HTTP /api/rpc testing
+let httpBridge = null;
+
+function readRequestBody(req) {
+  return new Promise((resolve, reject) => {
+    let body = "";
+    req.on("data", (c) => { body += c.toString("utf8"); });
+    req.on("end", () => resolve(body));
+    req.on("error", reject);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const urlObj = new URL(req.url, `http://127.0.0.1:${PORT}`);
+  const pathname = urlObj.pathname;
+
+  if (pathname === "/api/health") {
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ ok: true, exe: HIZARDRY_EXE, defaultScenario: DEFAULT_SCENARIO }));
+    return;
+  }
+
+  if (pathname === "/api/scenarios") {
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ scenarios: listScenarios(), defaultScenario: DEFAULT_SCENARIO }));
+    return;
+  }
+
+  if (pathname === "/api/rpc" && req.method === "POST") {
+    try {
+      const raw = await readRequestBody(req);
+      const body = JSON.parse(raw || "{}");
+      if (body.method === "ui/init") {
+        if (httpBridge) httpBridge.close();
+        const scPath = body.params && body.params.scenarioPath !== undefined
+          ? body.params.scenarioPath
+          : DEFAULT_SCENARIO;
+        const scKey = (body.params && body.params.key) || DEFAULT_KEY;
+        httpBridge = new HaskellBridge(scPath, scKey);
+      }
+      if (!httpBridge) {
+        httpBridge = new HaskellBridge(DEFAULT_SCENARIO, DEFAULT_KEY);
+      }
+      const result = await httpBridge.rpc(body.method, body.params || {});
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id ?? 1, result }));
+    } catch (err) {
+      res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ error: err.message }));
+    }
+    return;
+  }
+
+  if (pathname.startsWith("/res/")) {
+    serveFileSafe(RES_DIR, pathname.slice("/res/".length), req, res);
+    return;
+  }
+
+  if (pathname.startsWith("/scenarios/")) {
+    serveFileSafe(SCENARIOS_DIR, pathname.slice("/scenarios/".length), req, res);
+    return;
+  }
+
+  const target = pathname === "/" ? "index.html" : pathname.slice(1);
+  serveFileSafe(PUBLIC_DIR, target, req, res);
+});
+
+// ============================================================================
+// WebSocket Session Handler
+// ============================================================================
+
+server.on("upgrade", (req, socket, head) => {
+  const urlObj = new URL(req.url, `http://127.0.0.1:${PORT}`);
+  if (urlObj.pathname !== "/ws") {
+    socket.destroy();
+    return;
+  }
+
+  attachWebSocket(req, socket, head, (ws) => {
+    let bridge = null;
+
+    ws.onMessage(async (raw) => {
+      let msg;
+      try { msg = JSON.parse(raw); } catch {
+        ws.sendJson({ type: "error", message: "Invalid JSON" });
+        return;
+      }
+
+      try {
+        if (msg.type === "start") {
+          if (bridge) bridge.close();
+          const scPath = msg.scenarioPath !== undefined ? msg.scenarioPath : DEFAULT_SCENARIO;
+          const scKey = msg.key || DEFAULT_KEY;
+          bridge = new HaskellBridge(scPath, scKey);
+          const frame = await bridge.rpc("ui/init", {
+            clientUIModes: msg.clientUIModes || ["cui", "gui2d"],
+            clientInputModes: msg.clientInputModes || ["direct_key", "cursor_menu"],
+            preferredUI: msg.preferredUI || "gui2d",
+            preferredInput: msg.preferredInput || "cursor_menu",
+            language: msg.language || "JPN",
+            loadSave: Boolean(msg.loadSave),
+            seed: msg.seed
+          });
+          ws.sendJson({ type: "frame", id: msg.id, frame });
+          return;
+        }
+
+        if (!bridge) {
+          ws.sendJson({ type: "error", id: msg.id, message: "Session not started" });
+          return;
+        }
+
+        if (msg.type === "input") {
+          const frame = await bridge.rpc("ui/input", { key: String(msg.key), raw: msg.raw });
+          ws.sendJson({ type: "frame", id: msg.id, frame });
+        } else if (msg.type === "preferences") {
+          const frame = await bridge.rpc("ui/set_preferences", msg.prefs || {});
+          ws.sendJson({ type: "frame", id: msg.id, frame });
+        } else if (msg.type === "save") {
+          const frame = await bridge.rpc("ui/save_now", { slot: msg.slot || 0 });
+          ws.sendJson({ type: "frame", id: msg.id, frame });
+        } else if (msg.type === "reset") {
+          const frame = await bridge.rpc("ui/reset", {
+            loadSave: Boolean(msg.loadSave),
+            language: msg.language,
+            seed: msg.seed
+          });
+          ws.sendJson({ type: "frame", id: msg.id, frame });
+        } else if (msg.type === "rpc") {
+          const result = await bridge.rpc(msg.method, msg.params || {});
+          ws.sendJson({ type: "rpc_result", id: msg.id, result });
+        }
+      } catch (err) {
+        ws.sendJson({ type: "error", id: msg.id, message: err.message });
+      }
+    });
+
+    ws.onClose(() => {
+      if (bridge) bridge.close();
+      bridge = null;
+    });
+  });
+});
+
+process.on("SIGINT", () => {
+  if (httpBridge) httpBridge.close();
+  process.exit(0);
+});
+
+server.listen(PORT, "127.0.0.1", () => {
+  console.log(`hizardry 2D GUI Bridge listening on http://127.0.0.1:${PORT}/`);
+  console.log(`Using engine binary: ${HIZARDRY_EXE}`);
+  if (DEFAULT_SCENARIO) console.log(`Default scenario: ${DEFAULT_SCENARIO}`);
+});

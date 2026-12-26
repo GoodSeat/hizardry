@@ -6,6 +6,7 @@ module Data.Manifest
   , BgmSpec(..)
   , AudioManifest(..)
   , emptyAssetManifest
+  , defaultAssetManifest
   , defaultAudioManifest
   , resolveVisualAsset
   , resolveDungeonTheme
@@ -66,6 +67,33 @@ data AssetManifest = AssetManifest
 
 emptyAssetManifest :: AssetManifest
 emptyAssetManifest = AssetManifest Map.empty Map.empty Map.empty
+
+-- | Engine default RTP visual asset manifest matching res/backgrounds/*.jpg.
+defaultAssetManifest :: AssetManifest
+defaultAssetManifest = AssetManifest
+  { amVisuals = Map.fromList
+      [ (BgCastle,          VisualAssetEntry Nothing (Just "res/backgrounds/inCastle.jpg")        [])
+      , (BgTavern,          VisualAssetEntry Nothing (Just "res/backgrounds/inTavern.jpg")        [])
+      , (BgInn,             VisualAssetEntry Nothing (Just "res/backgrounds/inAdventuresInn.jpg") [])
+      , (BgTradingPost,     VisualAssetEntry Nothing (Just "res/backgrounds/inPost.jpg")          [])
+      , (BgTemple,          VisualAssetEntry Nothing (Just "res/backgrounds/inTemple.jpg")        [])
+      , (BgEdgeOfTown,      VisualAssetEntry Nothing (Just "res/backgrounds/inEdgeOfTown.jpg")    [])
+      , (BgTrainingGrounds, VisualAssetEntry Nothing (Just "res/backgrounds/trainingGrounds.jpg") [])
+      , (BgAnnihilation,    VisualAssetEntry Nothing (Just "res/backgrounds/annihilation.jpg")    [])
+      ]
+  , amDungeonThemes = Map.fromList
+      [ ("default", DungeonTheme
+          { dtWall     = ""
+          , dtFloor    = ""
+          , dtCeiling  = ""
+          , dtDoor     = ""
+          , dtFogColor = "#0b0d13"
+          , dtFogNear  = 1.2
+          , dtFogFar   = 5.5
+          })
+      ]
+  , amFloorThemes = Map.empty
+  }
 
 -- | Resolve a visual asset using Scenario manifest first, falling back to Engine RTP.
 resolveVisualAsset :: AssetManifest -> AssetManifest -> VisualAssetId -> Maybe VisualAssetEntry
