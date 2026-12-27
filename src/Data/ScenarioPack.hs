@@ -9,6 +9,8 @@ module Data.ScenarioPack
   , encodeHizpack
   , decodeHizpack
   , normalizeRelPath
+  , encodeBase64
+  , decodeBase64
   ) where
 
 import PreludeL
@@ -17,7 +19,8 @@ import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KM
 import qualified Data.Aeson.Types as AesonT
-import Data.Bits (xor, shiftR, shiftL, (.&.))
+import Data.Bits (xor, shiftR, shiftL, (.&.), (.|.))
+import Data.Char (toLower)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BS8
 import qualified Data.ByteString.Lazy as LBS
@@ -92,7 +95,7 @@ openHizpackStore key path = do
     Right raw -> case decodeHizpack key raw of
       Left  err   -> return $ Left err
       Right files ->
-        let normMap = Map.fromList [(normalizeRelPath k, TE.encodeUtf8 v) | (k, v) <- Map.toList files]
+        let normMap = Map.fromList [(normalizeRelPath k, decodeStoredValue v) | (k, v) <- Map.toList files]
             allKeys = sort (Map.keys normMap)
         in return $ Right PackStore
           { packRootName    = path
@@ -137,9 +140,12 @@ packDirectoryToHizpack key srcDir dstPath = do
         bsRes <- tryIOError (BS.readFile full)
         return $ case bsRes of
           Left  e  -> Left ("Failed to read " ++ full ++ ": " ++ show e)
-          Right bs -> case TE.decodeUtf8' bs of
-            Left  ue -> Left ("Non-UTF8 file " ++ r ++ ": " ++ show ue)
-            Right tx -> Right (r, tx)
+          Right bs ->
+            if isBinaryAssetFile r
+              then Right (r, T.pack (b64Prefix ++ encodeBase64 bs))
+              else case TE.decodeUtf8' bs of
+                Left  _  -> Right (r, T.pack (b64Prefix ++ encodeBase64 bs))
+                Right tx -> Right (r, tx)
       case sequence readRes of
         Left  err   -> return $ Left err
         Right pairs -> do
@@ -158,7 +164,88 @@ packDirectoryToHizpack key srcDir dstPath = do
 
 isPackableFile :: FilePath -> Bool
 isPackableFile f =
-  any (`isSuffixOf` f) [".json", ".txt", ".map", ".aa", ".md"]
+  let lf = map toLower f
+  in any (`isSuffixOf` lf)
+       [ ".json", ".txt", ".map", ".aa", ".md"
+       , ".png", ".jpg", ".jpeg", ".webp", ".svg"
+       , ".ogg", ".mp3", ".wav"
+       ]
+
+isBinaryAssetFile :: FilePath -> Bool
+isBinaryAssetFile f =
+  let lf = map toLower f
+  in any (`isSuffixOf` lf) [".png", ".jpg", ".jpeg", ".webp", ".ogg", ".mp3", ".wav"]
+
+b64Prefix :: String
+b64Prefix = "__HIZ_B64__:"
+
+decodeStoredValue :: T.Text -> BS.ByteString
+decodeStoredValue tx =
+  let s = T.unpack tx
+  in if b64Prefix `isPrefixOf` s
+       then either (const BS.empty) id (decodeBase64 (drop (length b64Prefix) s))
+       else TE.encodeUtf8 tx
+
+b64Alphabet :: String
+b64Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+encodeBase64 :: BS.ByteString -> String
+encodeBase64 = go . BS.unpack
+  where
+    atIdx i = b64Alphabet !! fromIntegral i
+    go [] = []
+    go [a] =
+      let n = fromIntegral a `shiftL` 16 :: Int
+      in [ atIdx ((n `shiftR` 18) .&. 63)
+         , atIdx ((n `shiftR` 12) .&. 63)
+         , '='
+         , '='
+         ]
+    go [a, b] =
+      let n = (fromIntegral a `shiftL` 16) .|. (fromIntegral b `shiftL` 8) :: Int
+      in [ atIdx ((n `shiftR` 18) .&. 63)
+         , atIdx ((n `shiftR` 12) .&. 63)
+         , atIdx ((n `shiftR`  6) .&. 63)
+         , '='
+         ]
+    go (a:b:c:rest) =
+      let n = (fromIntegral a `shiftL` 16) .|. (fromIntegral b `shiftL` 8) .|. fromIntegral c :: Int
+      in atIdx ((n `shiftR` 18) .&. 63)
+       : atIdx ((n `shiftR` 12) .&. 63)
+       : atIdx ((n `shiftR`  6) .&. 63)
+       : atIdx (n .&. 63)
+       : go rest
+
+decodeBase64 :: String -> Either String BS.ByteString
+decodeBase64 raw = BS.pack <$> go (filter (\c -> c /= '\n' && c /= '\r' && c /= ' ') raw)
+  where
+    valOf c
+      | c >= 'A' && c <= 'Z' = Just (fromEnum c - fromEnum 'A')
+      | c >= 'a' && c <= 'z' = Just (fromEnum c - fromEnum 'a' + 26)
+      | c >= '0' && c <= '9' = Just (fromEnum c - fromEnum '0' + 52)
+      | c == '+'             = Just 62
+      | c == '/'             = Just 63
+      | otherwise            = Nothing
+    go [] = Right []
+    go (c1:c2:'=':'=':rest) = case (valOf c1, valOf c2) of
+      (Just v1, Just v2) ->
+        let n = (v1 `shiftL` 18) .|. (v2 `shiftL` 12)
+        in (fromIntegral ((n `shiftR` 16) .&. 0xff) :) <$> go rest
+      _ -> Left "Invalid base64 character"
+    go (c1:c2:c3:'=':rest) = case (valOf c1, valOf c2, valOf c3) of
+      (Just v1, Just v2, Just v3) ->
+        let n = (v1 `shiftL` 18) .|. (v2 `shiftL` 12) .|. (v3 `shiftL` 6)
+        in (\xs -> fromIntegral ((n `shiftR` 16) .&. 0xff)
+                 : fromIntegral ((n `shiftR`  8) .&. 0xff) : xs) <$> go rest
+      _ -> Left "Invalid base64 character"
+    go (c1:c2:c3:c4:rest) = case (valOf c1, valOf c2, valOf c3, valOf c4) of
+      (Just v1, Just v2, Just v3, Just v4) ->
+        let n = (v1 `shiftL` 18) .|. (v2 `shiftL` 12) .|. (v3 `shiftL` 6) .|. v4
+        in (\xs -> fromIntegral ((n `shiftR` 16) .&. 0xff)
+                 : fromIntegral ((n `shiftR`  8) .&. 0xff)
+                 : fromIntegral (n .&. 0xff) : xs) <$> go rest
+      _ -> Left "Invalid base64 character"
+    go _ = Left "Invalid base64 length"
 
 collectRelativeFiles :: FilePath -> FilePath -> IO [FilePath]
 collectRelativeFiles root rel = do

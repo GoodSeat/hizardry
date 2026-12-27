@@ -66,6 +66,25 @@ function findHizardryExe() {
   return exeName;
 }
 
+function prepareRunnableExe(srcExe) {
+  if (process.platform !== "win32" || !fs.existsSync(srcExe)) return srcExe;
+  try {
+    const shadowDir = path.join(ROOT_DIR, ".hizardry-live", "bin");
+    fs.mkdirSync(shadowDir, { recursive: true });
+    // Best-effort cleanup of old unused shadow executables
+    for (const f of fs.readdirSync(shadowDir)) {
+      if (f.startsWith("hizardry-gui-") && f.endsWith(".exe")) {
+        try { fs.unlinkSync(path.join(shadowDir, f)); } catch {}
+      }
+    }
+    const dst = path.join(shadowDir, `hizardry-gui-${process.pid}-${Date.now()}.exe`);
+    fs.copyFileSync(srcExe, dst);
+    return dst;
+  } catch {
+    return srcExe;
+  }
+}
+
 const HIZARDRY_EXE = findHizardryExe();
 
 // ============================================================================
@@ -147,7 +166,8 @@ class HaskellBridge {
     if (scenarioPath) args.push("--scenario", scenarioPath);
     if (packKey) args.push("--key", packKey);
 
-    this.proc = spawn(HIZARDRY_EXE, args, {
+    this.runExe = prepareRunnableExe(HIZARDRY_EXE);
+    this.proc = spawn(this.runExe, args, {
       cwd: ROOT_DIR,
       stdio: ["pipe", "pipe", "pipe"]
     });
@@ -182,6 +202,9 @@ class HaskellBridge {
 
     this.proc.on("exit", (code, sig) => {
       this.closed = true;
+      if (this.runExe && this.runExe !== HIZARDRY_EXE) {
+        try { fs.unlinkSync(this.runExe); } catch {}
+      }
       for (const [, { reject }] of this.pending) {
         reject(new Error(`Bridge exited (code=${code}, sig=${sig})`));
       }
@@ -407,8 +430,9 @@ function serveFileSafe(baseDir, relPath, req, res) {
   });
 }
 
-// Optional shared bridge for HTTP /api/rpc testing
+// Optional shared bridge for HTTP /api/rpc testing + active bridge for /api/pack-asset/*
 let httpBridge = null;
+let activePackBridge = null;
 
 function readRequestBody(req) {
   return new Promise((resolve, reject) => {
@@ -450,12 +474,55 @@ const server = http.createServer(async (req, res) => {
       if (!httpBridge) {
         httpBridge = new HaskellBridge(DEFAULT_SCENARIO, DEFAULT_KEY);
       }
+      activePackBridge = httpBridge;
       const result = await httpBridge.rpc(body.method, body.params || {});
       res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
       res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id ?? 1, result }));
     } catch (err) {
       res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
       res.end(JSON.stringify({ error: err.message }));
+    }
+    return;
+  }
+
+  if (pathname.startsWith("/api/pack-asset/")) {
+    const relPath = decodeURIComponent(pathname.slice("/api/pack-asset/".length));
+    const b = activePackBridge || httpBridge;
+    if (!b || b.closed) {
+      res.writeHead(404);
+      res.end("No active scenario pack session");
+      return;
+    }
+    try {
+      const asset = await b.rpc("ui/asset", { path: relPath });
+      const data = Buffer.from(asset.dataBase64 || "", "base64");
+      const mime = asset.mime || "application/octet-stream";
+      const range = req.headers.range;
+      if (range) {
+        const m = /^bytes=(\d*)-(\d*)$/.exec(range);
+        if (m) {
+          const start = m[1] ? parseInt(m[1], 10) : 0;
+          const end = m[2] ? Math.min(parseInt(m[2], 10), data.length - 1) : data.length - 1;
+          res.writeHead(206, {
+            "Content-Type": mime,
+            "Content-Range": `bytes ${start}-${end}/${data.length}`,
+            "Accept-Ranges": "bytes",
+            "Content-Length": end - start + 1
+          });
+          res.end(data.subarray(start, end + 1));
+          return;
+        }
+      }
+      res.writeHead(200, {
+        "Content-Type": mime,
+        "Content-Length": data.length,
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "no-store"
+      });
+      res.end(data);
+    } catch (err) {
+      res.writeHead(404);
+      res.end(err.message || "Asset not found");
     }
     return;
   }
@@ -501,6 +568,7 @@ server.on("upgrade", (req, socket, head) => {
           const scPath = msg.scenarioPath !== undefined ? msg.scenarioPath : DEFAULT_SCENARIO;
           const scKey = msg.key || DEFAULT_KEY;
           bridge = new HaskellBridge(scPath, scKey);
+          activePackBridge = bridge;
           const frame = await bridge.rpc("ui/init", {
             clientUIModes: msg.clientUIModes || ["cui", "gui2d"],
             clientInputModes: msg.clientInputModes || ["direct_key", "cursor_menu"],
@@ -545,6 +613,7 @@ server.on("upgrade", (req, socket, head) => {
     });
 
     ws.onClose(() => {
+      if (activePackBridge === bridge) activePackBridge = null;
       if (bridge) bridge.close();
       bridge = null;
     });

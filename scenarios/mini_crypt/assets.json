@@ -1,7 +1,7 @@
 {
   "backgrounds": {
     "castle": { "image": "res/backgrounds/inCastle.jpg" },
-    "tavern": { "image": "res/backgrounds/tavern.jpg" }
+    "tavern": { "image": "res/backgrounds/inTavern.jpg" }
   },
   "dungeonThemes": {
     "crypt_stone": {

@@ -4,6 +4,7 @@ module Data.ScenarioLoader
   , loadScenarioFromPath
   , loadScenarioFromStore
   , validateScenarioData
+  , resolveScenarioPic
   ) where
 
 import PreludeL
@@ -15,12 +16,16 @@ import qualified Data.Aeson.KeyMap as KM
 import qualified Data.Aeson.Types as AesonT
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as LBS
-import Data.List (isSuffixOf, sortOn)
+import Data.Char (toLower)
+import Data.List (isPrefixOf, isSuffixOf, sortOn)
 import qualified Data.Map as Map
 import Data.Maybe (fromMaybe)
 import qualified Data.Set as Set
 import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
 import Text.Read (readMaybe)
+
+import Control.CUI (Craphic, clip, diff, fromTextsA, translate, xor)
 
 import Data.Formula (Formula, parse')
 import Data.Primitive
@@ -47,8 +52,52 @@ data LoadedScenario = LoadedScenario
   , loadedInitWorld     :: !InitWorld
   , loadedAssetManifest :: !AssetManifest
   , loadedAudioManifest :: !AudioManifest
+  , loadedPackStore     :: !PackStore
+  , loadedPictureAAs    :: !(Map.Map PictureID Craphic)
   , loadedWarnings      :: ![String]
   }
+
+-- | Resolve a PictureInf for CUI rendering:
+--   checks scenario-local `pictures/<id>.txt` first, then falls back to engine built-in AA.
+resolveScenarioPic :: Map.Map PictureID Craphic
+                   -> (PictureInf -> Craphic)
+                   -> Maybe PictureInf
+                   -> Craphic
+resolveScenarioPic _      _        Nothing   = mempty
+resolveScenarioPic custom fallback (Just pi0) = go pi0
+  where
+    go Null              = mempty
+    go p@(Single pid)    = fromMaybe (fallback p) (Map.lookup pid custom)
+    go (Trans dx dy p)   = translate (dx, dy) (go p)
+    go (Xor  p1 p2)      = xor  (go p1) (go p2)
+    go (Clip p1 p2)      = clip (go p1) (go p2)
+    go (Diff p1 p2)      = diff (go p1) (go p2)
+    go (List [])         = mempty
+    go (List (p:ps))     = go p <> go (List ps)
+
+-- | Load convention-based ASCII art files `pictures/<id>.txt` from a PackStore.
+loadConventionPictureAAs :: PackStore -> IO (Map.Map PictureID Craphic)
+loadConventionPictureAAs store = do
+  files <- packListFiles store "pictures/"
+  entries <- forM files $ \f -> do
+    let lf = map toLower f
+    if ".txt" `isSuffixOf` lf
+      then
+        let base = takeWhile (/= '.') (drop (length ("pictures/" :: String)) f)
+        in case readMaybe base :: Maybe Int of
+          Nothing  -> return Nothing
+          Just pid -> do
+            res <- packReadFile store f
+            return $ case res of
+              Left  _  -> Nothing
+              Right bs -> case TE.decodeUtf8' bs of
+                Left  _  -> Nothing
+                Right tx ->
+                  let ls = map (filter (/= '\r')) (lines (T.unpack tx))
+                      ls' = (if length ls < 40 then replicate (40 - length ls) "" else []) ++ ls
+                  in Just (PictureID pid, fromTextsA ' ' 'w' ls')
+      else return Nothing
+  return $ Map.fromList [ kv | Just kv <- entries ]
 
 loadScenarioFromPath :: GameMachine -> String -> FilePath -> IO (Either String LoadedScenario)
 loadScenarioFromPath homeMachine packKey path = do
@@ -70,6 +119,7 @@ loadScenarioFromStore homeMachine store = do
   eAudio    <- readJsonOptional store "audio.json"
   mazeFiles <- filter (".json" `isSuffixOf`) <$> packListFiles store "mazes/"
   eMazes    <- sequence <$> mapM (readJsonRequired store) mazeFiles
+  customAAs <- loadConventionPictureAAs store
 
   let parsed = do
         scMeta  <- eScenario >>= parseWith "scenario.json" parseScenarioMeta
@@ -167,6 +217,8 @@ loadScenarioFromStore homeMachine store = do
           , loadedInitWorld     = initW
           , loadedAssetManifest = assetM
           , loadedAudioManifest = audioM
+          , loadedPackStore     = store
+          , loadedPictureAAs    = customAAs
           , loadedWarnings      = warns
           }
   return parsed

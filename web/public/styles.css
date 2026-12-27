@@ -270,10 +270,26 @@ html, body {
 }
 
 .enemy-card-img {
-  max-width: 180px;
-  max-height: 140px;
+  max-width: 170px;
+  max-height: 150px;
+  object-fit: contain;
   margin-top: 6px;
   border-radius: 4px;
+  border: 1px solid rgba(230, 194, 120, 0.35);
+  background: #040508;
+}
+
+.pic-img {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  max-width: 220px;
+  max-height: 220px;
+  object-fit: contain;
+  border: 1px solid var(--border-gold);
+  border-radius: 6px;
+  background: rgba(6, 7, 11, 0.92);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.75);
 }
 
 .pic-ascii {

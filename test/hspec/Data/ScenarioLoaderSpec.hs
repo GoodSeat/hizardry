@@ -104,3 +104,20 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
           scenarioName (loadedScenario ls) `shouldBe` "MiniCrypt"
           loadedWarnings ls `shouldBe` []
           Map.size (enemies (loadedScenario ls)) `shouldBe` 4
+
+    it "round-trips binary assets (PNG/JPG) losslessly inside encrypted .hizpack via base64" $ do
+      let sampleBytes = BS.pack [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff, 0xfe, 0x42]
+          encoded = encodeBase64 sampleBytes
+      decodeBase64 encoded `shouldBe` Right sampleBytes
+      let files = Map.fromList [("pictures/1306.png", T.pack ("__HIZ_B64__:" ++ encoded))]
+          blob = encodeHizpack defaultPackKey 0x9988776655443322 files
+          tmpPack = "binary_asset.spec.hizpack"
+      BS.writeFile tmpPack blob
+      stRes <- openHizpackStore defaultPackKey tmpPack
+      ex <- doesFileExist tmpPack
+      if ex then removeFile tmpPack else return ()
+      case stRes of
+        Left err -> expectationFailure err
+        Right st -> do
+          r <- packReadFile st "pictures/1306.png"
+          r `shouldBe` Right sampleBytes

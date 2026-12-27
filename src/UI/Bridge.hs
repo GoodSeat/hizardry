@@ -1,5 +1,6 @@
 module UI.Bridge
   ( BridgeConfig(..)
+  , BridgeScenarioData(..)
   , BridgeSession(..)
   , runUiBridge
   , initBridgeSession
@@ -8,13 +9,15 @@ module UI.Bridge
   , buildMazeViewJson
   , parseClientInput
   , resolvePlaceBackground
+  , resolvePictureImageUrl
+  , primaryPictureId
   ) where
 
 import PreludeL
 import Control.Monad (void, when)
-import Data.Char (toUpper)
+import Data.Char (toLower, toUpper)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
-import Data.List (isInfixOf)
+import Data.List (find, isInfixOf, isPrefixOf, isSuffixOf)
 import qualified Data.Map as Map
 import Data.Maybe (fromMaybe)
 import System.Directory (createDirectoryIfMissing, doesFileExist)
@@ -51,6 +54,8 @@ import Data.Maze
 import Data.PlayEvent
 import Data.Primitive
 import Data.SaveData (loadWorldJson, saveWorldJson)
+import Data.ScenarioLoader (resolveScenarioPic)
+import Data.ScenarioPack (PackStore(..), encodeBase64, normalizeRelPath)
 import Data.World
 import Engine.GameAuto
   ( GameMachine
@@ -82,9 +87,18 @@ import MCP.Serialize
 -- Configuration & Session State
 -- ==========================================================================
 
+data BridgeScenarioData = BridgeScenarioData
+  { bsdScenario      :: !Scenario
+  , bsdInitWorld     :: !InitWorld
+  , bsdAssetManifest :: !AssetManifest
+  , bsdAudioManifest :: !AudioManifest
+  , bsdPackStore     :: !(Maybe PackStore)
+  , bsdPictureAAs    :: !(Map.Map PictureID Craphic)
+  }
+
 data BridgeConfig = BridgeConfig
-  { bcInitScenario  :: IO (Scenario, InitWorld, AssetManifest, AudioManifest)
-  , bcPicOf         :: Maybe PictureInf -> Craphic
+  { bcInitScenario  :: IO BridgeScenarioData
+  , bcPicOf         :: PictureInf -> Craphic
   , bcScenarioPath  :: !(Maybe FilePath)
   , bcSaveDir       :: !FilePath
   , bcServerVer     :: !String
@@ -95,6 +109,8 @@ data BridgeSession = BridgeSession
   , bsInitWorld      :: !InitWorld
   , bsAssetManifest  :: !AssetManifest
   , bsAudioManifest  :: !AudioManifest
+  , bsPackStore      :: !(Maybe PackStore)
+  , bsPictureAAs     :: !(Map.Map PictureID Craphic)
   , bsWorld          :: !World
   , bsCurrentEvent   :: !Event
   , bsNextFn         :: !(Input -> GameMachine)
@@ -167,7 +183,11 @@ initBridgeSession :: BridgeConfig
                   -> Maybe Language
                   -> IO BridgeSession
 initBridgeSession cfg clientUIs clientIns mSeed tryLoad mLang = do
-  (s, iw, am, audM) <- bcInitScenario cfg
+  bsd <- bcInitScenario cfg
+  let s    = bsdScenario bsd
+      iw   = bsdInitWorld bsd
+      am   = bsdAssetManifest bsd
+      audM = bsdAudioManifest bsd
   seed <- maybe randomIO return mSeed
   let wBase = initWorld iw seed False
   wLoaded <- if tryLoad
@@ -193,6 +213,8 @@ initBridgeSession cfg clientUIs clientIns mSeed tryLoad mLang = do
         , bsInitWorld     = iw
         , bsAssetManifest = am
         , bsAudioManifest = audM
+        , bsPackStore     = bsdPackStore bsd
+        , bsPictureAAs    = bsdPictureAAs bsd
         , bsWorld         = w1
         , bsCurrentEvent  = None
         , bsNextFn        = const startMachine
@@ -359,6 +381,26 @@ handleRpc cfg sessRef req = do
       frame <- serializeUiFrame cfg sess
       return (rpcOk reqId frame)
 
+    "ui/asset" -> do
+      mSess <- readIORef sessRef
+      case mSess >>= bsPackStore of
+        Nothing -> return (rpcErr reqId (-32004) "No external scenario pack is loaded.")
+        Just store -> case jLookupStr "path" params of
+          Nothing -> return (rpcErr reqId (-32602) "Missing 'path' parameter.")
+          Just rawPath -> do
+            let rel = normalizeRelPath rawPath
+            if ".." `isInfixOf` rel
+              then return (rpcErr reqId (-32602) "Invalid asset path.")
+              else do
+                res <- packReadFile store rel
+                case res of
+                  Left  err -> return (rpcErr reqId (-32004) err)
+                  Right bs  -> return $ rpcOk reqId $ JObj
+                    [ "path"       .= JStr rel
+                    , "mime"       .= JStr (guessMimeType rel)
+                    , "dataBase64" .= JStr (encodeBase64 bs)
+                    ]
+
     _ -> return (rpcErr reqId (-32601) ("Unknown method: " ++ method))
 
 applyOptionalPrefs :: JValue -> BridgeSession -> BridgeSession
@@ -444,22 +486,23 @@ inputModeTag CursorMenu = "cursor_menu"
 
 serializeUiFrame :: BridgeConfig -> BridgeSession -> IO JValue
 serializeUiFrame cfg sess = do
-  let s    = bsScenario sess
-      w    = bsWorld sess
-      ev   = bsCurrentEvent sess
-      am   = bsAssetManifest sess
-      audM = bsAudioManifest sess
-      caps = scenarioCapabilities (scenarioOption s)
-      opt  = worldOption w
+  let s      = bsScenario sess
+      w      = bsWorld sess
+      ev     = bsCurrentEvent sess
+      am     = bsAssetManifest sess
+      audM   = bsAudioManifest sess
+      mStore = bsPackStore sess
+      picFn  = resolveScenarioPic (bsPictureAAs sess) (bcPicOf cfg)
+      caps   = scenarioCapabilities (scenarioOption s)
+      opt    = worldOption w
       activeUI    = resolveUIMode    caps (bsClientUIs sess)    (preferredUI opt)
       activeInput = resolveInputMode caps (bsClientInputs sess) (preferredInput opt)
-      bgAsset     = resolvePlaceBackground am (place w)
-      (bgmJ, seJ) = resolveAudioFrame audM (place w) ev
       mazeJ       = buildMazeViewJson s w am ev
-      picAscii    = case ev of
-        General d        -> renderPicAscii cfg (picture d)
-        ShowStatus _ _ d -> renderPicAscii cfg (picture d)
+      mEventPic   = case ev of
+        General d        -> picture d
+        ShowStatus _ _ d -> picture d
         _                -> Nothing
+      picAscii    = renderPicAscii picFn mEventPic
       statusJ     = case ev of
         ShowStatus cid his _ ->
           case Map.lookup cid (allCharacters w) of
@@ -469,8 +512,15 @@ serializeUiFrame cfg sess = do
               ]
             Nothing -> JNull
         _ -> JNull
-      enemyVisJ   = serializeEnemyVisuals cfg am w (place w)
-  cuiScreen <- renderEventText s (bcPicOf cfg) ev w
+  bgAsset0 <- case resolvePlaceBackground am (place w) of
+    Nothing -> return Nothing
+    Just p  -> Just <$> resolveAssetUrl mStore (bcScenarioPath cfg) p
+  picImagePath <- case mEventPic of
+    Nothing -> return Nothing
+    Just pi0 -> resolvePictureImageUrl mStore (bcScenarioPath cfg) pi0
+  (bgmJ, seJ) <- resolveAudioFrame mStore (bcScenarioPath cfg) audM (place w) ev
+  enemyVisJ   <- serializeEnemyVisuals picFn mStore (bcScenarioPath cfg) am w (place w)
+  cuiScreen   <- renderEventText s picFn ev w
   return $ JObj
     [ "protocolVersion" .= jIntVal 1
     , "serverVersion"   .= JStr (bcServerVer cfg)
@@ -492,27 +542,106 @@ serializeUiFrame cfg sess = do
         , "activeInput" .= JStr (inputModeTag activeInput)
         , "cuiOnly"     .= JBool (supportedUIModes caps == [UICui])
         ]
-    , "event"        .= serializeEvent ev
-    , "pictureAscii" .= jMaybe JStr picAscii
-    , "cuiScreen"    .= JStr cuiScreen
-    , "world"        .= serializeWorld s w
-    , "mazeView"     .= mazeJ
-    , "statusScreen" .= statusJ
-    , "visual"       .= JObj
-        [ "backgroundPath" .= jMaybe JStr bgAsset
+    , "event"            .= serializeEvent ev
+    , "pictureAscii"     .= jMaybe JStr picAscii
+    , "pictureImagePath" .= jMaybe JStr picImagePath
+    , "cuiScreen"        .= JStr cuiScreen
+    , "world"            .= serializeWorld s w
+    , "mazeView"         .= mazeJ
+    , "statusScreen"     .= statusJ
+    , "visual"           .= JObj
+        [ "backgroundPath" .= jMaybe JStr bgAsset0
         , "enemyVisuals"   .= enemyVisJ
         ]
-    , "audio"        .= JObj
+    , "audio"            .= JObj
         [ "bgm" .= bgmJ
         , "se"  .= seJ
         ]
     ]
 
-renderPicAscii :: BridgeConfig -> Maybe PictureInf -> Maybe String
-renderPicAscii _ Nothing = Nothing
-renderPicAscii cfg mp =
-  let txt = craphicToText (40, 22) (bcPicOf cfg mp)
+renderPicAscii :: (Maybe PictureInf -> Craphic) -> Maybe PictureInf -> Maybe String
+renderPicAscii _     Nothing = Nothing
+renderPicAscii picFn mp =
+  let txt = craphicToText (40, 22) (picFn mp)
   in if null (filter (\c -> c /= ' ' && c /= '\n') txt) then Nothing else Just txt
+
+-- | Extract primary PictureID from a PictureInf tree for convention-based GUI image lookup.
+primaryPictureId :: PictureInf -> Maybe PictureID
+primaryPictureId (Single pid)  = Just pid
+primaryPictureId (Trans _ _ p) = primaryPictureId p
+primaryPictureId (List (p:_))  = primaryPictureId p
+primaryPictureId _             = Nothing
+
+imageExts :: [String]
+imageExts = [".png", ".webp", ".jpg", ".jpeg"]
+
+audioExts :: [String]
+audioExts = [".ogg", ".mp3", ".wav"]
+
+guessMimeType :: FilePath -> String
+guessMimeType fp =
+  let lf = map toLower fp
+  in if ".png"  `isSuffixOf` lf then "image/png"
+     else if ".jpg"  `isSuffixOf` lf || ".jpeg" `isSuffixOf` lf then "image/jpeg"
+     else if ".webp" `isSuffixOf` lf then "image/webp"
+     else if ".svg"  `isSuffixOf` lf then "image/svg+xml"
+     else if ".ogg"  `isSuffixOf` lf then "audio/ogg"
+     else if ".mp3"  `isSuffixOf` lf then "audio/mpeg"
+     else if ".wav"  `isSuffixOf` lf then "audio/wav"
+     else if ".txt"  `isSuffixOf` lf then "text/plain; charset=utf-8"
+     else "application/octet-stream"
+
+-- | Turn a scenario-pack relative path into a browser-accessible URL
+--   (either `/api/pack-asset/<rel>` for encrypted .hizpack, or `<scenarioDir>/<rel>` for plain dirs).
+packRelToUrl :: PackStore -> Maybe FilePath -> FilePath -> String
+packRelToUrl store mScPath rel =
+  let normRel = normalizeRelPath rel
+  in if packIsEncrypted store
+       then "/api/pack-asset/" ++ normRel
+       else case mScPath of
+              Just sc -> normalizeRelPath sc ++ "/" ++ normRel
+              Nothing -> normRel
+
+-- | Resolve a PictureInf to a GUI image URL by Convention over Configuration:
+--   1. Scenario PackStore: `pictures/<id>.(png|webp|jpg|jpeg)`
+--   2. Engine RTP:         `res/pictures/<id>.(png|webp|jpg|jpeg)`
+--   3. Nothing (frontend automatically falls back to CUI ASCII art)
+resolvePictureImageUrl :: Maybe PackStore -> Maybe FilePath -> PictureInf -> IO (Maybe String)
+resolvePictureImageUrl mStore mScPath pi0 = case primaryPictureId pi0 of
+  Nothing -> return Nothing
+  Just (PictureID n) -> do
+    let candidates = [ "pictures/" ++ show n ++ ext | ext <- imageExts ]
+    fromStore <- case mStore of
+      Nothing -> return Nothing
+      Just store -> do
+        listed <- packListFiles store "pictures/"
+        let lowerMap = Map.fromList [(map toLower f, f) | f <- listed]
+            hit = find (`Map.member` lowerMap) (map (map toLower) candidates)
+        return $ case hit >>= (`Map.lookup` lowerMap) of
+          Just realRel -> Just (packRelToUrl store mScPath realRel)
+          Nothing      -> Nothing
+    case fromStore of
+      Just url -> return (Just url)
+      Nothing  -> findFirstExisting [ "res/pictures/" ++ show n ++ ext | ext <- imageExts ]
+
+findFirstExisting :: [FilePath] -> IO (Maybe FilePath)
+findFirstExisting []     = return Nothing
+findFirstExisting (p:ps) = do
+  ex <- doesFileExist p
+  if ex then return (Just p) else findFirstExisting ps
+
+resolveAssetUrl :: Maybe PackStore -> Maybe FilePath -> FilePath -> IO FilePath
+resolveAssetUrl mStore mScPath fp =
+  let norm = normalizeRelPath fp
+  in if "res/" `isPrefixOf` norm || "http://" `isPrefixOf` fp || "https://" `isPrefixOf` fp
+       then return norm
+       else case mStore of
+         Nothing -> return norm
+         Just store -> do
+           listed <- packListFiles store ""
+           if norm `elem` listed
+             then return (packRelToUrl store mScPath norm)
+             else return norm
 
 resolvePlaceBackground :: AssetManifest -> Place -> Maybe FilePath
 resolvePlaceBackground scM pl = do
@@ -530,21 +659,30 @@ resolvePlaceBackground scM pl = do
   entry <- resolveVisualAsset scM defaultAssetManifest vid
   vaImagePath entry
 
-serializeEnemyVisuals :: BridgeConfig -> AssetManifest -> World -> Place -> JValue
-serializeEnemyVisuals cfg scM w (InBattle _ ess) =
-  JArr [ groupVis lineNo es | (lineNo, es) <- zip [1..] ess, not (null es) ]
+serializeEnemyVisuals :: (Maybe PictureInf -> Craphic)
+                      -> Maybe PackStore
+                      -> Maybe FilePath
+                      -> AssetManifest
+                      -> World
+                      -> Place
+                      -> IO JValue
+serializeEnemyVisuals picFn mStore mScPath scM w (InBattle _ ess) =
+  JArr <$> sequence [ groupVis lineNo es | (lineNo, es) <- zip [1..] ess, not (null es) ]
   where
-    groupVis lineNo es =
+    groupVis lineNo es = do
       let lead = head es
           def  = Enemy.define lead
           det  = Enemy.determined lead
           eid  = Enemy.id lead
           vid  = if det then EnemyPicAsset eid else EnemyUnidPicAsset eid
-          mImg = resolveVisualAsset scM defaultAssetManifest vid >>= vaImagePath
           pInf = if det then Enemy.pic def else Enemy.picUndetermined def
-          aa   = renderPicAscii cfg (Just pInf)
+          aa   = renderPicAscii picFn (Just pInf)
           alive = length (filter (\e -> Enemy.hp e > 0) es)
-      in JObj
+      -- Priority: 1) explicit AssetManifest override, 2) 1-ID convention (pictures/<id>.png -> res/pictures/<id>.png)
+      mImg <- case resolveVisualAsset scM defaultAssetManifest vid >>= vaImagePath of
+        Just explicitPath -> Just <$> resolveAssetUrl mStore mScPath explicitPath
+        Nothing           -> resolvePictureImageUrl mStore mScPath pInf
+      return $ JObj
         [ "line"        .= jIntVal lineNo
         , "enemyId"     .= jIntVal (enemyID eid)
         , "displayName" .= JStr (langText w (if det then Enemy.name def else Enemy.nameUndetermined def))
@@ -554,24 +692,55 @@ serializeEnemyVisuals cfg scM w (InBattle _ ess) =
         , "imagePath"   .= jMaybe JStr mImg
         , "ascii"       .= jMaybe JStr aa
         ]
-serializeEnemyVisuals _ _ _ _ = JArr []
+serializeEnemyVisuals _ _ _ _ _ _ = return (JArr [])
 
-resolveAudioFrame :: AudioManifest -> Place -> Event -> (JValue, JValue)
-resolveAudioFrame audM pl ev =
+resolveConventionAudio :: Maybe PackStore -> Maybe FilePath -> FilePath -> IO FilePath
+resolveConventionAudio mStore mScPath fp = do
+  let norm = normalizeRelPath fp
+      hasExt = any (`isSuffixOf` map toLower norm) audioExts
+      bareKey = if "res/" `isPrefixOf` norm then drop 4 norm else norm
+  if hasExt
+    then resolveAssetUrl mStore mScPath norm
+    else do
+      -- Convention lookup: scenarios/<name>/audio/<key>.(ogg|mp3|wav) -> res/<key>.(ogg|mp3|wav)
+      fromPack <- case mStore of
+        Nothing -> return Nothing
+        Just store -> do
+          listed <- packListFiles store "audio/"
+          let lowerMap = Map.fromList [(map toLower f, f) | f <- listed]
+              cands = [ "audio/" ++ map toLower bareKey ++ ext | ext <- audioExts ]
+              hit = find (`Map.member` lowerMap) cands
+          return $ case hit >>= (`Map.lookup` lowerMap) of
+            Just realRel -> Just (packRelToUrl store mScPath realRel)
+            Nothing      -> Nothing
+      case fromPack of
+        Just url -> return url
+        Nothing -> do
+          fromRtp <- findFirstExisting [ "res/" ++ bareKey ++ ext | ext <- audioExts ]
+          return (fromMaybe (norm ++ ".mp3") fromRtp)
+
+resolveAudioFrame :: Maybe PackStore -> Maybe FilePath -> AudioManifest -> Place -> Event -> IO (JValue, JValue)
+resolveAudioFrame mStore mScPath audM pl ev = do
   let (mBgmType, mSeType) = case ev of
         General d        -> (Just (typeBGM d), Just (typeSE d))
         ShowStatus _ _ d -> (Just (typeBGM d), Just (typeSE d))
         _                -> (Just Ambient, Nothing)
-      bgmVal = case mBgmType >>= resolveAudioBgm audM defaultAudioManifest (pl, "") pl of
-        Nothing         -> JNull
-        Just (Left  "") -> JObj ["stop" .= JBool True]
-        Just (Right "") -> JNull
-        Just (Left  fp) -> JObj ["path" .= JStr fp, "loop" .= JBool False]
-        Just (Right fp) -> JObj ["path" .= JStr fp, "loop" .= JBool True]
-      seVal = case mSeType >>= resolveAudioSe audM defaultAudioManifest of
-        Nothing -> JNull
-        Just fp -> JObj ["path" .= JStr fp]
-  in (bgmVal, seVal)
+  bgmVal <- case mBgmType >>= resolveAudioBgm audM defaultAudioManifest (pl, "") pl of
+    Nothing         -> return JNull
+    Just (Left  "") -> return $ JObj ["stop" .= JBool True]
+    Just (Right "") -> return JNull
+    Just (Left  fp) -> do
+      url <- resolveConventionAudio mStore mScPath fp
+      return $ JObj ["path" .= JStr url, "loop" .= JBool False]
+    Just (Right fp) -> do
+      url <- resolveConventionAudio mStore mScPath fp
+      return $ JObj ["path" .= JStr url, "loop" .= JBool True]
+  seVal <- case mSeType >>= resolveAudioSe audM defaultAudioManifest of
+    Nothing -> return JNull
+    Just fp -> do
+      url <- resolveConventionAudio mStore mScPath fp
+      return $ JObj ["path" .= JStr url]
+  return (bgmVal, seVal)
 
 -- ==========================================================================
 -- Maze View Geometry (2D Classic Perspective + Local 13x13 Grid for Map & 3D)

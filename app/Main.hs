@@ -34,12 +34,12 @@ import Data.World (World(..), Place(..), UIMode(..), InputMode(..), WorldOption(
 import Data.SaveData (saveWorldJson, loadWorldJson)
 import Data.Manifest (emptyAssetManifest, defaultAudioManifest, resolveAudioBgm, resolveAudioSe)
 import Data.ScenarioPack (defaultPackKey, packDirectoryToHizpack)
-import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath)
+import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath, resolveScenarioPic)
 import Data.PlayEvent
 
 import Control.CUI
 import Control.Sound (playBGM, stopBGM)
-import UI.Bridge (BridgeConfig(..), runUiBridge)
+import UI.Bridge (BridgeConfig(..), BridgeScenarioData(..), runUiBridge)
 import UI.CuiRender (cuiRender, cuiRenderWithCursor, renderWithCache)
 import UI.SoundControl
 
@@ -125,13 +125,27 @@ runBridgeMode args = do
           (is, iw) <- Scenario.initScenario
           let s' = initScenario is inCastle
               s0 = Scenario.modScenario s'
-          return (s0, iw, emptyAssetManifest, defaultAudioManifest)
+          return BridgeScenarioData
+            { bsdScenario      = s0
+            , bsdInitWorld     = iw
+            , bsdAssetManifest = emptyAssetManifest
+            , bsdAudioManifest = defaultAudioManifest
+            , bsdPackStore     = Nothing
+            , bsdPictureAAs    = Map.empty
+            }
         Just scPath -> do
           res <- loadScenarioFromPath inCastle packKey scPath
           case res of
             Left err -> error ("Failed to load external scenario: " ++ err)
-            Right ls -> return (loadedScenario ls, loadedInitWorld ls, loadedAssetManifest ls, loadedAudioManifest ls)
-    , bcPicOf        = maybe mempty Scenario.pic
+            Right ls -> return BridgeScenarioData
+              { bsdScenario      = loadedScenario ls
+              , bsdInitWorld     = loadedInitWorld ls
+              , bsdAssetManifest = loadedAssetManifest ls
+              , bsdAudioManifest = loadedAudioManifest ls
+              , bsdPackStore     = Just (loadedPackStore ls)
+              , bsdPictureAAs    = loadedPictureAAs ls
+              }
+    , bcPicOf        = Scenario.pic
     , bcScenarioPath = mScPath
     , bcSaveDir      = backupDirectory
     , bcServerVer    = showVersion version
@@ -153,12 +167,12 @@ runApp args =
 --  let seed0 = 0
     seed0 <- randomIO
 
-    (s, iw, seFn, bgmFn) <- case parseScenarioArg args of
+    (s, iw, picFn, seFn, bgmFn) <- case parseScenarioArg args of
       Nothing -> do
         (is, iw0) <- Scenario.initScenario
         let s' = initScenario is inCastle
             s0 = Scenario.modScenario s'
-        return (s0, iw0, Scenario.seOf, Scenario.bgmOf)
+        return (s0, iw0, maybe mempty Scenario.pic, Scenario.seOf, Scenario.bgmOf)
       Just scPath -> do
         res <- loadScenarioFromPath inCastle (parseKeyArg args) scPath
         case res of
@@ -166,6 +180,7 @@ runApp args =
           Right ls -> return
             ( loadedScenario ls
             , loadedInitWorld ls
+            , resolveScenarioPic (loadedPictureAAs ls) Scenario.pic
             , resolveAudioSe  (loadedAudioManifest ls) defaultAudioManifest
             , resolveAudioBgm (loadedAudioManifest ls) defaultAudioManifest
             )
@@ -229,7 +244,7 @@ runApp args =
         -- setting for CUI
         cacheSound <- newIORef (EnteringMaze, "")
         lastFrameRef <- newIORef (Nothing :: Maybe (Event, World))
-        let picOf = maybe mempty Scenario.pic
+        let picOf = picFn
             seOf  = seFn
             bgmOf = bgmFn
         drawCache <- newDrawCache

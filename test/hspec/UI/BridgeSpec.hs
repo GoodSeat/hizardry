@@ -5,16 +5,19 @@ import Test.Hspec
 
 import Data.Manifest (emptyAssetManifest, defaultAudioManifest)
 import Data.PlayEvent (Input(..))
+import Data.Primitive (PictureID(..), PictureInf(..))
 import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath)
-import Data.ScenarioPack (defaultPackKey)
+import Data.ScenarioPack (PackStore(..), defaultPackKey)
 import Data.World (InputMode(..), Language(..), UIMode(..), Place(..), World(..), WorldOption(..))
 import Engine.InCastle (inCastle)
 import MCP.Json (JValue(..), jLookup, jLookupArr, jLookupBool, jLookupInt, jLookupStr)
 import UI.Bridge
   ( BridgeConfig(..)
+  , BridgeScenarioData(..)
   , BridgeSession(..)
   , initBridgeSession
   , parseClientInput
+  , resolvePictureImageUrl
   , resolvePlaceBackground
   , serializeUiFrame
   , stepBridgeInput
@@ -26,7 +29,14 @@ miniCryptBridgeConfig = BridgeConfig
       res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/mini_crypt"
       case res of
         Left err -> error err
-        Right ls -> return (loadedScenario ls, loadedInitWorld ls, loadedAssetManifest ls, loadedAudioManifest ls)
+        Right ls -> return BridgeScenarioData
+          { bsdScenario      = loadedScenario ls
+          , bsdInitWorld     = loadedInitWorld ls
+          , bsdAssetManifest = loadedAssetManifest ls
+          , bsdAudioManifest = loadedAudioManifest ls
+          , bsdPackStore     = Just (loadedPackStore ls)
+          , bsdPictureAAs    = loadedPictureAAs ls
+          }
   , bcPicOf        = const mempty
   , bcScenarioPath = Just "scenarios/mini_crypt"
   , bcSaveDir      = "savedata"
@@ -73,6 +83,25 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
     relCount `shouldBe` Just 6
     -- Local grid: radius 6 => 13 * 13 = 169 cells around player
     locCount `shouldBe` Just 169
+
+  it "resolves PictureID to scenario pack image first, then Engine RTP res/pictures/<id>, then Nothing" $ do
+    -- Engine RTP fallback (res/pictures/2129.jpg exists!)
+    rtpHit <- resolvePictureImageUrl Nothing Nothing (Single (PictureID 2129))
+    rtpHit `shouldBe` Just "res/pictures/2129.jpg"
+
+    -- Unknown ID falls back to Nothing (GUI uses ASCII art)
+    miss <- resolvePictureImageUrl Nothing Nothing (Single (PictureID 99999))
+    miss `shouldBe` Nothing
+
+    -- Encrypted PackStore with pictures/1332.png overrides Engine RTP via /api/pack-asset/
+    let fakeEncStore = PackStore
+          { packRootName    = "test.hizpack"
+          , packIsEncrypted = True
+          , packReadFile    = \_ -> return (Left "unused")
+          , packListFiles   = \_ -> return ["pictures/1332.png"]
+          }
+    encHit <- resolvePictureImageUrl (Just fakeEncStore) (Just "test.hizpack") (Single (PictureID 1332))
+    encHit `shouldBe` Just "/api/pack-asset/pictures/1332.png"
   where
     foldM _ a []     = return a
     foldM f a (x:xs) = f a x >>= \a' -> foldM f a' xs

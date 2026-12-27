@@ -48,6 +48,7 @@
   const elBgImage = $("bgImage");
   const elMazeCanvas = $("mazeCanvas");
   const elBattleLayer = $("battleLayer");
+  const elPicImg = $("picImgOverlay");
   const elPicAscii = $("picAsciiOverlay");
   const elFlashBanner = $("flashBanner");
   const elStatusOverlay = $("statusOverlay");
@@ -330,11 +331,18 @@
       elBattleLayer.classList.add("hidden");
     }
 
-    // 3. Picture ASCII Overlay (Events / NPCs / Items)
-    if (frame.pictureAscii && pName !== "InBattle") {
+    // 3. Picture Overlay (Events / NPCs / Items: GUI image preferred, automatic ASCII fallback)
+    if (frame.pictureImagePath && pName !== "InBattle") {
+      const pSrc = frame.pictureImagePath.startsWith("/") ? frame.pictureImagePath : ("/" + frame.pictureImagePath.replace(/^\/+/, ""));
+      if (elPicImg.getAttribute("src") !== pSrc) elPicImg.src = pSrc;
+      elPicImg.classList.remove("hidden");
+      elPicAscii.classList.add("hidden");
+    } else if (frame.pictureAscii && pName !== "InBattle") {
+      elPicImg.classList.add("hidden");
       elPicAscii.textContent = frame.pictureAscii;
       elPicAscii.classList.remove("hidden");
     } else {
+      elPicImg.classList.add("hidden");
       elPicAscii.classList.add("hidden");
     }
 
