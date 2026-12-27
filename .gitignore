@@ -1,5 +1,11 @@
 .stack-work/
 .hizardry-live/
+res_org/
+# Locally imported third-party monster/NPC pictures (do not redistribute in git)
+res/pictures/*.png
+res/pictures/*.jpg
+res/pictures/*.jpeg
+res/pictures/*.webp
 hizardry.cabal
 tags
 *~

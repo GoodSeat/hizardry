@@ -1,6 +1,8 @@
 module UI.BridgeSpec (spec) where
 
 import PreludeL
+import Control.Exception (bracket_)
+import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile)
 import Test.Hspec
 
 import qualified Data.Map as Map
@@ -91,9 +93,15 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
     locCount `shouldBe` Just 169
 
   it "resolves PictureID to scenario pack image first, then Engine RTP res/pictures/<id>, then Nothing" $ do
-    -- Engine RTP fallback (res/pictures/2129.jpg exists!)
-    rtpHit <- resolvePictureImageUrl Nothing Nothing (Single (PictureID 2129))
-    rtpHit `shouldBe` Just "res/pictures/2129.jpg"
+    -- Engine RTP fallback (tested deterministically with a temporary res/pictures/99998.png)
+    let tmpRtp = "res/pictures/99998.png"
+    bracket_
+      (createDirectoryIfMissing True "res/pictures" >> writeFile tmpRtp "PNG")
+      (doesFileExist tmpRtp >>= \ex -> if ex then removeFile tmpRtp else return ())
+      (do
+        rtpHit <- resolvePictureImageUrl Nothing Nothing (Single (PictureID 99998))
+        rtpHit `shouldBe` Just tmpRtp
+      )
 
     -- Unknown ID falls back to Nothing (GUI uses ASCII art)
     miss <- resolvePictureImageUrl Nothing Nothing (Single (PictureID 99999))
