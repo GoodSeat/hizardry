@@ -145,14 +145,14 @@ censerEvent flgIdx enName jpName =
     [ ( Ev.FormulaCheckParty (parse' $ "(evf." ++ show flgIdx ++ ">=1)*100")
       , Ev.Message
           (EnJp ("The " ++ enName ++ " censer burns quietly.")
-                (jpName ++ "の燭台は静かに灯っている。"))
+                (jpName ++ "の燭台(しょくだい)は静かに灯っている。"))
           Nothing
       )
     , ( Ev.Otherwise
       , Ev.ChangeEventFlag flgIdx (parse' "1")
         <> Ev.Message
              (EnJp ("You lit the cold " ++ enName ++ " censer.")
-                   ("冷えた" ++ jpName ++ "の燭台に火を灯した。"))
+                   ("冷えた" ++ jpName ++ "の燭台(しょくだい)に\n火を灯した。"))
              Nothing
         <> Ev.Switch
              [ ( Ev.FormulaCheckParty (parse' "(evf.20+evf.21+evf.22>=3)*100")
@@ -160,7 +160,7 @@ censerEvent flgIdx enName jpName =
                  <> Ev.PlaySoundEffect KickDoor
                  <> Ev.Message
                       (EnJp "All three censers burn.\nA stone door opened in the northwest wing."
-                            "三つの燭台すべてに火が灯った。\n北西の区画で石の扉が開く音がした。")
+                            "三つの燭台(しょくだい)すべてに火が灯った。\n北西の区画で石の扉が開く音がした。")
                       Nothing
                )
              , ( Ev.Otherwise, Ev.Events [] )
@@ -331,14 +331,26 @@ floorEvents = Map.fromList
           , ("n", Ev.Escape)
           ]
       ])
-  , (GameEventID 10700, Ev.Events
-      [ Ev.Select
-          (EnJp "Stone stairs ascend to B6F.\nGo up?\n\n(^Y/^N)"
-                "地下6階へ続く石の階段がある。\n登りますか？\n\n(^Y/^N)")
-          Nothing
-          [ ("y", Ev.StairsToUpper (12, -7, 5) <> Ev.End)
-          , ("n", Ev.Escape)
-          ]
+  , (GameEventID 10700, Ev.Switch
+      [ ( Ev.FormulaCheckParty (parse' "(evf.16>=1)*100")
+        , Ev.Select
+            (EnJp "Stone stairs ascend to B6F, and a gentle beam\nof dawn light leads straight to Astoria Castle.\n\n  ^1) Return to Astoria Castle\n  ^2) Ascend to B6F\n  ^N) Stay here"
+                  "地下6階への石段の傍らに、アストリア城へ\n直通する温かな夜明けの光が差している。\n\n  ^1) アストリア城へ帰還する\n  ^2) 地下6階へ登る\n  ^N) ここに留まる")
+            Nothing
+            [ ("1", Ev.ReturnCastle)
+            , ("2", Ev.StairsToUpper (12, -7, 5) <> Ev.End)
+            , ("n", Ev.Escape)
+            ]
+        )
+      , ( Ev.Otherwise
+        , Ev.Select
+            (EnJp "Stone stairs ascend to B6F.\nGo up?\n\n(^Y/^N)"
+                  "地下6階へ続く石の階段がある。\n登りますか？\n\n(^Y/^N)")
+            Nothing
+            [ ("y", Ev.StairsToUpper (12, -7, 5) <> Ev.End)
+            , ("n", Ev.Escape)
+            ]
+        )
       ])
 
     -- ========================================================================
@@ -347,13 +359,13 @@ floorEvents = Map.fromList
   , (GameEventID 10120, Ev.Events
       [ Ev.Message
           (EnJp "An old stone tablet is inscribed:\n'Here sleeps Astoria's Night of Ashes.\nWhen the Astral Bell stopped, time broke.'"
-                "古びた石碑に刻まれている。\n『ここにアストリア《灰の夜》を記す。\n《星鐘》が止みし夜、地下の時空は砕けた。』")
+                "古びた石碑(せきひ)に刻まれている。\n『ここにアストリア《灰の夜》を記す。\n　《星鐘(せいしょう)》が止みし夜、\n　地下の時空は砕けた。』")
           Nothing
       ])
   , (GameEventID 10121, Ev.Events
       [ Ev.Message
           (EnJp "A knights' monument stands in the room.\n'In honor of Albert, Val, and Gareth.\nOur oath: SWEAR BY THE STARS, shield the dawn.'"
-                "小部屋に騎士団の碑文がある。\n『アルベルト、ヴァル、ガレスの名を刻む。\n我らの誓い――「星に誓う」、夜明けを護る。』")
+                "小部屋に騎士団の碑文(ひぶん)がある。\n『アルベルト、ヴァル、ガレスの名を刻む。\n　我らの誓い――「星に誓う」、夜明けを護る。』")
           Nothing
       ])
   , (GameEventID 10130, censerEvent 20 "west wing" "西翼")
@@ -363,14 +375,14 @@ floorEvents = Map.fromList
       [ ( Ev.FormulaCheckParty (parse' "(evf.24>=1)*100")
         , Ev.Message
             (EnJp "The ossuary offering box is empty."
-                  "納骨堂の供物箱は空だ。")
+                  "納骨堂(のうこつどう)の供物箱は空だ。")
             Nothing
         )
       , ( Ev.Otherwise
         , Ev.ChangeEventFlag 24 (parse' "1")
           <> Ev.Message
                (EnJp "An ancient offering box rests in the ossuary."
-                     "隠し納骨堂の奥に古い供物箱が置かれている。")
+                     "隠し納骨堂(のうこつどう)の奥に\n古い供物箱(くもつばこ)が置かれている。")
                Nothing
           <> Ev.GetItem Ev.All (read "301") True
                [ Ev.PlayBGM (EventBGMOnce "getItem")
@@ -388,7 +400,7 @@ floorEvents = Map.fromList
       [ ( Ev.FormulaCheckParty (parse' "(evf.25>=1)*100")
         , Ev.Message
             (EnJp "The quiet stone basin has run dry."
-                  "静かな手水鉢の水はすでに涸れている。")
+                  "静かな手水鉢(ちょうずばち)の水は涸れている。")
             Nothing
         )
       , ( Ev.Otherwise
@@ -396,7 +408,7 @@ floorEvents = Map.fromList
           <> Ev.ChangeHP Ev.All (parse' "maxhp")
           <> Ev.Message
                (EnJp "Clear water fills a hidden stone basin.\nThe party drank and recovered their wounds."
-                     "隠し部屋の手水鉢に澄んだ水が湛えられている。\n喉を潤すと、パーティの傷が癒えた。")
+                     "隠し部屋の手水鉢(ちょうずばち)に澄んだ水が\n湛えられている。喉を潤すと傷が癒えた。")
                Nothing
         )
       ])
@@ -419,7 +431,7 @@ floorEvents = Map.fromList
   , (GameEventID 10231, Ev.Events
       [ Ev.Message
           (EnJp "A margin note inside a forbidden tome reads:\n'The great clock froze at 3 o'clock.\nSet its brass hands to release the east gate.'"
-                "禁書棚の覚え書きに記されている。\n『大時計の針は3時で凍りついた。\n真鍮の針を合わせれば東翼の近道が開く。』")
+                "禁書棚の覚え書きに記されている。\n『大時計の針は3時で凍りついた。\n　真鍮(しんちゅう)の針を合わせれば\n　東翼の近道が開く。』")
           Nothing
       ])
   , (GameEventID 10232, Ev.Switch

@@ -137,6 +137,7 @@ initScenario = return (s, w)
         , initEventMap         = SampleEvents.eventMap
         , initEventMapDir      = SampleEvents.eventMapDir
         , initEventInspect     = SampleEvents.eventInspect
+        , initCastleReturnEvent = Just (GameEventID 101100)
         , initEnemies          = SampleEnemies.enemies
         , initSpells           = SampleSpells.spells
         , initItems            = SampleItems.items
@@ -183,6 +184,7 @@ initScenario = return (s, w)
         , Character.spells   = []
         , Character.mp       = (replicate 7 0, replicate 7 0)
         , Character.maxmp    = (replicate 7 0, replicate 7 0)
+        , Character.titles   = []
         }
     testChara2 = testChara1 {
           Character.name     = "FIG2"
@@ -215,6 +217,7 @@ initScenario = return (s, w)
         , Character.spells   = []
         , Character.mp       = (replicate 7 0, replicate 7 0)
         , Character.maxmp    = (replicate 7 0, replicate 7 0)
+        , Character.titles   = []
         }
     testChara4 = testChara1 {
           Character.name     = "PRI1"

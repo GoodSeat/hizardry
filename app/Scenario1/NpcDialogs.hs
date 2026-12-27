@@ -256,13 +256,13 @@ bernardEvents =
          [ ( Just (read "201")
            , say picBernard
                "The left edge of that star chart.\nIt means little on its own."
-               "わしが渡した星図の左端じゃな。\nそれ一枚だけでは読み解けまい。"
+               "わしが渡した星図(せいず)の左端じゃな。\nそれ一枚だけでは読み解けまい。"
              <> Ev.Reference (GameEventID 100101)
            )
          , ( Just (read "204")
            , say picBernard
                "Coordinates in the Endless Field...\nEven a mapmaker shudders at such a place."
-               "無辺の記憶野の座標か……。\n地図師としては背筋が寒くなるわい。"
+               "無辺(むへん)の記憶野(きおくや)の座標か……。\n地図師としては背筋が寒くなるわい。"
              <> Ev.Reference (GameEventID 100101)
            )
          , ( Just (read "224")
@@ -277,7 +277,7 @@ bernardEvents =
                  , Ev.ChangeEventFlag 2 (parse' "1")
                    <> say picBernard
                         "Lily's pressed flower...\nSo she truly lingered by the B3F canals.\nThank you. Take my old brass compass."
-                        "これはリリィの押し花……。\nやはりB3Fの水路に留まっておったのか。\n礼を言う。わしの古い羅針盤を持っていけ。"
+                        "これはリリィの押し花……。\nやはりB3Fの水路に留まっておったのか。\n礼を言う。古い羅針盤(らしんばん)を持っていけ。"
                    <> Ev.GetItem Ev.All (read "221") True
                         [ Ev.PlayBGM (EventBGMOnce "getItem")
                           <> Ev.Message
@@ -312,22 +312,22 @@ bernardEvents =
                             "ベルナールじゃ。かつてアストリア城に仕えた\n地図師よ。今は孫娘のリリィを探しておる。")
          , (kwHelp,       talkReply (GameEventID 100102) picBernard
                             "I was sketching this shifting mausoleum.\nI also picked up a torn piece of a star chart\nnearby, though my eyes can no longer read it."
-                            "この歪んだ霊廟を測量しておったところじゃ。\nさっき近くで古い星図の紙切れを拾ったが、\nわしの老眼にはもう読めん。")
+                            "この歪んだ霊廟(れいびょう)を測量(そくりょう)\nしておったところじゃ。近くで古い星図(せいず)の\n紙切れを拾ったが、老眼にはもう読めん。")
          , (kwFight,      talkReply (GameEventID 100102) picBernard
                             "Spare an old man.\nSave your steel for the monsters or Gareth."
-                            "老いぼれを斬っても仕方なかろう。\n刃は魔物か、ガレスの関所に取っておけ。")
+                            "老いぼれを斬っても仕方なかろう。\n刃は魔物か、ガレスの関所(せきしょ)に取っておけ。")
          , (kwRestore,    talkReply (GameEventID 100102) picBernard
                             "I only draw maps. For mending torn pages,\nask Fine in the B2F Archive."
-                            "わしにできるのは測量だけじゃ。\n破れた紙の修復ならB2F書庫のフィーネに聞け。")
+                            "わしにできるのは測量(そくりょう)だけじゃ。\n破れた紙の修復ならB2F書庫(しょこ)の\nフィーネに聞け。")
          , (kwBernard,    talkReply (GameEventID 100102) picBernard
                             "My sight fades, yet I cannot leave B1F\nuntil I know what became of Lily."
                             "目も霞んできたが、リリィの行方が分かるまでは\nここを離れるわけにはいかんのじゃ。")
          , (kwGareth,     talkReply (GameEventID 100102) picBernard
                             "Gareth holds the northeast gate of this floor.\nStubborn knight. A monument in the northwest\nmay hold the oath he still answers to."
-                            "ガレスはこの階の北東の関所を守る門番じゃ。\n頑固な男だが、北西の小部屋にある碑文を読めば\n刃を交えずに済むかもしれん。")
+                            "ガレスはこの階の北東の関所(せきしょ)を守る\n門番じゃ。北西の小部屋にある碑文(ひぶん)を\n読めば刃を交えずに済むかもしれん。")
          , (kwFine,       talkReply (GameEventID 100102) picBernard
                             "Fine is the archivist on B2F.\nNo one matches her skill at mending torn pages."
-                            "フィーネはB2F《時計仕掛けの書庫》の司書じゃ。\n破れた紙や写本を繋ぐ腕は天下一品よ。")
+                            "フィーネはB2F《時計仕掛けの書庫(しょこ)》の\n司書(ししょ)じゃ。破れた紙や写本(しゃほん)を\n繋ぐ腕は天下一品よ。")
          , (kwMordo,      talkReply (GameEventID 100102) picBernard
                             "Mordo the peddler down on B3F.\nGreedy, yet he knows everyone's secrets."
                             "B3Fに居座る闇商人モルドか。\n強欲じゃが、迷宮の噂には誰より詳しい。")
@@ -336,10 +336,10 @@ bernardEvents =
                             "わしの孫娘じゃ。10年前の《灰の夜》に姿を消した。\nじゃがB3Fの水路で彼女の歌声を聞いたという者が\nおるのじゃ……。")
          , (kwPiccolo,    talkReply (GameEventID 100102) picBernard
                             "A clockwork jester from the castle festivals.\nThey say it still tells riddles on B3F."
-                            "城の祝祭で使われたからくり道化人形じゃ。\n今でもB3Fでなぞなぞを出しているらしい。")
+                            "城の祝祭で使われたからくり道化(どうけ)人形じゃ。\n今でもB3Fでなぞなぞを出しているらしい。")
          , (kwOlga,       talkReply (GameEventID 100102) picBernard
                             "Elder Olga, the last Bellkeeper on B4F.\nHe alone witnessed the Night of Ashes below."
-                            "B4F《逆さの鐘楼》の老僧オルガ殿じゃ。\n《灰の夜》の真相を知る最後の鐘守よ。")
+                            "B4F《逆さの鐘楼(しょうろう)》の老僧(ろうそう)\nオルガ殿じゃ。《灰の夜》の真相を知る\n最後の鐘守(かねもり)よ。")
          , (kwVal,        talkReply (GameEventID 100102) picBernard
                             "Sir Val was Commander Albert's vice-captain,\nand Gareth's closest comrade-in-arms."
                             "ヴァル殿はアルベルト団長の副官であり、\nガレスのかけがえのない戦友じゃった。")
@@ -348,32 +348,32 @@ bernardEvents =
                             "戦わずに落とし物の紙ばかり集めるコボルトじゃ。\nB4Fの辺りに棲み着いておるらしい。")
          , (kwCelestia,   talkReply (GameEventID 100102) picBernard
                             "Lady Celestia, Stargazer Maiden of the Bell.\nNo one has seen her since the Night of Ashes."
-                            "星鐘を守っていた星見の巫女セレスティア様じゃ。\n《灰の夜》以来、地上では誰も姿を見ておらん。")
+                            "星鐘(せいしょう)を守っていた星見の巫女(みこ)\nセレスティア様じゃ。《灰の夜》以来、\n地上では誰も姿を見ておらん。")
          , (kwAlbert,     talkReply (GameEventID 100102) picBernard
                             "Commander Albert of the Astoria Knights.\nHe rushed underground to save his sister\non the Night of Ashes, and never returned."
                             "アストリア騎士団長アルベルト様じゃ。\n《灰の夜》に妹を追って地下へ駆け降りたきり、\n戻られることはなかった。")
          , (kwBell,       talkReply (GameEventID 100102) picBernard
                             "The Astral Bell once shielded Astoria.\nSince it fell silent, the maze warps without end."
-                            "《星鐘》はかつて厄災から街を守る遺物じゃった。\nそれが止まってから、迷宮は歪み続けておる。")
+                            "《星鐘(せいしょう)》はかつて厄災(やくさい)から\n街を守る遺物(いぶつ)じゃった。\nそれが止まってから、迷宮は歪み続けておる。")
          , (kwAshes,      talkReply (GameEventID 100102) picBernard
                             "Ten years ago, plague and monsters struck\nAstoria on the same night. We lost so many."
-                            "10年前、疫病と魔物が同時に街を襲った夜じゃ。\nリリィも、騎士団の多くも、あの夜に帰らなんだ。")
+                            "10年前、疫病(えきびょう)と魔物が同時に\n街を襲った夜じゃ。\nリリィも、騎士団の多くも、あの夜に帰らなんだ。")
          , (kwPaper,
               Ev.Switch
                 [ ( Ev.PartyHasItem (ItemID 201) False
                   , talkReply (GameEventID 100102) picBernard
                       "You already hold Torn Star Chart A.\nFine on B2F may know where the rest belong."
-                      "破れた星図の欠片Aはすでに渡した。\n残りの扱いはB2Fのフィーネに聞くとよい。"
+                      "破れた星図(せいず)の欠片Aはすでに渡した。\n残りの扱いはB2Fのフィーネに聞くとよい。"
                   )
                 , ( Ev.PartyHasItem (ItemID 204) False
                   , talkReply (GameEventID 100102) picBernard
                       "That restored chart will serve you well\nin the mist below."
-                      "復元された星図があれば、\n下の霧の中でも道を見失わずに済むじゃろう。"
+                      "復元された星図(せいず)があれば、\n下の霧の中でも道を見失わずに済むじゃろう。"
                   )
                 , ( Ev.Otherwise
                   , say picBernard
                       "This? A torn edge of an old star chart\nI picked up nearby. Take it if you are\nheaded deeper. Fine on B2F knows old charts."
-                      "これか。近くで拾った古い星図の切れ端じゃ。\n下へ降りるなら持っていくがよい。\nB2Fのフィーネなら扱い方を知っておるかもしれん。"
+                      "これか。近くで拾った古い星図(せいず)の切れ端じゃ。\n下へ降りるなら持っていくがよい。\nB2Fのフィーネなら扱い方を知っておるかもしれん。"
                     <> Ev.GetItem Ev.All (read "201") True
                          [ Ev.PlayBGM (EventBGMOnce "getItem")
                            <> Ev.Message
@@ -389,7 +389,7 @@ bernardEvents =
            )
          , (kwCodex,      talkReply (GameEventID 100102) picBernard
                             "Charred bestiary pages? Ask Fine in the B2F\nArchive. She knows every monster sketch."
-                            "焦げた魔物写本か。それならB2F書庫の\nフィーネに聞くのが筋じゃろう。")
+                            "焦げた魔物写本(しゃほん)か。\nそれならB2F書庫(しょこ)のフィーネに聞くのが\n筋じゃろう。")
          , (kwMap,        Ev.Switch
                             [ ( Ev.Or [Ev.PartyHasItem (ItemID 201) False, Ev.PartyHasItem (ItemID 204) False]
                               , talkReply (GameEventID 100102) picBernard
@@ -399,7 +399,7 @@ bernardEvents =
                             , ( Ev.Otherwise
                               , talkReply (GameEventID 100102) picBernard
                                   "Since the Astral Bell stopped, these walls\ndefy survey. Still, I picked up a torn piece\nof an old star chart nearby."
-                                  "星鐘が止まってから、この地下は測量が効かん。\nもっとも、近くで古い星図の切れ端を\n拾いはしたのだがな。"
+                                  "星鐘(せいしょう)が止まってから測量が効かん。\nもっとも、近くで古い星図(せいず)の切れ端を\n拾いはしたのだがな。"
                               )
                             ])
          , (kwSong,       talkReply (GameEventID 100102) picBernard
@@ -407,13 +407,13 @@ bernardEvents =
                             "リリィは昔、四方の方角と鐘を歌う\n古い子守唄をよく口ずさんでおった。")
          , (kwEcho,       talkReply (GameEventID 100102) picBernard
                             "An echo ritual? Elder Olga on B4F\nwould know more than a cartographer."
-                            "反響の儀式か。それなら地図師よりも\nB4Fの鐘守オルガ殿が詳しいはずじゃ。")
+                            "反響(はんきょう)の儀式か。それなら地図師よりも\nB4Fの鐘守(かねもり)オルガ殿が詳しいはずじゃ。")
          , (kwLocket,     talkReply (GameEventID 100102) picBernard
                             "Commander Albert always wore a silver locket\nbearing his sister's crest."
                             "アルベルト団長がいつも胸に下げていた\n銀のロケットのことかもしれんな。")
          , (kwPendulum,   talkReply (GameEventID 100102) picBernard
                             "Without the Bell's pendulum, no one can enter\nthe white mist beneath B5F."
-                            "星鐘の振り子がなければ、B5Fより下の\n白い霧へは踏み入れぬと言われておる。")
+                            "星鐘(せいしょう)の振り子(ふりこ)がなければ、\nB5Fより下の白い霧へは踏み入れぬと言われておる。")
          , (kwEndless,    talkReply (GameEventID 100102) picBernard
                             "A floor with no walls and no border...\nOnly coordinates can guide you there."
                             "壁も果てもない無限の階層……。\nそこでは座標だけが頼りになるじゃろう。")
@@ -422,25 +422,25 @@ bernardEvents =
                             "それこそアストリア騎士団の誓いじゃ。\n北東の関所にいるガレスに伝えてみよ。")
          , (kwOathTopic,  talkReply (GameEventID 100102) picBernard
                             "Gareth yields to the Knights' Oath.\nThe old monument in the northwest chamber\nof this floor still bears it."
-                            "ガレスは騎士団の誓いにしか耳を貸さん。\nこの階の北西の小部屋にある古い碑文に\n刻まれておるはずじゃ。")
+                            "ガレスは騎士団の誓いにしか耳を貸さん。\nこの階の北西の小部屋にある古い碑文(ひぶん)に\n刻まれておるはずじゃ。")
          , (kwMeat,       talkReply (GameEventID 100102) picBernard
                             "Dried meat? Mordo on B3F sells rations."
                             "干し肉なら、B3Fのモルドが扱っておるかもしれん。")
          , (kwAstoria,    talkReply (GameEventID 100102) picBernard
                             "Astoria is our home. If the Bell is not calmed,\nthe white mist will swallow the city."
-                            "アストリアはわしらの故郷じゃ。\n星鐘を止めねば、いずれ街ごと霧に呑まれる。")
+                            "アストリアはわしらの故郷じゃ。\n星鐘(せいしょう)を止めねば、\nいずれ街ごと霧に呑まれる。")
          , (kwTomorrow,   talkReply (GameEventID 100102) picBernard
                             "'Tomorrow'... A word too bright for those\ntrapped in yesterday."
                             "『あした』か……。\n昨日に囚われた者には、眩しすぎる言葉じゃな。")
          , (kwMaze,       talkReply (GameEventID 100102) picBernard
                             "This first floor is the Ashen Mausoleum.\nBeyond Gareth's gate lie the stairs to B2F."
-                            "ここはB1F《灰の霊廟》じゃ。\n北東のガレスの関所の先にB2Fへの階段がある。")
+                            "ここはB1F《灰の霊廟(れいびょう)》じゃ。\n北東のガレスの関所の先にB2Fへの階段がある。")
          , (kwArchive,    talkReply (GameEventID 100102) picBernard
                             "The Clockwork Archive lies on B2F.\nFine still keeps watch over its old books."
-                            "B2Fは《時計仕掛けの書庫》じゃ。\n司書のフィーネが今も古い書物を守っておる。")
+                            "B2Fは《時計仕掛けの書庫(しょこ)》じゃ。\n司書(ししょ)のフィーネが今も古い書物を守っておる。")
          , (kwArmor,      talkReply (GameEventID 100102) picBernard
                             "Ten years underground will rust any blade.\nEven Gareth's armor is eaten through."
-                            "地下で10年も過ごせば、どんな鋼も錆びる。\nガレスの鎧もすっかり朽ちておった。")
+                            "地下で10年も過ごせば、どんな鋼も錆(さ)びる。\nガレスの鎧(よろい)もすっかり朽ちておった。")
          , (kwSearch,     talkReply (GameEventID 100102) picBernard
                             "I am searching for my granddaughter Lily.\nShe vanished on the Night of Ashes."
                             "探しておるのは孫娘のリリィじゃ。\n10年前の《灰の夜》に姿を消したきりでの。")
@@ -461,13 +461,13 @@ bernardEvents =
                             ])
          , (kwFork,       talkReply (GameEventID 100102) picBernard
                             "A tuning fork? Bellkeepers used them\nto pitch the Belfry's echoes."
-                            "音叉か。鐘守たちが鐘楼の響きを\n確かめるのに使っておった道具じゃ。")
+                            "音叉(おんさ)か。鐘守(かねもり)たちが\n鐘楼(しょうろう)の響きを確かめるのに\n使っておった道具じゃ。")
          , (kwRiddle,     talkReply (GameEventID 100102) picBernard
                             "Piccolo on B3F loves riddles.\nHe knows the laws of coordinate surveying."
                             "B3Fのピッコロはなぞなぞ好きでの。\n座標の法則も覚えておるらしい。")
          , (kwDark,       talkReply (GameEventID 100102) picBernard
                             "The Belfry on B4F holds pitch-black halls.\nKeep LOMILWA ready before descending."
-                            "B4Fの鐘楼には真っ暗な回廊がある。\n降りるならLOMILWAの備えを忘れるな。")
+                            "B4Fの鐘楼(しょうろう)には真っ暗な\n回廊(かいろう)がある。\n降りるならLOMILWAの備えを忘れるな。")
          , (kwBye,        say picBernard "Watch your step." "足元に気をつけよ。"
                           <> Ev.Reference (GameEventID 100101))
          , ("\n",         Ev.Reference (GameEventID 100101))
@@ -490,7 +490,7 @@ garethEvents =
          [ ( Ev.FormulaCheckParty (parse' "(evf.1=0)*100")
            , say picGareth
                "A knight in rusted armor blocks the door.\n'Halt. None pass without the Knights' Oath.'"
-               "錆びた鎧の騎士が扉の前に立ちはだかる。\n「止まれ。合言葉なき者は通さぬ。」"
+               "錆(さ)びた鎧(よろい)の騎士が扉の前に立ちはだかる。\n「止まれ。合言葉なき者は通さぬ。」"
            )
          , ( Ev.FormulaCheckParty (parse' "(evf.1=2)*100")
            , say picGareth
@@ -530,7 +530,7 @@ garethEvents =
                     <> Ev.PlayBGM TurnOff
                     <> say picGareth
                          "Ugh... Such strength.\nPerhaps you can calm the Astral Bell.\nThe north gate is unlocked."
-                         "ぐっ……見事な剣筋だ。\nお前たちなら星鐘を鎮められるかもしれぬ。\n北の扉を開く。先へ進むがよい。"
+                         "ぐっ……見事な剣筋だ。\nお前たちなら星鐘(せいしょう)を鎮められるかも。\n北の扉を開く。先へ進むがよい。"
                     <> Ev.PlayBGM Ambient
                     <> Ev.Escape
                   )
@@ -550,7 +550,7 @@ garethEvents =
            , Ev.ChangeEventFlag 1 (parse' "2")
              <> say picGareth
                   "Commander Albert's Knights' Crest...\nForgive this old guard's blindness.\nThe north door is open."
-                  "アルベルト団長の『騎士の紋章』……。\n無礼を許せ。北の扉を開いた。\nどうか、巫女様をお救いしてくれ。"
+                  "アルベルト団長の『騎士の紋章(もんしょう)』……。\n無礼を許せ。北の扉を開いた。\nどうか、巫女(みこ)様をお救いしてくれ。"
              <> Ev.PlayBGM Ambient <> Ev.Escape
            )
          , ( Nothing
@@ -587,7 +587,7 @@ garethEvents =
            )
          , (kwOathTopic,  talkReply (GameEventID 100202) picGareth
                             "Speak the Knights' Oath or show the Crest.\nOur oath is carved in stone somewhere on B1F."
-                            "騎士団の合言葉を唱えるか、紋章を見せよ。\n我らの誓いは、この階のどこかに刻まれている。")
+                            "騎士団の合言葉を唱えるか、\n紋章(もんしょう)を見せよ。\n我らの誓いは、この階のどこかに刻まれている。")
          , (kwHello,      talkReply (GameEventID 100202) picGareth
                             "State your business.\nOnly those who know the Oath may pass."
                             "名乗れ。騎士団の合言葉を知る者しか通せぬ。")
@@ -609,10 +609,10 @@ garethEvents =
                             "近ごろ剣を握る手が妙に冷たいのだが……\n任務を捨てるわけにはいかぬ。")
          , (kwFine,       talkReply (GameEventID 100202) picGareth
                             "Lady Fine went down to the B2F Archive\nright after the disaster. Is she unharmed?"
-                            "書庫のフィーネ殿は厄災の直後に\nB2Fへ降りたきりだ。ご無事だろうか。")
+                            "書庫(しょこ)のフィーネ殿は厄災(やくさい)の直後に\nB2Fへ降りたきりだ。ご無事だろうか。")
          , (kwMordo,      talkReply (GameEventID 100202) picGareth
                             "A merchant skulking on B3F?\nHe may have picked up lost knight gear."
-                            "B3Fに闇商人が住み着いているだと。\n騎士団の遺失物を拾っているかもしれんな。")
+                            "B3Fに闇商人が住み着いているだと。\n騎士団の遺失物(いしつぶつ)を拾っているかもな。")
          , (kwLily,       talkReply (GameEventID 100202) picGareth
                             "A child? None passed this gate.\nI pray she reached safety."
                             "少女だと。この門を通った覚えはない。\n無事に逃げ延びていてほしいものだ。")
@@ -621,7 +621,7 @@ garethEvents =
                             "城の広場のからくり人形か。\nアルベルト団長がよくネジを巻いておられた。")
          , (kwOlga,       talkReply (GameEventID 100202) picGareth
                             "Bellkeeper Olga watches the B4F Belfry.\nA man of unshakable faith."
-                            "鐘守オルガ殿はB4Fの鐘楼を預かる老僧だ。\n揺るぎない信仰を持つお方よ。")
+                            "鐘守(かねもり)オルガ殿はB4Fの鐘楼(しょうろう)を\n預かる老僧(ろうそう)だ。揺るぎない信仰のお方よ。")
          , (kwVal,        talkReply (GameEventID 100202) picGareth
                             "Sir Val... my sworn brother.\nHe followed Commander Albert down to B5F.\nIs he still fighting?"
                             "ヴァル殿……俺の無二の戦友だ。\nアルベルト団長を追ってB5Fへ向かったのだが、\n今も戦っているのか。")
@@ -630,22 +630,22 @@ garethEvents =
                             "書記官コボルトだと。魔物に油断は禁物だが、\nヴァル殿は害のない者は斬らぬ主義だったな。")
          , (kwCelestia,   talkReply (GameEventID 100202) picGareth
                             "Lady Celestia is the Stargazer Maiden.\nProtecting her and the Bell is our honor."
-                            "セレスティア様は星見の巫女様だ。\nあの方と星鐘をお守りするのが我らの務めよ。")
+                            "セレスティア様は星見の巫女(みこ)様だ。\nあの方と星鐘(せいしょう)をお守りするのが務めよ。")
          , (kwAlbert,     talkReply (GameEventID 100202) picGareth
                             "Commander Albert led us into the dark.\nStrange... my memory after the bell rang\nis clouded in ash."
                             "アルベルト団長は先頭を切って地下へ進まれた。\n奇妙だ……鐘が鳴った後の記憶が\n灰のように霞んで思い出せぬ。")
          , (kwBell,       talkReply (GameEventID 100202) picGareth
                             "When the Astral Bell stopped,\neverything froze in silence."
-                            "星鐘が鳴り止んだ瞬間、\n辺りが灰のように静まり返ったのだ。")
+                            "星鐘(せいしょう)が鳴り止んだ瞬間、\n辺りが灰のように静まり返ったのだ。")
          , (kwAshes,      talkReply (GameEventID 100202) picGareth
                             "The Night of Ashes... was that not yesterday?\nTen years ago? Impossible."
                             "《灰の夜》……あれは昨日のことではないのか。\n10年前だと。そんなはずがあるものか。")
          , (kwPaper,      talkReply (GameEventID 100202) picGareth
                             "Star charts belong to the B2F Archive.\nAsk Fine once you pass this gate."
-                            "星図の紙ならB2F書庫の管轄だ。\nこの門を抜けてフィーネ殿に尋ねるがよい。")
+                            "星図(せいず)の紙ならB2F書庫(しょこ)の管轄だ。\nこの門を抜けてフィーネ殿に尋ねるがよい。")
          , (kwCodex,      talkReply (GameEventID 100202) picGareth
                             "A charred bestiary? The monsters below\nhave grown far fiercer since the Bell fell silent."
-                            "焦げた魔物写本か。\n星鐘が止まって以来、魔物の気配も強くなっている。")
+                            "焦げた魔物写本(しゃほん)か。\n星鐘が止まって以来、魔物の気配も強くなっている。")
          , (kwMap,        talkReply (GameEventID 100202) picGareth
                             "Ask Bernard about maps. I hold this line."
                             "地図のことならベルナール殿に聞け。\n俺の役目はここを守ることだけだ。")
@@ -654,13 +654,13 @@ garethEvents =
                             "子守唄か。この関所には届かぬ響きだな。")
          , (kwEcho,       talkReply (GameEventID 100202) picGareth
                             "Rituals of the Bell belong to Elder Olga."
-                            "鐘の儀式のことなら鐘守オルガ殿の領分だ。")
+                            "鐘の儀式のことなら鐘守(かねもり)オルガ殿に聞け。")
          , (kwLocket,     talkReply (GameEventID 100202) picGareth
                             "Commander Albert's silver locket...\nHe treasured it more than his own sword."
                             "アルベルト団長の銀のロケットか。\nご自身の剣より大切にされていた品だ。")
          , (kwPendulum,   talkReply (GameEventID 100202) picGareth
                             "Only the highest guardians ever touched\nthe Bell's pendulum."
-                            "星鐘の振り子か。\n限られた守護者しか触れられぬ聖具だと聞く。")
+                            "星鐘(せいしょう)の振り子(ふりこ)か。\n限られた守護者しか触れられぬ聖具(せいぐ)だと聞く。")
          , (kwEndless,    talkReply (GameEventID 100202) picGareth
                             "An endless floor? A nightmare born of\nrunaway magic, no doubt."
                             "果てのない階層だと。\n暴走した魔力が生んだ悪夢に違いない。")
@@ -690,16 +690,16 @@ garethEvents =
                             "売るものなどない。\n城下町の商店か、B3Fの闇商人に当たれ。")
          , (kwFlower,     talkReply (GameEventID 100202) picGareth
                             "Flowers do not bloom in this ashen mausoleum."
-                            "この灰の霊廟に花など咲かぬ。")
+                            "この灰の霊廟(れいびょう)に花など咲かぬ。")
          , (kwFork,       talkReply (GameEventID 100202) picGareth
                             "A bellkeeper's tuning fork? Ask Elder Olga."
-                            "鐘守の音叉か。オルガ殿の持ち物であろう。")
+                            "鐘守(かねもり)の音叉(おんさ)か。\nオルガ殿の持ち物であろう。")
          , (kwRiddle,     talkReply (GameEventID 100202) picGareth
                             "A soldier has no time for jester's riddles."
-                            "道化のなぞなぞに付き合う暇はない。")
+                            "道化(どうけ)のなぞなぞに付き合う暇はない。")
          , (kwDark,       talkReply (GameEventID 100202) picGareth
                             "Darkness hides ambushes in the B4F Belfry.\nCarry light."
-                            "B4Fの鐘楼には光を呑む暗闇がある。\n明かりの備えを怠るな。")
+                            "B4Fの鐘楼(しょうろう)には光を呑む暗闇がある。\n明かりの備えを怠るな。")
          , (kwBye,        say picGareth "Go with honor." "武運を祈る。" <> Ev.Reference (GameEventID 100201))
          , ("\n",         Ev.Reference (GameEventID 100201))
          , ("",           talkReply (GameEventID 100202) picGareth
@@ -719,7 +719,7 @@ fineEvents =
        Ev.PlayBGM (EventBGM "themeOfSoleil")
     <> say picFine
          "A woman arranges torn books by lamplight.\n'Living visitors... I am Fine, the archivist.'"
-         "灯りの下で、若い女が傷んだ本を整えている。\n「生きた方がここまで……。司書のフィーネです。」"
+         "灯りの下で、若い女が傷んだ本を整えている。\n「生きた方がここまで……。\n　司書(ししょ)のフィーネです。」"
     <> Ev.Reference (GameEventID 100301)
     )
   , (GameEventID 100301,
@@ -957,25 +957,25 @@ fineEvents =
          [ (kwRestore,    Ev.Reference (GameEventID 100304))
          , (kwHello,      talkReply (GameEventID 100302) picFine
                             "Welcome to the Clockwork Archive.\nPlease speak softly around the old books."
-                            "《時計仕掛けの書庫》へようこそ。\n古い紙が傷むので、静かに話しましょう。")
+                            "《時計仕掛けの書庫(しょこ)》へようこそ。\n古い紙が傷むので、静かに話しましょう。")
          , (kwName,       talkReply (GameEventID 100302) picFine
                             "Fine, archivist of Astoria...\nand Celestia's childhood friend."
                             "フィーネです。アストリアの古書修復師で、\nセレスティアの幼なじみです。")
          , (kwHelp,       talkReply (GameEventID 100302) picFine
                             "I mend torn charts and charred codex pages.\nIf you collect all three fragments of either,\nI can join them together."
-                            "破れた星図や焼け焦げた写本の修復をしています。\n断片を3枚揃えてくだされば、\n重ね合わせて復元できます。")
+                            "破れた星図(せいず)や焼け焦げた写本(しゃほん)の\n修復をしています。断片を3枚揃えてくだされば、\n重ね合わせて復元(ふくげん)できます。")
          , (kwFight,      talkReply (GameEventID 100302) picFine
                             "I only hold a bookbinder's needle.\nPlease keep weapons sheathed in the archive."
                             "私が握れるのは製本用の針だけです。\n書庫で刃物は抜かないでください。")
          , (kwBernard,    talkReply (GameEventID 100302) picFine
                             "Master Bernard taught me surveying.\nIt aches to hear he still searches for Lily."
-                            "ベルナール先生は測量の師匠です。\n今でもリリィちゃんを探しているのですね……。")
+                            "ベルナール先生は測量(そくりょう)の師匠です。\n今でもリリィちゃんを探しているのですね……。")
          , (kwGareth,     talkReply (GameEventID 100302) picFine
                             "Sir Gareth still guards B1F?\nOur records say he fell on the Night of Ashes."
                             "ガレス様がまだB1Fの門番を……。\n記録では《灰の夜》に命を落とされたはずです。")
          , (kwFine,       talkReply (GameEventID 100302) picFine
                             "I stayed here searching for a way to calm\nthe Astral Bell without harming Celestia."
-                            "セレスティアを傷つけずに星鐘を止める方法を\n探して、この書庫に留まっています。")
+                            "セレスティアを傷つけずに星鐘(せいしょう)を\n止める方法を探して、この書庫に留まっています。")
          , (kwMordo,      talkReply (GameEventID 100302) picFine
                             "Mordo on B3F drives a hard bargain,\nbut the relics he sells are genuine."
                             "B3Fのモルドさんは商魂たくましいですが、\n扱う品は本物です。")
@@ -987,31 +987,31 @@ fineEvents =
                             "ピッコロはよくセレスティアを笑わせていました。\n今でも古い座標のなぞなぞを覚えているはずです。")
          , (kwOlga,       talkReply (GameEventID 100302) picFine
                             "Elder Olga on B4F witnessed Albert's final\nmoment. Seek his hidden chapel in the Belfry."
-                            "B4Fのオルガ様はアルベルト様の最期を看取った\n唯一の証人です。鐘楼の隠し礼拝堂を探してください。")
+                            "B4Fのオルガ様はアルベルト様の最期を看取った\n唯一の証人です。鐘楼(しょうろう)の\n隠し礼拝堂(れいはいどう)を探してください。")
          , (kwVal,        talkReply (GameEventID 100302) picFine
                             "Sir Val was Albert's vice-captain.\nEven as a spirit on B5F, he tests all who pass."
-                            "ヴァル様はアルベルト様の副官でした。\nB5Fに残留思念となっても、覚悟を試すでしょう。")
+                            "ヴァル様はアルベルト様の副官でした。\nB5Fに残留思念(ざんりゅうしねん)となっても、\n覚悟を試すでしょう。")
          , (kwNix,        talkReply (GameEventID 100302) picFine
                             "A kobold named Nix picked up pages that blew\ndown to B4F. Food may earn his trust."
                             "B4Fへ飛ばされた紙を、ニクスというコボルトが\n拾ったそうです。食べ物に目がないとか。")
          , (kwCelestia,   talkReply (GameEventID 100302) picFine
                             "Celestia forced the Astral Bell to start\nto save Albert, paying with her own memories."
-                            "セレスティアはアルベルト様を救おうとして\n禁じられた星鐘を動かし、記憶を代償に捧げました。")
+                            "セレスティアはアルベルト様を救おうとして\n禁じられた星鐘(せいしょう)を動かし、\n記憶を代償に捧げました。")
          , (kwAlbert,     talkReply (GameEventID 100302) picFine
                             "Albert died shielding Celestia from the Bell.\nYet she forgot his death and froze time."
-                            "アルベルト様は星鐘の暴走からセレスティアを\n庇って亡くなりました。彼女はその死すら忘れ、\n時を止め続けているのです。")
+                            "アルベルト様は星鐘の暴走からセレスティアを\n庇(かば)って亡くなりました。彼女はその死すら\n忘れ、時を止め続けているのです。")
          , (kwBell,       talkReply (GameEventID 100302) picFine
                             "The Astral Bell rewinds disaster at the price\nof memory. Stopping its pendulum broke space."
-                            "星鐘は記憶を代償に時を巻き戻す遺物です。\n振り子を無理やり止めたせいで空間が歪みました。")
+                            "星鐘(せいしょう)は記憶を代償に時を巻き戻す\n遺物(いぶつ)です。振り子(ふりこ)を無理やり\n止めたせいで空間が歪みました。")
          , (kwAshes,      talkReply (GameEventID 100302) picFine
                             "Ten years ago, plague and monsters struck\ntogether. Celestia descended that very night."
-                            "10年前、疫病と魔物が同時に街を襲いました。\nあの日、セレスティアは地下へ降りたのです。")
+                            "10年前、疫病(えきびょう)と魔物が同時に街を\n襲いました。あの日、セレスティアは\n地下へ降りたのです。")
          , (kwPaper,
               Ev.Switch
                 [ ( Ev.PartyHasItem (ItemID 204) False
                   , talkReply (GameEventID 100302) picFine
                       "The restored star chart marks two landmarks\nin the Endless Field: 12 east, 7 south,\nand 8 west, 15 north from the entrance."
-                      "復元した星図には無辺の記憶野の道標が\n記されています。入口から東へ12歩・南へ7歩、\nもう一つは西へ8歩・北へ15歩の先です。"
+                      "復元した星図(せいず)には無辺(むへん)の\n記憶野(きおくや)の道標が記されています。\n入口から東12・南7、西8・北15の先です。"
                   )
                 , ( Ev.And [ Ev.PartyHasItem (ItemID 201) False
                            , Ev.PartyHasItem (ItemID 202) False
@@ -1022,7 +1022,7 @@ fineEvents =
                 , ( Ev.Otherwise
                   , talkReply (GameEventID 100302) picFine
                       "The Star Chart was torn into A, B, and C.\nB is hidden on this floor. Check the shape\nof the west bookshelves on your map."
-                      "星図はA・B・Cの3枚に分かれました。\nBはこの階に隠されています。\n西側の書棚の形を地図で見てみてください。"
+                      "星図(せいず)はA・B・Cの3枚に分かれました。\nBはこの階に隠されています。\n西側の書棚の形を地図で見てみてください。"
                   )
                 ]
            )
@@ -1031,7 +1031,7 @@ fineEvents =
                 [ ( Ev.PartyHasItem (ItemID 214) False
                   , talkReply (GameEventID 100302) picFine
                       "The restored bestiary reveals the Ashwing\nGargoyle. Its true name opens B5F's seal."
-                      "復元した写本に浮かんだのは石翼の魔物です。\nその真の名がB5Fの封印を開くはずです。"
+                      "復元した写本(しゃほん)に浮かんだのは\n石翼(いしつばさ)の魔物です。\nその真の名がB5Fの封印を開くはずです。"
                   )
                 , ( Ev.And [ Ev.PartyHasItem (ItemID 211) False
                            , Ev.PartyHasItem (ItemID 212) False
@@ -1042,7 +1042,7 @@ fineEvents =
                 , ( Ev.Otherwise
                   , talkReply (GameEventID 100302) picFine
                       "Three charred pages depict a monster tied to\nB5F's seal. One lies in this floor's vault."
-                      "焼け焦げた写本は3枚で1体の魔物を表します。\n1枚はこの階の隠し書庫に眠っています。"
+                      "焼け焦げた写本(しゃほん)は3枚で1体の魔物を\n表します。1枚はこの階の隠し書庫にあります。"
                   )
                 ]
            )
@@ -1051,19 +1051,19 @@ fineEvents =
                             "西側の書棚の周りを歩いて地図を見ると、\n石棚が東を指す矢印になっています。\nその延長上の東端の壁に仕掛けがあるはずです。")
          , (kwSong,       talkReply (GameEventID 100302) picFine
                             "Lily's lullaby encodes the directions\nfor the Echo Ritual on B4F."
-                            "リリィちゃんの子守唄には、B4Fの\n『反響の儀』の方角が織り込まれているそうです。")
+                            "リリィちゃんの子守唄には、B4Fの\n『反響(はんきょう)の儀』の方角が\n織り込まれているそうです。")
          , (kwEcho,       talkReply (GameEventID 100302) picFine
                             "The Echo Ritual in the B4F Belfry opens\nElder Olga's hidden chapel."
-                            "B4F鐘楼の『反響の儀』を果たせば、\nオルガ様の隠し礼拝堂が開くはずです。")
+                            "B4F鐘楼(しょうろう)の『反響(はんきょう)の儀』を\n果たせば、オルガ様の隠し礼拝堂が開くはずです。")
          , (kwLocket,     talkReply (GameEventID 100302) picFine
                             "Albert's silver locket holds his last words.\nElder Olga on B4F kept it safe."
                             "アルベルト様の銀のロケットには最期の言葉が\n刻まれているそうです。オルガ様が預かっています。")
          , (kwPendulum,   talkReply (GameEventID 100302) picFine
                             "Sir Val guards the Bell's Pendulum on B5F.\nWithout it, none can enter B6F's white mist."
-                            "星鐘の振り子はB5Fのヴァル様が守っています。\nあれがなければB6Fの白い霧へは進めません。")
+                            "星鐘の振り子(ふりこ)はB5Fのヴァル様が\n守っています。あれがなければB6Fの白い霧へは\n進めません。")
          , (kwEndless,    talkReply (GameEventID 100302) picFine
                             "B6F has no walls and no borders.\nOnly the restored Star Chart's coordinates\ncan guide you across it."
-                            "B6F《無辺の記憶野》には壁も果てもありません。\n復元した星図の座標だけが頼りになります。")
+                            "B6F《無辺(むへん)の記憶野(きおくや)》には\n壁も果てもありません。\n復元した星図の座標だけが頼りになります。")
          , (kwOathSecret, talkReply (GameEventID 100302) picFine
                             "'Swear by the stars, shield the dawn.'\nThat oath still binds Astoria's knights."
                             "『星に誓い、夜明けを護る』……。\nその誓いは今も騎士団の誇りです。")
@@ -1099,13 +1099,13 @@ fineEvents =
                             "押し花……リリィちゃんがよくこの書庫の\n古い星図帳に挟んでいました。")
          , (kwFork,       talkReply (GameEventID 100302) picFine
                             "A silver tuning fork resonates with the Bell.\nElder Olga used to carry one."
-                            "銀の音叉は星鐘と共鳴します。\nかつてオルガ様が持ち歩いていました。")
+                            "銀の音叉(おんさ)は星鐘と共鳴します。\nかつてオルガ様が持ち歩いていました。")
          , (kwRiddle,     talkReply (GameEventID 100302) picFine
                             "Piccolo's riddles on B3F guard an old codex\npage and the coordinate rules for B6F."
                             "B3Fのピッコロのなぞなぞを解くと、\n古い写本やB6Fの座標の法則を教えてくれます。")
          , (kwDark,       talkReply (GameEventID 100302) picFine
                             "B4F has dark corridors that blind the eye.\nLOMILWA or a lantern will help."
-                            "B4Fには視界を奪う暗闇の回廊があります。\nLOMILWAかランタンがあると安心です。")
+                            "B4Fには視界を奪う暗闇の回廊(かいろう)が\nあります。LOMILWAかランタンがあると安心です。")
          , (kwBye,        say picFine "May the stars guide you." "星の導きがありますように。"
                           <> Ev.Reference (GameEventID 100301))
          , ("\n",         Ev.Reference (GameEventID 100301))

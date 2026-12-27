@@ -87,7 +87,7 @@ mordoEvents =
   , (GameEventID 100404,
        Ev.Select
          (EnJp "Mordo spreads three wares on a cloth.\n\n  ^1) Dried Meat       (500 G.P.)\n  ^2) Old Tuning Fork  (400 G.P.)\n  ^3) Knights' Crest   (800 G.P.)\n  ^L)eave"
-               "モルドが布の上に品を並べた。\n\n  ^1) 干し肉     (500 G.P.)\n  ^2) 古い音叉   (400 G.P.)\n  ^3) 騎士の紋章 (800 G.P.)\n  ^L)やめる")
+               "モルドが布の上に品を並べた。\n\n  ^1) 干し肉             (500 G.P.)\n  ^2) 古い音叉(おんさ)   (400 G.P.)\n  ^3) 騎士の紋章         (800 G.P.)\n  ^L)やめる")
          picMordo
          [ ("1", buyFromMordo 500 222 "Dried Meat"      "干し肉")
          , ("2", buyFromMordo 400 223 "Old Tuning Fork" "古い音叉")
@@ -203,7 +203,7 @@ mordoEvents =
                             "南西の広場で騒いでるからくり人形だ。\n焼け焦げた写本を1枚隠し持ってるらしいぜ。")
          , (kwOlga,       talkReply (GameEventID 100402) picMordo
                             "The old monk hides behind a sealed chapel\non B4F. Only the Echo Ritual opens his door."
-                            "B4Fの隠し礼拝堂に籠もってる老僧だな。\n反響の儀をこなさねえと扉が開かねえそうだ。")
+                            "B4Fの隠し礼拝堂(れいはいどう)に籠もってる\n老僧(ろうそう)だな。\n反響の儀をこなさねえと扉が開かねえそうだ。")
          , (kwVal,        talkReply (GameEventID 100402) picMordo
                             "The Ash Knight down on B5F.\nDo not cross him unprepared."
                             "B5Fの戦場に棲む最強の亡霊騎士だ。\n生半可な腕で挑むと斬り伏せられるぜ。")
@@ -230,7 +230,7 @@ mordoEvents =
                             "焦げた魔物写本なら、この階のピッコロと\nB4Fのニクスが1枚ずつ持ってるはずだぜ。")
          , (kwMap,        talkReply (GameEventID 100402) picMordo
                             "There is an express lift back to B1F\non the west side of this floor."
-                            "この階の西側に、B1Fへ一気に戻れる\n直通の昇降路があるぜ。補給に使えよ。")
+                            "この階の西側に、B1Fへ一気に戻れる\n直通の昇降路(しょうこうろ)があるぜ。補給に使えよ。")
          , (kwSong,       talkReply (GameEventID 100402) picMordo
                             "Lily's lullaby in the east canal.\nListen closely to the directions she names."
                             "東の水路でリリィが唄う子守唄だ。\n歌詞に出てくる方角の順番を聞き逃すなよ。")
@@ -278,7 +278,7 @@ mordoEvents =
                             "東の水路でリリィが押し花を作ってたな。\n金にはならねえが綺麗なもんだったぜ。")
          , (kwFork,       talkReply (GameEventID 100402) picMordo
                             "I picked up an Old Tuning Fork.\nSay 'buy' if you want it for 400 G.P."
-                            "古い音叉なら400 G.P. で置いてあるぜ。\n欲しけりゃ「買う」と言いな。")
+                            "古い音叉(おんさ)なら400 G.P. で置いてあるぜ。\n欲しけりゃ「買う」と言いな。")
          , (kwRiddle,     talkReply (GameEventID 100402) picMordo
                             "Piccolo's riddles in the southwest square.\nSolve all three and he parts with a codex page."
                             "南西の広場のピッコロがなぞなぞを出してる。\n3問解くと写本をくれるらしいぜ。")

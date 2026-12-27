@@ -9,10 +9,13 @@ import qualified Data.Text as T
 import System.Directory (doesFileExist, removeFile)
 import Test.Hspec
 
+import Data.Maybe (fromMaybe)
 import Data.Primitive
 import Data.Maze
 import Data.World
 import Data.Manifest
+import Data.PlayEvent (Event(..), Display(..), Input(..))
+import qualified Data.Characters as Chara
 import Data.ScenarioPack
 import Data.ScenarioLoader
 import Engine.GameAuto
@@ -168,6 +171,52 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
           -- B6F ethereal mist theme
           dtFogColor <$> resolveDungeonTheme (loadedAssetManifest ls) emptyAssetManifest 5
             `shouldBe` Just "#dde5ef"
+
+          -- Castle return ending hook present and triggers cleanly on Item 227 / 228
+          castleReturnEvent s `shouldBe` Just (GameEventID 101100)
+          let evMsg (General d) = fromMaybe "" (messageBox d)
+              evMsg _           = ""
+              stepUntilMsg sc w gm =
+                let (ev, w1, nxt) = stepGame sc w gm
+                in case ev of
+                     SaveGame _ _ -> stepUntilMsg sc w1 (nxt Clock)
+                     _            -> (ev, w1, nxt)
+              c1 = initAllCharacters iw Map.! CharacterID 1
+              withPartyItem iid wBase =
+                let cur = allCharacters wBase Map.! CharacterID 1
+                in wBase
+                  { party = [CharacterID 1]
+                  , allCharacters = Map.insert (CharacterID 1)
+                      (cur { Chara.items = Chara.items cur ++ [ItemInf (ItemID iid) True] })
+                      (allCharacters wBase)
+                  }
+          -- Without clear item: lands directly on Castle menu without ending
+          let (evPlain, _, _) = stepUntilMsg s (w0 { party = [CharacterID 1] }) inCastle
+          evMsg evPlain `shouldContain` "ギルガメッシュ"
+          -- With Dawn Crest (227): triggers Normal Ending ceremony, sets evf.40 = 1, bestows title
+          let finishEnding sc w gm = go (0 :: Int) w gm
+                where
+                  go n wc g
+                    | n > 30 = wc
+                    | otherwise =
+                        let (ev, w1, nxt) = stepUntilMsg sc wc g
+                        in if "ギルガメッシュ" `elem` words (evMsg ev) || "ギルガメッシュの酒場" `T.isInfixOf` T.pack (evMsg ev)
+                             then w1
+                             else go (n + 1) w1 (nxt (Key " "))
+          let (evNorm, wNorm0, _) = stepUntilMsg s (withPartyItem 227 w0) inCastle
+          evMsg evNorm `shouldContain` "夜明けの証"
+          (eventFlags wNorm0 !! 40) `shouldBe` 1
+          let wNorm = finishEnding s (withPartyItem 227 w0) inCastle
+          Chara.titles (allCharacters wNorm Map.! CharacterID 1) `shouldBe` ["夜明けの守護者"]
+          -- With Astral Chime (228) even after evf.40=1: triggers True Ending, sets evf.40 = 2, bestows title
+          let (evTrue, wTrue0, _) = stepUntilMsg s (withPartyItem 228 wNorm) inCastle
+          evMsg evTrue `shouldContain` "星鐘の響き"
+          (eventFlags wTrue0 !! 40) `shouldBe` 2
+          let wTrue = finishEnding s (withPartyItem 228 wNorm) inCastle
+          Chara.titles (allCharacters wTrue Map.! CharacterID 1) `shouldBe` ["夜明けの守護者", "星鐘の解放者"]
+          -- Subsequent castle entry with evf.40=2: does NOT re-trigger ending
+          let (evAfter, _, _) = stepUntilMsg s wTrue inCastle
+          evMsg evAfter `shouldContain` "ギルガメッシュ"
 
     it "packs scenarios/echoes_of_the_endless into an encrypted .hizpack and reloads cleanly" $ do
       let tmpPack = "echoes.spec.hizpack"

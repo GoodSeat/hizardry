@@ -951,6 +951,40 @@ items = Map.fromList [
                                         "セレスティアの旅立ちが残した星水晶の鈴。\nACを2下げ、少しずつHPを回復する。"
                                   , Null)
     })
+    , (ItemID 229, Item.Define {
+          Item.name             = EnJp "DAWN MEDAL" "夜明けの勲章"
+        , Item.nameUndetermined = EnJp "MEDAL?" "勲章?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = [Item.CantDrop]
+        , Item.equipType        = Just $ Item.Accessory
+                                         Item.EquipBaseAttr { Item.ac = read "-2", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [], Item.vsEffectLabels = [] }
+        , Item.valueInShop      = 0
+        , Item.enableToEquip    = Item.All
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 10
+        , Item.itemInformation  = (EnJp "Bestowed by Astoria Castle upon silencing\nthe Astral Bell. AC -2."
+                                        "星鐘を鎮めた英雄へアストリア城から授けられた\n銀の勲章。ACを2下げる。"
+                                  , Null)
+    })
+    , (ItemID 230, Item.Define {
+          Item.name             = EnJp "STARLIGHT LAUREL" "星光の栄冠"
+        , Item.nameUndetermined = EnJp "LAUREL?" "栄冠?"
+        , Item.itemType         = Item.Equip
+        , Item.usingEffect      = Nothing
+        , Item.spEffect         = Nothing
+        , Item.attributes       = [Item.CantDrop, Item.Heal 2 True]
+        , Item.equipType        = Just $ Item.Accessory
+                                         Item.EquipBaseAttr { Item.ac = read "-3", Item.st = read "0", Item.at = read "0", Item.resistLabels = [], Item.resistError = [(Silence, read "100"), (Fear 0, read "100")], Item.vsEffectLabels = [] }
+        , Item.valueInShop      = 0
+        , Item.enableToEquip    = Item.All
+        , Item.enableToUse      = Item.All
+        , Item.itemLv           = 10
+        , Item.itemInformation  = (EnJp "Astoria's highest honor for bringing tomorrow\nback to the city. AC -3; heals HP; wards fear."
+                                        "アストリアに明日を取り戻した英雄へ贈られた\n最高位の栄冠。ACを3下げ、HPを自動回復する。"
+                                  , Null)
+    })
 
     -- =========================================================================
     -- B5F Rare Drops (341-344)

@@ -11,6 +11,7 @@ import Data.Primitive
 import Data.Formula
 import Data.PlayEvent
 import Scenario1.NpcDialogs
+import Scenario1.NpcDialogsPhase2 (picOlga)
 
 -- ==========================================================================
 -- Phase 3 Portraits
@@ -46,6 +47,7 @@ npcEventsPhase3 = Map.fromList $
      valEvents
   ++ celestiaEvents
   ++ phantomEvents
+  ++ castleReturnEndingEvents
 
 -- --------------------------------------------------------------------------
 -- NPC #8: Sir Val the Ashen Knight (B5F 5,6) — IDs 100800..100809
@@ -485,10 +487,10 @@ celestiaEvents =
                     Nothing
                 ]
            <> say Nothing
-                "--- NORMAL ENDING: SILENCE AT DAWN ---\nThe bells of Astoria ring again above ground.\nYet one unspoken word still sleeps in the mist."
-                "― 通常エンディング：静かなる夜明け ―\nアストリアの空に再び朝の鐘が響き渡った。\nただ、届かぬままの言葉がひとつ霧に残った。"
+                "The Astral Bell has fallen silent at last.\nCarry the Dawn Crest back to Astoria Castle."
+                "星鐘(せいしょう)はついに沈黙した。\n『夜明けの証』をアストリア城へ持ち帰ろう。"
            <> Ev.PlayBGM Ambient
-           <> Ev.ReturnCastle
+           <> Ev.Escape
          )
          ( -- Escaped
            Ev.PlayBGM (EventBGM "themeOfSoleil")
@@ -533,10 +535,10 @@ celestiaEvents =
                     Nothing
                 ]
            <> say Nothing
-                "--- TRUE ENDING: ECHOES OF TOMORROW ---\nTen years of frozen night melt into gold.\nMorning bells ring once more across Astoria."
-                "― 真エンディング：あしたへの残響 ―\n10年続いた灰の夜は、金色の朝へとほどけた。\nアストリアの空に、再び夜明けの鐘が鳴り響く。"
+                "Warm starlight pours down the cathedral steps.\nCarry the Astral Chime back to Astoria Castle."
+                "穏やかな星光が聖域の階段を照らしている。\n『星鐘の響き』をアストリア城へ持ち帰ろう。"
            <> Ev.PlayBGM Ambient
-           <> Ev.ReturnCastle
+           <> Ev.Escape
          )
          ( -- Escaped
            Ev.PlayBGM (EventBGM "themeOfSoleil")
@@ -726,6 +728,145 @@ celestiaEvents =
               talkReply (GameEventID 101002) picCelestia
                 "'...I do not know that word.\nMy memories are fading into the Bell.'"
                 "「…その言葉はわからないわ。\n私の記憶は、もう星鐘に溶けかけているから。」")
+         ]
+    )
+  ]
+
+-- ==========================================================================
+-- Castle Return Ending Ceremony (FC Wizardry style!) — ID 101100
+-- Triggered automatically by Engine.InCastle when returning to Astoria
+-- carrying Dawn Crest (227, Normal) or Astral Chime (228, True).
+-- Uses evf.40 (0 = unseen, 1 = Normal seen, 2 = True seen) so Normal clear
+-- players can later earn & view the True Ending without looping!
+-- ==========================================================================
+
+castleMsg :: Maybe PictureInf -> String -> String -> Ev.Define
+castleMsg pic en jp = Ev.Message (EnJp en jp) pic
+
+castleReturnEndingEvents :: [(GameEventID, Ev.Define)]
+castleReturnEndingEvents =
+  [ (GameEventID 101100,
+       Ev.Switch
+         [ -- 1) TRUE ENDING: carrying Astral Chime (228) & evf.40 < 2
+           ( Ev.And
+               [ Ev.PartyHasItem (ItemID 228) False
+               , Ev.FormulaCheckParty (parse' "(evf.40<2)*100")
+               ]
+           , Ev.ChangeEventFlag 40 (parse' "2")
+             <> Ev.PlayBGM (EventBGMOnce "fanfare1")
+             <> castleMsg Nothing
+                  "The moment you step through Astoria's gates,\nthe Astral Chime rings softly in your hands.\nIts pure silver tone rises into the grey sky."
+                  "アストリア城門をくぐった瞬間、\n手にした『星鐘の響き』が澄んだ音を奏でた。\n清らかな響きが灰色の空へと昇っていく。"
+             <> castleMsg Nothing
+                  "Ten years of ash-mist part like drawn curtains.\nGolden morning sunlight floods the square,\nand every tower bell in Astoria rings in reply."
+                  "10年間街を覆っていた灰色の霧が晴れ渡る。\n黄金色の朝日が石畳の広場へ降り注ぎ、\n城下町のすべての鐘塔が歓喜の鐘を打ち鳴らした。"
+             <> Ev.PlayBGM (EventBGM "openingTitle")
+             <> castleMsg Nothing
+                  "Trumpets sound from the high keep.\nBefore cheering townsfolk, the Lord Regent\nsummons your party into Astoria's Great Hall."
+                  "城の高楼から荘厳なファンファーレが響き渡る。\n歓声に沸く市民に見送られ、あなたたちは\nアストリア城の謁見の間へと迎え入れられた。"
+             <> castleMsg Nothing
+                  "'Ten years ago, the Night of Ashes froze our\n city's heart. You braved the endless depths,\n uncovered the truth, and gave us tomorrow.'"
+                  "「10年前の《灰の夜》以来、止まっていた時が\n　ついに動き出した。深淵の真実を解き明かし、\n　アストリアに明日を取り戻してくれたのだ。」"
+             <> castleMsg Nothing
+                  "'In the name of Astoria and all who waited\n for this dawn, we bestow upon each of you\n the title 'Liberator of the Bell', 10,000 G.P.,\n and the Starlight Laurel!'"
+                  "「夜明けを待ち続けたすべての民の名において、\n　諸君らに称号『星鐘の解放者』と\n　報奨金 10,000 G.P.、そして最高位の栄誉\n　『星光の栄冠』を授けよう！」"
+             <> Ev.GiveTitle Ev.All (EnJp "Liberator of the Bell" "星鐘の解放者")
+             <> Ev.GetGold Ev.All (parse' "10000")
+             <> Ev.Switch
+                  [ ( Ev.PartyHasItem (ItemID 230) False
+                    , Ev.Events []
+                    )
+                  , ( Ev.Otherwise
+                    , Ev.GetItem Ev.All (read "230") True
+                        [ Ev.PlayBGM (EventBGMOnce "getItem")
+                          <> castleMsg Nothing
+                               "Received Starlight Laurel.\nEach party member received 10,000 G.P."
+                               "『星光の栄冠』を授かった。\nパーティ全員に 10,000 G.P. が贈られた。"
+                        , castleMsg Nothing
+                            "Packs were full for the Starlight Laurel.\nEach party member received 10,000 G.P."
+                            "荷物が一杯で『星光の栄冠』を受け取れなかった。\nパーティ全員に 10,000 G.P. が贈られた。"
+                        ]
+                    )
+                  ]
+             <> Ev.PlayBGM (EventBGM "themeOfSoleil")
+             <> castleMsg picFine
+                  "Outside the archive steps, Fine blinks in the\nbright sun. Clutching a fresh blank journal,\nshe whispers Celestia's parting words and smiles."
+                  "朝の光の中、フィーネが眩しそうに空を仰ぐ。\n新しい白紙の手帳を抱きしめながら、彼女は\nセレスティアの言葉を胸に涙ながらに微笑んだ。"
+             <> castleMsg picBernard
+                  "Old Bernard sets Lily's pressed flower beside\nhis finished charts of Astoria.\n'She waited for morning. That is enough for me.'"
+                  "ベルナールは書き上げたアストリアの地図の傍らに\nリリィの押し花をそっと添えた。\n「朝を待っておったのだな。もう十分じゃよ。」"
+             <> castleMsg picOlga
+                  "On the temple steps, Elder Olga tolls the dawn\nbell for the first time in ten years.\nFar below, Gareth and Sir Val rest in peace."
+                  "寺院の石段で、老僧オルガが10年ぶりに朝の鐘を\n打ち鳴らす。その響きに見送られるように、\nガレスとヴァルは静かな眠りへと就いた。"
+             <> castleMsg picCelestia
+                  "High above the spires, a single chime lingers--\nwarm, unhurried, and free. Beside her brother's\nmemory, Celestia walks forward into tomorrow."
+                  "尖塔の彼方に、星水晶の余韻が温かく揺れる。\n兄の言葉を胸に抱いて、セレスティアもまた\n光あふれる『あした』へと歩み出していた。"
+             <> Ev.PlayBGM (EventBGMOnce "fanfare2")
+             <> castleMsg Nothing
+                  "================================================\n      TRUE ENDING : ECHOES OF TOMORROW\n        真エンディング：あしたへの残響\n================================================\n\nCONGRATULATIONS!\nYou have mastered 'Echoes of the Endless'.\nAstoria's tomorrow has begun."
+                  "================================================\n      TRUE ENDING : ECHOES OF TOMORROW\n        真エンディング：あしたへの残響\n================================================\n\nおめでとう！\nあなたは『忘却の星鐘』を完全に踏破した。\nアストリアに、新たな明日が始まる。"
+             <> castleMsg Nothing
+                  "Your heroes' deeds will be sung for generations.\nYou may continue exploring the labyrinth\nand completing your compendiums from the Castle."
+                  "英雄たちの名は、この街の歴史に永く刻まれる。\n城から再び迷宮へ赴き、図鑑の完成や\nさらなる冒険を続けることもできる。"
+             <> Ev.PlayBGM Ambient
+             <> Ev.End
+           )
+           -- 2) NORMAL ENDING: carrying Dawn Crest (227) & evf.40 < 1
+         , ( Ev.And
+               [ Ev.PartyHasItem (ItemID 227) False
+               , Ev.FormulaCheckParty (parse' "(evf.40<1)*100")
+               ]
+           , Ev.ChangeEventFlag 40 (parse' "1")
+             <> Ev.PlayBGM (EventBGMOnce "fanfare1")
+             <> castleMsg Nothing
+                  "As you pass Astoria's gate carrying the Dawn\nCrest, the heavy stillness over the city breaks.\nAcross the battlements, the bells ring once more."
+                  "『夜明けの証』を携えてアストリアの城門を\nくぐると、街を縛っていた静寂がほどけた。\n城壁の鐘楼から、10年ぶりの鐘の音が鳴り響く。"
+             <> castleMsg Nothing
+                  "Townsfolk rush into the square, gazing upward\nas pale morning sunlight filters through\nthe thinning ash clouds."
+                  "広場へ駆け出した市民たちが空を見上げる。\n薄れゆく灰色の雲の隙間から、淡い朝の光が\nアストリアの街並みを照らし始めた。"
+             <> Ev.PlayBGM (EventBGM "openingTitle")
+             <> castleMsg Nothing
+                  "Summoned before the Council in the Great Hall,\nyou present the Dawn Crest. A wave of relief\nand applause fills the vaulted chamber."
+                  "アストリア城の謁見の間へ招かれたあなたたちは、\n議会の前で『夜明けの証』を掲げた。\n広間は安堵の吐息と盛大な拍手に包まれる。"
+             <> castleMsg Nothing
+                  "'You have silenced the runaway Astral Bell and\n saved Astoria from the white mist. Accept the\n title 'Dawn Guardian', 5,000 G.P. each,\n and the Dawn Medal!'"
+                  "「暴走した星鐘を鎮め、白い霧の厄災から\n　アストリアを救ってくれたことに感謝する。\n　称号『夜明けの守護者』と 5,000 G.P.、\n　そして『夜明けの勲章』を授けよう！」"
+             <> Ev.GiveTitle Ev.All (EnJp "Dawn Guardian" "夜明けの守護者")
+             <> Ev.GetGold Ev.All (parse' "5000")
+             <> Ev.Switch
+                  [ ( Ev.PartyHasItem (ItemID 229) False
+                    , Ev.Events []
+                    )
+                  , ( Ev.Otherwise
+                    , Ev.GetItem Ev.All (read "229") True
+                        [ Ev.PlayBGM (EventBGMOnce "getItem")
+                          <> castleMsg Nothing
+                               "Received Dawn Medal.\nEach party member received 5,000 G.P."
+                               "『夜明けの勲章』を授かった。\nパーティ全員に 5,000 G.P. が贈られた。"
+                        , castleMsg Nothing
+                            "Packs were full for the Dawn Medal.\nEach party member received 5,000 G.P."
+                            "荷物が一杯で『夜明けの勲章』を受け取れなかった。\nパーティ全員に 5,000 G.P. が贈られた。"
+                        ]
+                    )
+                  ]
+             <> Ev.PlayBGM (EventBGM "themeOfSoleil")
+             <> castleMsg picFine
+                  "Yet when Fine hears that Celestia faded into\nthe mist without her brother's final words,\nshe bows her head. 'If only it had reached her...'"
+                  "だが、セレスティアが兄の言葉を知らぬまま\n霧へ消えたと聞き、フィーネは静かに俯いた。\n「あと一言だけ、あの子に届いていれば……。」"
+             <> castleMsg picBernard
+                  "Bernard gazes toward the mausoleum stairs.\n'Morning has returned. Still, if you seek the\ntruth asleep in the mist, the maze awaits.'"
+                  "ベルナールは地下へ続く階段を見つめて呟く。\n「朝は戻った。だが、霧の奥に眠る真実を\n　見届ける気があるなら、迷宮はまだ待っておる。」"
+             <> Ev.PlayBGM (EventBGMOnce "fanfare2")
+             <> castleMsg Nothing
+                  "================================================\n      NORMAL ENDING : SILENCE AT DAWN\n        通常エンディング：静かなる夜明け\n================================================\n\nCONGRATULATIONS!\nYou have cleared 'Echoes of the Endless'.\nYet one unspoken word still sleeps below..."
+                  "================================================\n      NORMAL ENDING : SILENCE AT DAWN\n        通常エンディング：静かなる夜明け\n================================================\n\nおめでとう！\nあなたは『忘却の星鐘』をクリアした。\nだが、白い霧の奥にはまだ届かぬ言葉が眠っている。"
+             <> Ev.PlayBGM Ambient
+             <> Ev.End
+           )
+           -- 3) No new ending to display: exit silently without interrupting Castle menu!
+         , ( Ev.Otherwise
+           , Ev.Escape
+           )
          ]
     )
   ]
