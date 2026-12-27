@@ -751,35 +751,62 @@ const html = `<!DOCTYPE html>
     $("btnLive").disabled = false;
   }
 
-  function renderFrame(i) {
+  function renderLogList() {
+    const raw = currentRawFrames();
     const view = visibleFrames();
-    const totalRaw = currentRawFrames().length;
+    const totalRaw = raw.length;
     $("matchBadge").textContent = \`\${view.length} / \${totalRaw} 件\`;
 
     if (!view.length) {
+      $("log").innerHTML = "<div style='color:#8b949e;padding:6px;'>該当するフレームがありません。</div>";
+      return;
+    }
+
+    // Center log window around current frame if matched, otherwise show nearest window
+    let posInView = view.findIndex(v => v.rawIndex === idx);
+    if (posInView < 0) {
+      posInView = view.findIndex(v => v.rawIndex > idx);
+      if (posInView < 0) posInView = view.length - 1;
+    }
+    const start = Math.max(0, posInView - 30);
+    const end = Math.min(view.length, start + 60);
+    const rowsHtml = [];
+    for (let k = end - 1; k >= start; k--) {
+      const { f: item, rawIndex } = view[k];
+      const msg = item.note ? \` — \${esc(item.note)}\` : "";
+      const cls = ["log-row", item.isWait ? "wait-row" : "", rawIndex === idx ? "current" : ""].filter(Boolean).join(" ");
+      const tag = item.isWait ? "<span class='tag-wait'>WAIT</span>" : "";
+      rowsHtml.push(\`<div class="\${cls}" data-raw-idx="\${rawIndex}">#\${rawIndex + 1} \${tag}[<b>\${esc(item.input)}</b>] \${esc(item.place)}\${msg}</div>\`);
+    }
+    $("log").innerHTML = rowsHtml.join("");
+  }
+
+  function renderFrame(rawIdx) {
+    const raw = currentRawFrames();
+    const totalRaw = raw.length;
+
+    if (!totalRaw) {
       idx = -1;
       $("scrubber").max = 0;
       $("scrubber").value = 0;
-      $("summary").textContent = \`Frame: 0 / 0 (全\${totalRaw})\`;
-      $("log").innerHTML = "<div style='color:#8b949e;padding:6px;'>該当するフレームがありません。</div>";
-      if (totalRaw === 0) {
-        $("screen").textContent = activeSessionId === "live"
-          ? "待機中... AIが hizardry-mcp のツールを呼ぶとここに画面全体がリアルタイム表示されます。"
-          : "このセッションにはフレームがありません。";
-        $("info").textContent = "フレームなし";
-      }
+      $("summary").textContent = "Frame: 0 / 0";
+      $("screen").textContent = activeSessionId === "live"
+        ? "待機中... AIが hizardry-mcp のツールを呼ぶとここに画面全体がリアルタイム表示されます。"
+        : "このセッションにはフレームがありません。";
+      $("info").textContent = "フレームなし";
+      renderLogList();
       return;
     }
-    if (i < 0) i = 0;
-    if (i >= view.length) i = view.length - 1;
-    idx = i;
-    const { f } = view[i];
+    if (rawIdx < 0) rawIdx = 0;
+    if (rawIdx >= totalRaw) rawIdx = totalRaw - 1;
+    idx = rawIdx;
+    const f = raw[idx];
 
     $("screen").innerHTML = renderGridHtml(f.screen || "");
     const modeTag = activeSessionId === "live" ? "LIVE" : "履歴";
-    $("summary").textContent = \`[\${modeTag}] Frame: \${i + 1} / \${view.length} (全\${totalRaw})  |  Inputs: \${f.inputCount ?? 0}\`;
-    $("scrubber").max = Math.max(0, view.length - 1);
-    $("scrubber").value = i;
+    $("summary").textContent = \`[\${modeTag}] Frame: \${idx + 1} / \${totalRaw}  |  Inputs: \${f.inputCount ?? 0}\`;
+    $("scrubber").max = Math.max(0, totalRaw - 1);
+    $("scrubber").value = idx;
 
     const place = esc(f.place) + (f.pos ? \` (\${esc(f.pos)})\` : "");
     const partyHtml = (f.party || []).map(p => {
@@ -801,27 +828,16 @@ const html = `<!DOCTYPE html>
       \`<div style='margin-top:6px'><b>Party:</b>\${partyHtml}</div>\` +
       \`<div style='margin-top:6px'><b>Enemies:</b>\${enemyHtml}</div>\`;
 
-    // Render clickable filtered log window around current frame (or latest 60 matches)
-    const start = Math.max(0, i - 30);
-    const end = Math.min(view.length, start + 60);
-    const rowsHtml = [];
-    for (let k = end - 1; k >= start; k--) {
-      const item = view[k].f;
-      const msg = item.note ? \` — \${esc(item.note)}\` : "";
-      const cls = ["log-row", item.isWait ? "wait-row" : "", k === i ? "current" : ""].filter(Boolean).join(" ");
-      const tag = item.isWait ? "<span class='tag-wait'>WAIT</span>" : "";
-      rowsHtml.push(\`<div class="\${cls}" data-idx="\${k}">#\${k + 1} \${tag}[<b>\${esc(item.input)}</b>] \${esc(item.place)}\${msg}</div>\`);
-    }
-    $("log").innerHTML = rowsHtml.join("");
+    renderLogList();
   }
 
   $("log").addEventListener("click", (e) => {
-    const row = e.target.closest(".log-row[data-idx]");
+    const row = e.target.closest(".log-row[data-raw-idx]");
     if (!row) return;
     stopReplay();
     liveMode = false;
     $("btnLive").classList.remove("active");
-    renderFrame(parseInt(row.dataset.idx, 10));
+    renderFrame(parseInt(row.dataset.rawIdx, 10));
   });
 
   function stopReplay() {
@@ -837,8 +853,8 @@ const html = `<!DOCTYPE html>
     playing = true;
     $("btnPlay").textContent = "⏸ 停止";
     timer = setInterval(() => {
-      const view = visibleFrames();
-      if (idx + 1 < view.length) renderFrame(idx + 1);
+      const raw = currentRawFrames();
+      if (idx + 1 < raw.length) renderFrame(idx + 1);
       else stopReplay();
     }, speedMs);
   }
@@ -852,8 +868,7 @@ const html = `<!DOCTYPE html>
       $("btnLive").classList.add("active");
       $("statusBadge").textContent = liveStatus;
       refreshSessionControls();
-      const view = visibleFrames();
-      renderFrame(view.length ? view.length - 1 : 0);
+      renderFrame(liveFrames.length ? liveFrames.length - 1 : 0);
       return;
     }
 
@@ -939,7 +954,7 @@ const html = `<!DOCTYPE html>
 
   $("btnLive").onclick = () => switchSession("live");
   $("btnReplay").onclick = () => {
-    if (!visibleFrames().length) return;
+    if (!currentRawFrames().length) return;
     renderFrame(0);
     startReplay();
   };
@@ -953,7 +968,7 @@ const html = `<!DOCTYPE html>
     stopReplay();
     liveMode = false;
     $("btnLive").classList.remove("active");
-    if (idx + 1 < visibleFrames().length) renderFrame(idx + 1);
+    if (idx + 1 < currentRawFrames().length) renderFrame(idx + 1);
   };
   $("btnPlay").onclick = () => {
     if (playing) stopReplay();
@@ -966,8 +981,7 @@ const html = `<!DOCTYPE html>
   };
   $("chkWait").onchange = e => {
     showWait = e.target.checked;
-    const view = visibleFrames();
-    renderFrame(liveMode && activeSessionId === "live" ? view.length - 1 : Math.min(Math.max(0, idx), Math.max(0, view.length - 1)));
+    renderLogList();
   };
   $("scrubber").oninput = e => {
     stopReplay();
@@ -976,25 +990,34 @@ const html = `<!DOCTYPE html>
     renderFrame(parseInt(e.target.value, 10));
   };
 
-  // Search & Category Filter
+  // Search & Category Filter (updates log list ONLY without altering current frame!)
   $("searchBox").oninput = e => {
     searchQuery = e.target.value.trim();
-    const view = visibleFrames();
-    renderFrame(liveMode && activeSessionId === "live" ? view.length - 1 : 0);
+    renderLogList();
   };
   $("btnClearSearch").onclick = () => {
     searchQuery = "";
     $("searchBox").value = "";
-    const view = visibleFrames();
-    renderFrame(liveMode && activeSessionId === "live" ? view.length - 1 : 0);
+    renderLogList();
   };
   $("filterPills").addEventListener("click", (e) => {
     const btn = e.target.closest(".pill[data-cat]");
     if (!btn) return;
     filterCat = btn.dataset.cat;
     $("filterPills").querySelectorAll(".pill").forEach(p => p.classList.toggle("active", p === btn));
-    const view = visibleFrames();
-    renderFrame(liveMode && activeSessionId === "live" ? view.length - 1 : 0);
+    renderLogList();
+  });
+
+  // Keyboard stepping (ArrowLeft / ArrowRight step unfiltered prev/next when not typing)
+  document.addEventListener("keydown", (e) => {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT")) return;
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      $("btnPrev").click();
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      $("btnNext").click();
+    }
   });
 
   // Initial load
@@ -1007,8 +1030,7 @@ const html = `<!DOCTYPE html>
     sessionsList = sesData.sessions || [];
     $("statusBadge").textContent = liveStatus;
     refreshSessionControls();
-    const view = visibleFrames();
-    if (view.length) renderFrame(view.length - 1);
+    if (liveFrames.length) renderFrame(liveFrames.length - 1);
   });
 
   // Live SSE Stream
@@ -1021,12 +1043,12 @@ const html = `<!DOCTYPE html>
       $("liveUpdateAlert").classList.remove("hidden");
       return;
     }
-    const view = visibleFrames();
     if (liveMode) {
-      if (view.length) renderFrame(view.length - 1);
+      renderFrame(liveFrames.length - 1);
     } else {
-      $("scrubber").max = Math.max(0, view.length - 1);
-      $("matchBadge").textContent = \`\${view.length} / \${liveFrames.length} 件\`;
+      $("scrubber").max = Math.max(0, liveFrames.length - 1);
+      $("summary").textContent = \`[LIVE] Frame: \${idx + 1} / \${liveFrames.length}  |  Inputs: \${(liveFrames[idx] && liveFrames[idx].inputCount) ?? 0}\`;
+      renderLogList();
     }
   });
   es.addEventListener("reset", e => {
