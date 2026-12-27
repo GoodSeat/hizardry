@@ -332,3 +332,121 @@ scenarios/<シナリオ名>/
 - セーブデータは `savedata/` 配下に **JSON 形式（`schemaVersion: 1`）** でアトミック保存（`.tmp` 書き出し → リネーム）されます。
 - キャラクターの種族・職業・アイテム・呪文は ID のみ保存し、ロード時にシナリオの最新定義から解決するため、シナリオ修正後も既存セーブを読み込めます。
 - 旧形式のテキストセーブ（`### randomGen ###`）も自動でフォールバック読み込み可能です。
+
+---
+
+## MCP サーバー仕様（`hizardry-mcp`）
+
+`hizardry-mcp` は、Model Context Protocol（stdio / JSON-RPC 2.0）に対応したヘッドレス実行サーバーです。  
+Claude Desktop・Cursor・Windsurf・VS Code Copilot・Antigravity など、**お好みの MCP 対応 AI クライアント**からゲームを直接起動・操作・状態検査・バランス検証できます。
+
+### 1. MCP クライアントへの登録例
+
+リポジトリ同梱のランチャー [`tools/run-mcp.js`](./tools/run-mcp.js) を指定します（配布用 `bin/hizardry-mcp.exe`・`.stack-work/` の自動探索、および Windows のロック回避用シャドウコピー起動に対応）。
+
+```json
+{
+  "mcpServers": {
+    "hizardry": {
+      "command": "node",
+      "args": ["<hizardryの絶対パス>/tools/run-mcp.js"]
+    }
+  }
+}
+```
+
+- **ホットリロード & 動的切替対応**: `--scenario` を起動引数に固定する必要はありません。`start_game` の `scenarioPath` 引数でいつでもシナリオを切り替えられ、呼び出しのたびにディスクから最新 JSON を再読込するため、**JSON 編集後に MCP サーバーを再起動せず即テストプレイ**できます。
+- 起動引数オプション（任意）: `--scenario <path>`（既定シナリオ指定）、`--key <secret>`（独自鍵）、`--no-live`（Live Viewer ログ無効化）。
+
+### 2. AI のテストプレイを観戦する（Live Viewer）
+
+```powershell
+node tools/live-viewer.js
+# ブラウザで http://127.0.0.1:8765/ を開く
+```
+
+MCP 経由で AI が操作している画面・入力ログ・戦闘メッセージ（`logWaitMode` で調整可）をリアルタイムにブラウザ上で眺められます。
+
+### 3. 提供ツール一覧（全 26 ツール）
+
+| カテゴリ | ツール名 | 役割 |
+|---|---|---|
+| **シナリオ制作・管理** | `list_scenarios` | 利用可能なシナリオ一覧（内蔵 / `scenarios/` 配下のディレクトリ・`.hizpack`）を取得 |
+| | `validate_scenario` | 指定シナリオをディスクから読み込み、構文エラーや ID 参照漏れ（warnings）を即時検証 |
+| | `pack_scenario` | 平文シナリオディレクトリ（JSON・AA・画像・テクスチャ・音声）を暗号化 `.hizpack` へ一括梱包 |
+| **セッション・入力** | `start_game` | ゲームをメモリ上で開始／再開（`scenarioPath`, `key` 指定で**ホットリロード・動的切替**、`seed`, `language`, `debugMode`, `autoSkipWait`, `logWaitMode`, `loadFile` 指定可） |
+| | `send_input` | 1キーまたはテキスト入力を送信（`ESC`, `ENTER`, `SPACE`, `CLOCK` 特殊名対応） |
+| | `send_inputs` | 入力列を一括送信して最終画面と中間イベント要約を取得 |
+| | `advance_clock` | 時間経過 (`Clock`) を明示的に進める |
+| **状態・迷宮・DB 検査** | `get_screen` | 現在のゲーム画面（プレーン UTF-8 テキスト）と構造化 `Event`・`menuOptions` を取得 |
+| | `get_state` | パーティ能力・所持品・呪文・戦闘中の敵・フラグ・商店在庫・図鑑など全 `World` 状態を JSON 取得 |
+| | `get_maze_info` | 指定階層 `z` の ASCII マップ・サイズ（有限 / `"infinite"`）・イベント座標・エンカウント帯・玄室を取得 |
+| | `inspect_database` | シナリオ定義（`summary`, `formulas`, `enemies`, `items`, `spells`, `jobs`, `races`）を照会 |
+| **スナップショット・再現** | `save_snapshot` / `load_snapshot` / `list_snapshots` | 乱数状態とオートマトン継続を含めてメモリ上に瞬間保存・ロールバック（A/B テストに最適） |
+| | `save_to_file` / `load_from_file` | 標準 JSON セーブファイルの書き出し／読み込み |
+| | `get_input_log` / `replay_inputs` | 入力履歴の取得と、同一シードでの決定論的リプレイ（バグ再現・回帰テスト） |
+| **デバッグ・バランス調整** | `teleport` | 城下町・街はずれ・迷宮の任意座標 `(x, y, z, direction)` へ即ワープ |
+| | `start_battle` | 任意の `enemyId` との戦闘を強制発生（ボス戦・レアドロップ率検証に最適） |
+| | `update_character` | キャラの LV / HP / MP / 能力値 / 経験値 / 所持金 / 状態異常を直接変更（想定レベルでの模擬戦用） |
+| | `give_item` / `remove_item` | アイテムの付与／削除（想定装備でのテスト・イベントアイテム検証用） |
+| | `set_event_flag` | イベントフラグを直接書き換え（扉開放・会話分岐の検証用） |
+| | `set_option` / `set_random_seed` | 言語・ミニマップ・戦闘ウェイト等のオプション変更や乱数シード差し替え |
+
+---
+
+## お好みの AI を使ったシナリオ作成手順（Wizツクール・ワークフロー）
+
+コンパイル不要で、AI と会話しながらオリジナルシナリオの設計・実装・テストプレイ・暗号化配布まで完結できます。
+
+### Step 1: テンプレートをコピーして自分のシナリオフォルダを作る
+
+最小構成のサンプル [`scenarios/mini_crypt/`](./scenarios/mini_crypt/) を複製するのが最も手軽です（フル機能の見本は [`scenarios/echoes_of_the_endless/`](./scenarios/echoes_of_the_endless/) を参照）。
+
+```powershell
+Copy-Item -Recurse scenarios\mini_crypt scenarios\my_dungeon
+```
+
+### Step 2: AI に相談しながら JSON を作成・編集する
+
+お好みの AI エディタ／チャットでプロジェクトを開き、本 `README.md` の仕様を参照させながら以下のように依頼します：
+
+> 「`README.md` の外部シナリオ仕様に従って、`scenarios/my_dungeon/` をベースに全3階層のオリジナル迷宮を作って。B1Fは謎解きで扉が開く仕掛け、B3Fは無限に広がる霧の迷宮にして、各階層にレアドロップ敵と複数グループのボスを配置して。」
+
+### Step 3: バリデータで参照漏れをチェックする
+
+MCP ツール `validate_scenario(path: "scenarios/my_dungeon")`（または CLI コマンド）で整合性を確認します。
+
+```powershell
+stack exec -- hizardry-exe -- --validate scenarios/my_dungeon
+```
+
+存在しない敵 ID・イベント ID・アイテム ID・呪文 ID の参照があると即座に警告が出ます。`Validation OK (0 warnings).` になるまで AI に修正させます。
+
+### Step 4: MCP サーバー ＋ Live Viewer で AI に自動テストプレイさせる
+
+1. MCP サーバーを接続しておきます（必要に応じ `node tools/live-viewer.js` も起動）。
+2. AI にテストプレイとバランス調整を依頼します（JSON を直したら `start_game(scenarioPath: "scenarios/my_dungeon")` で即ホットリロードされます）：
+   - 「`get_maze_info` で B1F〜B3F の繋がりと隠し扉・イベント配置に詰みがないか確認して」
+   - 「`update_character` と `give_item` で想定レベル 8・想定装備のパーティを作り、`start_battle` で B2F ボスと 5 回戦って難易度を検証して」
+   - 「`set_event_flag` と `teleport` でフラグ解放前後で壁が扉に変わるか確認して」
+
+### Step 5: 画像・迷宮テクスチャ・BGM を規約フォルダに置く（任意）
+
+設定ファイルにパスを二重管理しなくても、ファイルを所定のフォルダに置くだけで 2D / 3D GUI に自動反映されます：
+
+- **敵・NPC・アイテム画像**: `scenarios/my_dungeon/pictures/<PictureID>.png`（CUI 独自 AA は `<PictureID>.txt`）
+- **迷宮テクスチャ**: `scenarios/my_dungeon/textures/<テーマ名>/(wall|floor|ceiling|door|secret_door|stairs_up|stairs_down).png`
+- **BGM / SE**: `scenarios/my_dungeon/audio/<曲ID>.ogg`（階層別・ボス別変更は `audio.json` に追記）
+
+`node web/server.js` を起動して `http://127.0.0.1:8780/` の「シナリオ切替」から `my_dungeon` を選び、3D GUI / 2D GUI / CUI のすべてで動作を確認できます。
+
+### Step 6: ネタバレ防止の `.hizpack` に暗号化して配布する
+
+MCP ツール `pack_scenario(sourceDir: "scenarios/my_dungeon", outputPath: "scenarios/my_dungeon.hizpack")`、または以下の CLI コマンドで書き出します：
+
+```powershell
+stack exec -- hizardry-exe -- --pack scenarios/my_dungeon my_dungeon.hizpack
+```
+
+JSON・AA・画像・迷宮テクスチャ・音声がすべて 1 ファイルの暗号化アーカイブ（改ざん検知付き）にまとまります。配布先のプレイヤーは `scenarios/` に `my_dungeon.hizpack` を置くだけで、ネタバレを覗かれることなくそのまま遊べます。
+

@@ -6,7 +6,6 @@ import Paths_hizardry (version)
 import System.Environment (getArgs, lookupEnv)
 
 import Data.ScenarioPack (defaultPackKey)
-import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath, resolveScenarioPic)
 import Engine.GameAuto (initScenario)
 import Engine.InCastle (inCastle)
 import MCP.Server (McpConfig (..), runMcpServer)
@@ -35,29 +34,16 @@ main = do
   liveDir <- resolveLiveDir args
   let mScPath = parseArg "--scenario" args
       packKey = maybe defaultPackKey id (parseArg "--key" args)
-  (initFn, picFn) <- case mScPath of
-    Nothing ->
-      return
-        ( do
-            (is, iw) <- Scenario.initScenario
-            let s' = initScenario is inCastle
-                s  = Scenario.modScenario s'
-            return (s, iw)
-        , maybe mempty Scenario.pic
-        )
-    Just scPath -> do
-      res <- loadScenarioFromPath inCastle packKey scPath
-      case res of
-        Left err -> error ("Failed to load external scenario: " ++ err)
-        Right ls ->
-          return
-            ( return (loadedScenario ls, loadedInitWorld ls)
-            , resolveScenarioPic (loadedPictureAAs ls) Scenario.pic
-            )
   runMcpServer McpConfig
-    { cfgInitScenario = initFn
-    , cfgPicOf        = picFn
-    , cfgServerName   = "hizardry-mcp"
-    , cfgServerVer    = showVersion version
-    , cfgLiveDir      = liveDir
+    { cfgInitScenario = do
+        (is, iw) <- Scenario.initScenario
+        let s' = initScenario is inCastle
+            s  = Scenario.modScenario s'
+        return (s, iw)
+    , cfgDefaultScenario = mScPath
+    , cfgDefaultPackKey  = packKey
+    , cfgFallbackPic     = Scenario.pic
+    , cfgServerName      = "hizardry-mcp"
+    , cfgServerVer       = showVersion version
+    , cfgLiveDir         = liveDir
     }

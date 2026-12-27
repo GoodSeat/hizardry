@@ -17,6 +17,17 @@ const exeName = process.platform === "win32" ? "hizardry-mcp.exe" : "hizardry-mc
 function collectCandidates() {
   const candidates = [];
 
+  // 1. Explicit environment override or prebuilt release binary under bin/
+  const envExe = process.env.HIZARDRY_MCP_EXE;
+  if (envExe && fs.existsSync(envExe)) {
+    return [{ path: envExe, mtimeMs: Number.MAX_SAFE_INTEGER }];
+  }
+  const releaseExe = path.join(projectRoot, "bin", exeName);
+  if (fs.existsSync(releaseExe)) {
+    candidates.push(releaseExe);
+  }
+
+  // 2. Local Stack build outputs
   const installDir = path.join(stackWorkDir, "install");
   if (fs.existsSync(installDir)) {
     for (const entry of fs.readdirSync(installDir, { withFileTypes: true })) {

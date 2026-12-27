@@ -7,9 +7,10 @@ import PreludeL
 import Control.Monad (forM, forM_, when)
 import Data.Char (toLower, toUpper)
 import Data.IORef (IORef, modifyIORef', newIORef, readIORef, writeIORef)
-import Data.List (delete, isPrefixOf)
+import Data.List (delete, isPrefixOf, isSuffixOf, sort)
 import qualified Data.Map as Map
 import Data.Maybe (fromMaybe)
+import System.Directory (doesDirectoryExist, doesFileExist, listDirectory)
 import System.IO
   ( BufferMode (LineBuffering)
   , hFlush
@@ -34,6 +35,8 @@ import qualified Data.Maze as Maze
 import Data.PlayEvent
 import Data.Primitive
 import Data.SaveData (saveWorldJson, loadWorldJson)
+import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath, resolveScenarioPic)
+import Data.ScenarioPack (defaultPackKey, packDirectoryToHizpack)
 import Data.World
 import Engine.GameAuto (GameMachine, Scenario (..), nextInputType, stepGame)
 import qualified Engine.GameAuto as GA
@@ -49,15 +52,19 @@ import MCP.Serialize
 -- ==========================================================================
 
 data McpConfig = McpConfig
-  { cfgInitScenario :: IO (Scenario, InitWorld)
-  , cfgPicOf        :: Maybe PictureInf -> Craphic
-  , cfgServerName   :: String
-  , cfgServerVer    :: String
-  , cfgLiveDir      :: Maybe FilePath
+  { cfgInitScenario    :: IO (Scenario, InitWorld)
+  , cfgDefaultScenario :: !(Maybe FilePath)
+  , cfgDefaultPackKey  :: !String
+  , cfgFallbackPic     :: PictureInf -> Craphic
+  , cfgServerName      :: String
+  , cfgServerVer       :: String
+  , cfgLiveDir         :: Maybe FilePath
   }
 
 data GameSession = GameSession
   { sessScenario     :: !Scenario
+  , sessScenarioPath :: !(Maybe FilePath)
+  , sessPicOf        :: !(Maybe PictureInf -> Craphic)
   , sessWorld        :: !World
   , sessMachine      :: !GameMachine
   , sessLastEvent    :: !Event
@@ -71,10 +78,12 @@ data GameSession = GameSession
   }
 
 data ServerState = ServerState
-  { stConfig    :: !McpConfig
-  , stSession   :: !(Maybe GameSession)
-  , stSnapshots :: !(Map.Map String GameSession)
-  , stLiveLog   :: !LiveLog
+  { stConfig             :: !McpConfig
+  , stActiveScenarioPath :: !(Maybe FilePath)
+  , stActivePackKey      :: !String
+  , stSession            :: !(Maybe GameSession)
+  , stSnapshots          :: !(Map.Map String GameSession)
+  , stLiveLog            :: !LiveLog
   }
 
 -- ==========================================================================
@@ -91,7 +100,7 @@ runMcpServer cfg = do
   hSetBuffering stderr LineBuffering
 
   liveLog <- initLiveLog (cfgLiveDir cfg)
-  stRef <- newIORef (ServerState cfg Nothing Map.empty liveLog)
+  stRef <- newIORef (ServerState cfg (cfgDefaultScenario cfg) (cfgDefaultPackKey cfg) Nothing Map.empty liveLog)
   loop stRef
   where
     loop stRef = do
@@ -205,42 +214,68 @@ handleRpc stRef req = do
 maxAutoWaitSteps :: Int
 maxAutoWaitSteps = 200
 
-initNewSession :: McpConfig -> Maybe Int -> Maybe Language -> Bool -> Bool -> String -> Maybe FilePath -> IO (Either String GameSession)
-initNewSession cfg mSeed mLang dbg autoSkip waitMode mLoadPath = do
-  (s, iw) <- cfgInitScenario cfg
-  seed <- maybe randomIO return mSeed
-  let wBase = initWorld iw seed dbg
-      wOpt0 = worldOption wBase
-      wOpt1 = maybe wOpt0 (\l -> wOpt0 { language = l }) mLang
-      w0    = wBase { worldOption = wOpt1 }
-  eWorld <- case mLoadPath of
-    Nothing -> return (Right w0)
-    Just fp -> do
-      res <- loadWorldJson (GA.saveContextOf s) fp
+initNewSession :: McpConfig
+               -> Maybe FilePath
+               -> String
+               -> Maybe Int
+               -> Maybe Language
+               -> Bool
+               -> Bool
+               -> String
+               -> Maybe FilePath
+               -> IO (Either String GameSession)
+initNewSession cfg mScPath packKey mSeed mLang dbg autoSkip waitMode mLoadPath = do
+  eLoaded <- case mScPath of
+    Nothing -> do
+      (s, iw) <- cfgInitScenario cfg
+      return $ Right (s, iw, maybe mempty (cfgFallbackPic cfg))
+    Just scPath -> do
+      res <- loadScenarioFromPath inCastle packKey scPath
       return $ case res of
-        Left err       -> Left err
-        Right (wl, _)  ->
-          let wlOpt = maybe (worldOption wl) (\l -> (worldOption wl) { language = l }) mLang
-          in Right wl { worldOption = wlOpt, debugMode = dbg }
-  case eWorld of
+        Left err -> Left ("Failed to load scenario '" ++ scPath ++ "': " ++ err)
+        Right ls -> Right
+          ( loadedScenario ls
+          , loadedInitWorld ls
+          , resolveScenarioPic (loadedPictureAAs ls) (cfgFallbackPic cfg)
+          )
+  case eLoaded of
     Left err -> return (Left err)
-    Right wInit -> do
-      let startMachine = if place wInit == InEdgeOfTown then inEdgeOfTown else inCastle
-          sess0 = GameSession
-            { sessScenario     = s
-            , sessWorld        = wInit
-            , sessMachine      = startMachine
-            , sessLastEvent    = None
-            , sessCurrentEvent = None
-            , sessNextFn       = const startMachine
-            , sessAutoSkipWait = autoSkip
-            , sessLogWaitMode  = normalizeWaitMode waitMode
-            , sessInputLog     = []
-            , sessExited       = False
-            , sessVirtualSlots = Map.empty
-            }
-      (sess1, _, _) <- stepToNextState True sess0 startMachine None
-      return (Right sess1)
+    Right (s, iw, picFn) -> do
+      seed <- maybe randomIO return mSeed
+      let wBase = initWorld iw seed dbg
+          wOpt0 = worldOption wBase
+          wOpt1 = maybe wOpt0 (\l -> wOpt0 { language = l }) mLang
+          w0    = wBase { worldOption = wOpt1 }
+      eWorld <- case mLoadPath of
+        Nothing -> return (Right w0)
+        Just fp -> do
+          res <- loadWorldJson (GA.saveContextOf s) fp
+          return $ case res of
+            Left err       -> Left err
+            Right (wl, _)  ->
+              let wlOpt = maybe (worldOption wl) (\l -> (worldOption wl) { language = l }) mLang
+              in Right wl { worldOption = wlOpt, debugMode = dbg }
+      case eWorld of
+        Left err -> return (Left err)
+        Right wInit -> do
+          let startMachine = if place wInit == InEdgeOfTown then inEdgeOfTown else inCastle
+              sess0 = GameSession
+                { sessScenario     = s
+                , sessScenarioPath = mScPath
+                , sessPicOf        = picFn
+                , sessWorld        = wInit
+                , sessMachine      = startMachine
+                , sessLastEvent    = None
+                , sessCurrentEvent = None
+                , sessNextFn       = const startMachine
+                , sessAutoSkipWait = autoSkip
+                , sessLogWaitMode  = normalizeWaitMode waitMode
+                , sessInputLog     = []
+                , sessExited       = False
+                , sessVirtualSlots = Map.empty
+                }
+          (sess1, _, _) <- stepToNextState True sess0 startMachine None
+          return (Right sess1)
 
 normalizeWaitMode :: String -> String
 normalizeWaitMode s = case map toLower s of
@@ -343,12 +378,14 @@ parseInputString False s = case map toUpper s of
 
 -- Build standard response payload with screen text + event + compact place summary
 buildScreenPayload :: McpConfig -> GameSession -> [JValue] -> IO JValue
-buildScreenPayload cfg sess intermediates = do
-  screenTxt <- renderEventText (sessScenario sess) (cfgPicOf cfg) (sessCurrentEvent sess) (sessWorld sess)
+buildScreenPayload _ sess intermediates = do
+  screenTxt <- renderEventText (sessScenario sess) (sessPicOf sess) (sessCurrentEvent sess) (sessWorld sess)
   return $ JObj
     [ "screen"             .= JStr screenTxt
     , "event"              .= serializeEvent (sessCurrentEvent sess)
     , "place"              .= serializePlace (place (sessWorld sess))
+    , "scenarioName"       .= JStr (scenarioName (sessScenario sess))
+    , "scenarioPath"       .= jMaybe JStr (sessScenarioPath sess)
     , "exited"             .= JBool (sessExited sess)
     , "intermediateEvents" .= JArr intermediates
     , "inputCount"         .= jIntVal (length (sessInputLog sess))
@@ -356,7 +393,7 @@ buildScreenPayload cfg sess intermediates = do
 
 -- | Emit intermediate WaitClock snapshots according to sessLogWaitMode.
 emitWaitSnapshots :: IORef ServerState -> McpConfig -> GameSession -> String -> [(Event, World)] -> IO ()
-emitWaitSnapshots stRef cfg sess inputLabel snaps = do
+emitWaitSnapshots stRef _ sess inputLabel snaps = do
   let mode = sessLogWaitMode sess
       selected = case mode of
         "off"      -> []
@@ -364,7 +401,7 @@ emitWaitSnapshots stRef cfg sess inputLabel snaps = do
         _          -> dedupWaitSnaps snaps
   st <- readIORef stRef
   forM_ selected $ \(ev, w) -> do
-    screenTxt <- renderEventText (sessScenario sess) (cfgPicOf cfg) ev w
+    screenTxt <- renderEventText (sessScenario sess) (sessPicOf sess) ev w
     let evJson = serializeEvent ev
         note   = fromMaybe "" (waitSnapText ev)
     emitLiveFrame (stLiveLog st) (makeLiveFrameWith sess w ("WAIT:" ++ inputLabel) screenTxt evJson note True)
@@ -401,7 +438,7 @@ dedupWaitSnaps = go []
 buildAndLogFrame :: IORef ServerState -> McpConfig -> GameSession -> String -> [JValue] -> [(Event, World)] -> String -> IO JValue
 buildAndLogFrame stRef cfg sess inputLabel intermediates snaps fallbackNote = do
   emitWaitSnapshots stRef cfg sess inputLabel snaps
-  screenTxt <- renderEventText (sessScenario sess) (cfgPicOf cfg) (sessCurrentEvent sess) (sessWorld sess)
+  screenTxt <- renderEventText (sessScenario sess) (sessPicOf sess) (sessCurrentEvent sess) (sessWorld sess)
   st <- readIORef stRef
   let evJson = serializeEvent (sessCurrentEvent sess)
       note   = pickNote intermediates fallbackNote
@@ -410,6 +447,8 @@ buildAndLogFrame stRef cfg sess inputLabel intermediates snaps fallbackNote = do
     [ "screen"             .= JStr screenTxt
     , "event"              .= evJson
     , "place"              .= serializePlace (place (sessWorld sess))
+    , "scenarioName"       .= JStr (scenarioName (sessScenario sess))
+    , "scenarioPath"       .= jMaybe JStr (sessScenarioPath sess)
     , "exited"             .= JBool (sessExited sess)
     , "intermediateEvents" .= JArr intermediates
     , "inputCount"         .= jIntVal (length (sessInputLog sess))
@@ -418,7 +457,7 @@ buildAndLogFrame stRef cfg sess inputLabel intermediates snaps fallbackNote = do
 logLiveOnly :: IORef ServerState -> McpConfig -> GameSession -> String -> [JValue] -> [(Event, World)] -> String -> IO ()
 logLiveOnly stRef cfg sess inputLabel intermediates snaps fallbackNote = do
   emitWaitSnapshots stRef cfg sess inputLabel snaps
-  screenTxt <- renderEventText (sessScenario sess) (cfgPicOf cfg) (sessCurrentEvent sess) (sessWorld sess)
+  screenTxt <- renderEventText (sessScenario sess) (sessPicOf sess) (sessCurrentEvent sess) (sessWorld sess)
   st <- readIORef stRef
   let evJson = serializeEvent (sessCurrentEvent sess)
       note   = pickNote intermediates fallbackNote
@@ -541,9 +580,28 @@ toolDef name desc props req = JObj
 
 toolDefinitions :: JValue
 toolDefinitions = JArr
-  [ toolDef "start_game"
-      "Start or restart a Hizardry game session in memory without modifying real save files or playing audio."
-      [ prop "seed"         "integer" "Optional RNG seed for deterministic playtesting."
+  [ toolDef "list_scenarios"
+      "List available scenarios (built-in Scenario 1 plus plain directories and encrypted .hizpack archives under scenarios/)."
+      []
+      []
+  , toolDef "validate_scenario"
+      "Load and validate an external scenario pack (plain directory or .hizpack) from disk, reporting any parse errors or broken ID references."
+      [ prop "path" "string" "Path to scenario directory (e.g. 'scenarios/my_dungeon') or .hizpack file."
+      , prop "key"  "string" "Optional encryption key for custom-keyed .hizpack files."
+      ]
+      ["path"]
+  , toolDef "pack_scenario"
+      "Package a plain external scenario directory (JSON, ASCII art, images, textures, audio) into a spoiler-free encrypted .hizpack archive."
+      [ prop "sourceDir"  "string" "Source scenario directory (e.g. 'scenarios/my_dungeon')."
+      , prop "outputPath" "string" "Destination .hizpack file path (e.g. 'scenarios/my_dungeon.hizpack')."
+      , prop "key"        "string" "Optional custom encryption key (defaults to engine standard pack key)."
+      ]
+      ["sourceDir", "outputPath"]
+  , toolDef "start_game"
+      "Start or restart a Hizardry game session in memory, hot-reloading the scenario pack from disk without restarting MCP."
+      [ prop "scenarioPath" "string"  "Optional path to external scenario dir or .hizpack (hot-reloads from disk!). Pass 'builtin' or '' to switch back to built-in Scenario 1."
+      , prop "key"          "string"  "Optional encryption key when loading a custom-keyed .hizpack."
+      , prop "seed"         "integer" "Optional RNG seed for deterministic playtesting."
       , prop "language"     "string"  "UI language: 'JPN' or 'ENG'."
       , prop "debugMode"    "boolean" "Enable debugMode (default true)."
       , prop "autoSkipWait" "boolean" "Automatically advance WaitClock events until player input is needed (default true)."
@@ -725,6 +783,87 @@ parseDir s = case map toUpper s of
 
 dispatchTool :: IORef ServerState -> String -> JValue -> IO JValue
 dispatchTool stRef name args = case name of
+  "list_scenarios" -> do
+    st <- readIORef stRef
+    scDirExists <- doesDirectoryExist "scenarios"
+    entries <- if scDirExists then sort <$> listDirectory "scenarios" else return []
+    extItems <- forM entries $ \e -> do
+      let full = "scenarios/" ++ e
+      isDir <- doesDirectoryExist full
+      if isDir
+        then do
+          hasMeta <- doesFileExist (full ++ "/scenario.json")
+          if hasMeta
+            then return $ Just $ JObj
+              [ "path"      .= JStr full
+              , "kind"      .= JStr "directory"
+              , "encrypted" .= JBool False
+              ]
+            else return Nothing
+        else if ".hizpack" `isSuffixOf` map toLower e
+          then return $ Just $ JObj
+            [ "path"      .= JStr full
+            , "kind"      .= JStr "hizpack"
+            , "encrypted" .= JBool True
+            ]
+          else return Nothing
+    let builtinEntry = JObj
+          [ "path"      .= JStr "builtin"
+          , "kind"      .= JStr "builtin"
+          , "encrypted" .= JBool False
+          ]
+        allSc = builtinEntry : [ x | Just x <- extItems ]
+    return $ toolOk $ JObj
+      [ "activeScenarioPath" .= JStr (fromMaybe "builtin" (stActiveScenarioPath st))
+      , "scenarios"          .= JArr allSc
+      ]
+
+  "validate_scenario" ->
+    case jLookupStr "path" args of
+      Nothing -> return (toolErr "Missing required parameter: path")
+      Just scPath -> do
+        let key = fromMaybe defaultPackKey (jLookupStr "key" args)
+        res <- loadScenarioFromPath inCastle key scPath
+        case res of
+          Left err -> return $ toolOk $ JObj
+            [ "valid" .= JBool False
+            , "path"  .= JStr scPath
+            , "error" .= JStr err
+            ]
+          Right ls ->
+            let s  = loadedScenario ls
+                ws = loadedWarnings ls
+            in return $ toolOk $ JObj
+              [ "valid"        .= JBool (null ws)
+              , "path"         .= JStr scPath
+              , "scenarioName" .= JStr (scenarioName s)
+              , "warningCount" .= jIntVal (length ws)
+              , "warnings"     .= jStrList ws
+              , "counts"       .= JObj
+                  [ "races"   .= jIntVal (length (racies s))
+                  , "jobs"    .= jIntVal (length (jobs s))
+                  , "spells"  .= jIntVal (Map.size (GA.spells s))
+                  , "items"   .= jIntVal (Map.size (GA.items s))
+                  , "enemies" .= jIntVal (Map.size (enemies s))
+                  , "events"  .= jIntVal (Map.size (mazeEvents s))
+                  ]
+              ]
+
+  "pack_scenario" ->
+    case (jLookupStr "sourceDir" args, jLookupStr "outputPath" args) of
+      (Just srcDir, Just outPath) -> do
+        let key = fromMaybe defaultPackKey (jLookupStr "key" args)
+        res <- packDirectoryToHizpack key srcDir outPath
+        case res of
+          Left err -> return (toolErr ("Pack failed: " ++ err))
+          Right n  -> return $ toolOk $ JObj
+            [ "ok"          .= JBool True
+            , "sourceDir"   .= JStr srcDir
+            , "outputPath"  .= JStr outPath
+            , "packedFiles" .= jIntVal n
+            ]
+      _ -> return (toolErr "Missing required parameters: sourceDir and outputPath")
+
   "start_game" -> do
     st <- readIORef stRef
     let mSeed    = jLookupInt "seed" args
@@ -733,13 +872,19 @@ dispatchTool stRef name args = case name of
         autoSkip = fromMaybe True (jLookupBool "autoSkipWait" args)
         waitMode = fromMaybe "messages" (jLookupStr "logWaitMode" args)
         mLoad    = jLookupStr "loadFile" args
-    res <- initNewSession (stConfig st) mSeed mLang dbg autoSkip waitMode mLoad
+        nextPath = case jLookupStr "scenarioPath" args of
+          Nothing        -> stActiveScenarioPath st
+          Just ""        -> Nothing
+          Just "builtin" -> Nothing
+          Just p         -> Just p
+        nextKey  = fromMaybe (stActivePackKey st) (jLookupStr "key" args)
+    res <- initNewSession (stConfig st) nextPath nextKey mSeed mLang dbg autoSkip waitMode mLoad
     case res of
       Left err -> return (toolErr err)
       Right sess -> do
-        updateSession stRef sess
-        emitLiveReset (stLiveLog st) "start_game"
-        payload <- buildAndLogFrame stRef (stConfig st) sess "START" [] [] "ゲーム開始"
+        modifyIORef' stRef (\s -> s { stActiveScenarioPath = nextPath, stActivePackKey = nextKey, stSession = Just sess })
+        emitLiveReset (stLiveLog st) ("start_game:" ++ scenarioName (sessScenario sess))
+        payload <- buildAndLogFrame stRef (stConfig st) sess "START" [] [] ("ゲーム開始 (" ++ scenarioName (sessScenario sess) ++ ")")
         return (toolOk payload)
 
   "send_input" -> withSession stRef $ \cfg sess ->
@@ -855,7 +1000,7 @@ dispatchTool stRef name args = case name of
         let autoSkip = maybe True sessAutoSkipWait (stSession st)
             waitMode = maybe "messages" sessLogWaitMode (stSession st)
             dbg      = maybe True (debugMode . sessWorld) (stSession st)
-        res <- initNewSession (stConfig st) Nothing Nothing dbg autoSkip waitMode (Just path)
+        res <- initNewSession (stConfig st) (stActiveScenarioPath st) (stActivePackKey st) Nothing Nothing dbg autoSkip waitMode (Just path)
         case res of
           Left err -> return (toolErr err)
           Right sess -> do
@@ -879,7 +1024,7 @@ dispatchTool stRef name args = case name of
           let mLang    = jLookupStr "language" args >>= parseLang
               dbg      = fromMaybe True (jLookupBool "debugMode" args)
               waitMode = fromMaybe (maybe "messages" sessLogWaitMode (stSession st)) (jLookupStr "logWaitMode" args)
-          res <- initNewSession (stConfig st) (Just seed) mLang dbg True waitMode Nothing
+          res <- initNewSession (stConfig st) (stActiveScenarioPath st) (stActivePackKey st) (Just seed) mLang dbg True waitMode Nothing
           case res of
             Left err -> return (toolErr err)
             Right sess0 -> do
