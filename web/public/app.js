@@ -370,40 +370,41 @@
       elBgImage.classList.add("hidden");
     }
 
-    // 2. Battle Enemy Formation Cards
+    // 2. Battle Enemy Foreground Sprite (CUI-faithful: leading 1st group only, composited directly over dungeon!)
     const enemyVis = (frame.visual && frame.visual.enemyVisuals) || [];
     if (pName === "InBattle" && enemyVis.length > 0) {
+      const lead = enemyVis.find((g) => g.aliveCount > 0) || enemyVis[0];
       elBattleLayer.innerHTML = "";
-      for (const g of enemyVis) {
-        const card = document.createElement("div");
-        card.className = "enemy-card";
-        card.innerHTML = `
-          <div class="enemy-card-line">GROUP ${g.line}</div>
-          <div class="enemy-card-name">${escapeHtml(g.displayName)}</div>
-          <div class="enemy-card-count">${g.aliveCount} / ${g.count}</div>
-        `;
-        if (g.imagePath) {
-          const img = document.createElement("img");
-          img.className = "enemy-card-img";
-          img.src = "/" + g.imagePath.replace(/^\/+/, "");
-          card.appendChild(img);
-        } else if (g.ascii) {
-          const pre = document.createElement("pre");
-          pre.className = "enemy-card-ascii";
-          pre.textContent = g.ascii;
-          card.appendChild(pre);
-        }
-        elBattleLayer.appendChild(card);
+      const stage = document.createElement("div");
+      stage.className = "enemy-stage";
+      if (lead.imagePath) {
+        const img = document.createElement("img");
+        const isJpg = /\.(jpe?g)(\?|$)/i.test(lead.imagePath);
+        img.className = "enemy-sprite-img" + (isJpg ? " sprite-opaque-fade" : "");
+        img.src = "/" + lead.imagePath.replace(/^\/+/, "");
+        img.alt = lead.displayName || "Enemy";
+        stage.appendChild(img);
+      } else if (lead.ascii) {
+        const pre = document.createElement("pre");
+        pre.className = "enemy-sprite-ascii";
+        pre.textContent = lead.ascii;
+        stage.appendChild(pre);
       }
+      const badge = document.createElement("div");
+      badge.className = "enemy-lead-badge";
+      badge.innerHTML = `<span class="enemy-lead-name">${escapeHtml(lead.displayName)}</span><span class="enemy-lead-count">×${lead.count}</span>`;
+      stage.appendChild(badge);
+      elBattleLayer.appendChild(stage);
       elBattleLayer.classList.remove("hidden");
     } else {
       elBattleLayer.classList.add("hidden");
     }
 
-    // 3. Picture Overlay (Events / NPCs / Items: GUI image preferred, automatic ASCII fallback)
+    // 3. Picture Overlay (Events / NPCs: composited center-stage directly over dungeon/town background!)
     if (frame.pictureImagePath && pName !== "InBattle") {
       const pSrc = frame.pictureImagePath.startsWith("/") ? frame.pictureImagePath : ("/" + frame.pictureImagePath.replace(/^\/+/, ""));
       if (elPicImg.getAttribute("src") !== pSrc) elPicImg.src = pSrc;
+      elPicImg.classList.toggle("sprite-opaque-fade", /\.(jpe?g)(\?|$)/i.test(pSrc));
       elPicImg.classList.remove("hidden");
       elPicAscii.classList.add("hidden");
     } else if (frame.pictureAscii && pName !== "InBattle") {

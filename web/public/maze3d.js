@@ -634,7 +634,8 @@
           this.animStart = now;
           this.fadeStart = now;
         } else if (this.toCam.gx !== target.gx || this.toCam.gy !== target.gy || this.toCam.yaw !== target.yaw) {
-          this.fromCam = { x: cur.x, z: cur.z, yaw: cur.yaw, gx: this.toCam.gx, gy: this.toCam.gy, gz: this.toCam.gz };
+          // Use unshifted cell-center baseX/baseZ so CAM_BACK is NEVER subtracted twice!
+          this.fromCam = { x: cur.baseX, z: cur.baseZ, yaw: cur.yaw, gx: this.toCam.gx, gy: this.toCam.gy, gz: this.toCam.gz };
           this.toCam = { ...target };
           this.animStart = now;
           this.animDuration = 180;
@@ -657,12 +658,12 @@
     }
 
     sampleCamera(now) {
-      if (!this.toCam) return { x: 0, y: EYE_Y, z: 0, yaw: 0, pitch: 0 };
+      if (!this.toCam) return { x: 0, y: EYE_Y, z: 0, baseX: 0, baseZ: 0, yaw: 0, pitch: 0 };
       const rawT = Math.min(1, Math.max(0, (now - this.animStart) / Math.max(1, this.animDuration)));
       // Cubic ease-out
       const t = 1 - Math.pow(1 - rawT, 3);
-      const x = this.fromCam.x + (this.toCam.x - this.fromCam.x) * t;
-      const z = this.fromCam.z + (this.toCam.z - this.fromCam.z) * t;
+      const baseX = this.fromCam.x + (this.toCam.x - this.fromCam.x) * t;
+      const baseZ = this.fromCam.z + (this.toCam.z - this.fromCam.z) * t;
       const yaw = this.fromCam.yaw + shortestAngleDelta(this.fromCam.yaw, this.toCam.yaw) * t;
 
       const moved = (this.fromCam.x !== this.toCam.x || this.fromCam.z !== this.toCam.z);
@@ -680,9 +681,11 @@
       const fwdZ = -Math.cos(yaw);
       const back = CAM_BACK + bumpBack;
       return {
-        x: x - fwdX * back,
+        x: baseX - fwdX * back,
         y: EYE_Y + bob,
-        z: z - fwdZ * back,
+        z: baseZ - fwdZ * back,
+        baseX,
+        baseZ,
         yaw,
         pitch
       };
