@@ -64,14 +64,14 @@
   const elFullMapCanvas = $("fullMapCanvas");
 
   const MAZE_NAV_COMMANDS = [
-    { key: "w", labelJpn: "↑ 前進", labelEng: "↑ Forward", accent: "menu-item-primary" },
-    { key: "k", labelJpn: "🚪 扉 / 蹴る", labelEng: "🚪 Open / Kick", accent: "menu-item-accent" },
-    { key: "a", labelJpn: "⟲ 左を向く", labelEng: "⟲ Turn Left" },
-    { key: "d", labelJpn: "右を向く ⟳", labelEng: "Turn Right ⟳" },
-    { key: "c", labelJpn: "⛺ キャンプ", labelEng: "⛺ Camp" },
-    { key: "i", labelJpn: "🔍 調べる", labelEng: "🔍 Inspect" },
-    { key: "m", labelJpn: "🗺 マップ切替", labelEng: "🗺 Minimap" },
-    { key: "q", labelJpn: "⏸ 中断", labelEng: "⏸ Suspend" }
+    { key: "w", labelJpn: "前進", labelEng: "Forward", accent: "menu-item-primary" },
+    { key: "k", labelJpn: "扉を開ける / 蹴る", labelEng: "Open / Kick Door", accent: "menu-item-accent" },
+    { key: "a", labelJpn: "左を向く", labelEng: "Turn Left" },
+    { key: "d", labelJpn: "右を向く", labelEng: "Turn Right" },
+    { key: "c", labelJpn: "キャンプ", labelEng: "Camp" },
+    { key: "i", labelJpn: "調べる", labelEng: "Inspect" },
+    { key: "m", labelJpn: "マップ切替", labelEng: "Minimap" },
+    { key: "q", labelJpn: "中断", labelEng: "Suspend" }
   ];
 
   const elMinimapCanvas = $("minimapCanvas");
@@ -413,8 +413,7 @@
     const pName = place.name || "";
     elPlaceLabel.textContent = PLACE_LABELS[pName] || pName;
     if (frame.mazeView && frame.mazeView.floorName) {
-      const pos = frame.mazeView.position || {};
-      elFloorLabel.textContent = `${frame.mazeView.floorName}  [${pos.direction || "N"}]`;
+      elFloorLabel.textContent = frame.mazeView.floorName;
     } else {
       elFloorLabel.textContent = frame.saveNotice || "";
     }
@@ -602,7 +601,10 @@
 
   function resetVisualEffects() {
     if (elViewportPanel) elViewportPanel.style.transform = "";
-    if (elStageFrame) elStageFrame.classList.remove("hit-flash");
+    if (elStageFrame) {
+      elStageFrame.style.transform = "";
+      elStageFrame.classList.remove("hit-flash");
+    }
     if (elBattleLayer) {
       elBattleLayer.style.transform = "";
       elBattleLayer.classList.remove("enemy-hit");
@@ -627,13 +629,11 @@
     const ey = Number(eOff[1]) || 0;
     const sy = Number(sOff[1]) || 0;
 
-    // 1. Frame shake (wall hit / party damage in battle)
-    if (elViewportPanel) {
-      elViewportPanel.style.transform = (fx || fy)
+    // 1. Frame shake (wall hit / party damage in battle) on the dungeon stage frame
+    if (elStageFrame) {
+      elStageFrame.style.transform = (fx || fy)
         ? `translate(${fx * 7}px, ${fy * 7}px)`
         : "";
-    }
-    if (elStageFrame) {
       elStageFrame.classList.toggle("hit-flash", placeName === "InBattle" && (fx !== 0 || fy !== 0));
     }
 
@@ -831,12 +831,20 @@
     elPartyGrid.innerHTML = "";
     for (let i = 0; i < 6; i++) {
       const c = party[i];
-      const card = document.createElement("div");
+      const row = document.createElement("div");
       if (!c) {
-        card.className = "party-card empty";
-        card.textContent = `#${i + 1} —`;
+        row.className = "party-row empty";
+        row.innerHTML = `
+          <span class="col-num">${i + 1}</span>
+          <span class="col-name">—</span>
+          <span class="col-class"></span>
+          <span class="col-lv"></span>
+          <span class="col-ac"></span>
+          <span class="col-hp"></span>
+          <span class="col-status"></span>
+        `;
       } else {
-        card.className = "party-card";
+        row.className = "party-row";
         const ratio = c.maxhp > 0 ? Math.max(0, Math.min(100, (c.hp / c.maxhp) * 100)) : 0;
         const hpCol = ratio > 50 ? "var(--hp-good)" : ratio > 22 ? "var(--hp-warn)" : "var(--hp-crit)";
         const stArr = c.statusErrors || [];
@@ -851,27 +859,24 @@
           statusText = errText;
           statusCls = "status-bad";
         }
-        card.innerHTML = `
-          <div class="pc-top">
-            <span>#${i + 1} ${escapeHtml(c.name)}</span>
-            <span>AC ${c.ac}</span>
-          </div>
-          <div class="pc-meta">
-            <span>${escapeHtml(c.alignment)}-${escapeHtml(c.job)}</span>
-            <span>LV ${c.lv}</span>
-          </div>
-          <div class="hp-bar-track"><div class="hp-bar-fill" style="width:${ratio}%;background:${hpCol};"></div></div>
-          <div class="pc-bottom">
-            <span>HP ${c.hp}/${c.maxhp}</span>
-            <span class="${statusCls}">${escapeHtml(statusText)}</span>
-          </div>
+        row.innerHTML = `
+          <span class="col-num">${i + 1}</span>
+          <span class="col-name">${escapeHtml(c.name)}</span>
+          <span class="col-class">${escapeHtml(c.alignment)}-${escapeHtml(c.job)}</span>
+          <span class="col-lv">${c.lv}</span>
+          <span class="col-ac">${c.ac}</span>
+          <span class="col-hp">
+            <span class="hp-nums">${c.hp}/${c.maxhp}</span>
+            <span class="hp-bar-track hp-bar-inline"><span class="hp-bar-fill" style="width:${ratio}%;background:${hpCol};"></span></span>
+          </span>
+          <span class="col-status ${statusCls}">${escapeHtml(statusText)}</span>
         `;
-        // Clicking a party card sends numeric key "1".."6" when selecting a character!
-        card.addEventListener("click", () => {
+        // Clicking a party row sends numeric key "1".."6" when selecting a character!
+        row.addEventListener("click", () => {
           sendGameInput(String(i + 1), false);
         });
       }
-      elPartyGrid.appendChild(card);
+      elPartyGrid.appendChild(row);
     }
   }
 

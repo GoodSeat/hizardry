@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>hizardry — 2D / 3D GUI Modular Dungeon RPG</title>
-  <link rel="stylesheet" href="/styles.css?v=14" />
+  <link rel="stylesheet" href="/styles.css?v=15" />
 </head>
 <body>
   <div id="app">
@@ -99,6 +99,20 @@
             <canvas id="fullMapCanvas" width="520" height="330"></canvas>
           </div>
         </div>
+
+        <!-- Classic 6-Row Party Roster (fixed height for 6 rows regardless of member count) -->
+        <div class="party-panel">
+          <div class="party-table-hdr">
+            <span class="col-num">#</span>
+            <span class="col-name">NAME</span>
+            <span class="col-class">CLASS</span>
+            <span class="col-lv">LV</span>
+            <span class="col-ac">AC</span>
+            <span class="col-hp">HP</span>
+            <span class="col-status">STATUS</span>
+          </div>
+          <div id="partyGrid" class="party-rows"></div>
+        </div>
       </section>
 
       <!-- Right Column: Mini-Map + Message Log + Structured Command Menu -->
@@ -161,11 +175,6 @@
         </form>
       </div>
     </section>
-
-    <!-- Bottom Party Roster Bar (Classic 6-Member Strip) -->
-    <footer class="party-bar">
-      <div id="partyGrid" class="party-grid"></div>
-    </footer>
   </div>
 
   <!-- Scenario Launcher Modal -->
@@ -189,6 +198,6 @@
   <script src="/audio.js?v=12"></script>
   <script src="/maze2d.js?v=12"></script>
   <script src="/maze3d.js?v=12"></script>
-  <script src="/app.js?v=14"></script>
+  <script src="/app.js?v=15"></script>
 </body>
 </html>
