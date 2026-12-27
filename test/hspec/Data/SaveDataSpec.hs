@@ -79,6 +79,7 @@ sampleCharacter jb = Chara.Character
   , Chara.spells       = [SpellID 11, SpellID 112]
   , Chara.mp           = ([3, 1, 0, 0, 0, 0, 0], [2, 0, 0, 0, 0, 0, 0])
   , Chara.maxmp        = ([5, 2, 0, 0, 0, 0, 0], [4, 0, 0, 0, 0, 0, 0])
+  , Chara.titles       = ["Dawn Hero", "星鐘の解放者"]
   }
 
 sampleWorld :: Chara.Job -> World

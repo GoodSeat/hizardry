@@ -275,6 +275,7 @@ serializeCharacter s w cid c =
         ]
     , "items" .= JArr itemList
     , "spells" .= JArr spellList
+    , "titles" .= JArr (map JStr (Chara.titles c))
     ]
 
 serializeEnemyInstance :: World -> Enemy.Instance -> JValue

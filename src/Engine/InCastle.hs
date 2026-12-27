@@ -2,11 +2,13 @@ module Engine.InCastle (inCastle) where
 
 import PreludeL
 import Control.Monad (when)
+import Control.Monad.Reader (asks)
 import Control.Monad.State (put, filterM, modify)
 import qualified Data.Map as Map
 
 import Engine.GameAuto
 import Engine.Utils
+import Engine.InEvent (doEvent)
 import Engine.InEdgeOfTown
 import Engine.CharacterAction (inspectCharacter)
 import Data.World
@@ -20,7 +22,21 @@ import qualified Data.Characters as Character
 import qualified Data.Items as Item
 
 inCastle :: GameMachine
-inCastle = with [movePlace InCastle] $ autoSaveToSlot0 $ GameAuto $ do
+inCastle = with [movePlace InCastle] $ autoSaveToSlot0 $ checkCastleReturnEvent castleMenu
+
+checkCastleReturnEvent :: GameMachine -> GameMachine
+checkCastleReturnEvent next = GameAuto $ do
+    hasParty <- not . null . party <$> world
+    mEid     <- asks castleReturnEvent
+    evDB     <- asks mazeEvents
+    case (hasParty, mEid >>= (`Map.lookup` evDB)) of
+      (True, Just edef) ->
+        let finish isHidden = if isHidden then next else autoSaveToSlot0 next
+        in run $ doEvent Nothing edef finish finish (\_ g -> g)
+      _ -> run next
+
+castleMenu :: GameMachine
+castleMenu = GameAuto $ do
     notnull <- not . null . party <$> world
     msg <- switchL (EnJp msgENG msgJPN)
     run $ selectWhenEsc msg [(Key "e", inEdgeOfTown, True)

@@ -85,6 +85,7 @@ data Scenario = Scenario {
     , eventMap            :: !(Map.Map Coord GameEventID)
     , eventMapDir         :: !(Map.Map Position GameEventID)
     , eventInspect        :: !(Map.Map Position GameEventID)
+    , castleReturnEvent   :: !(Maybe GameEventID)
     , mazeEvents          :: !GameEvent.DB
     , enemies             :: !Enemy.DB
     , spells              :: !Spell.DB
@@ -107,6 +108,7 @@ data InitScenario = InitScenario {
     , initEventMap            :: !(Map.Map Coord GameEventID)
     , initEventMapDir         :: !(Map.Map Position GameEventID)
     , initEventInspect        :: !(Map.Map Position GameEventID)
+    , initCastleReturnEvent   :: !(Maybe GameEventID)
     , initMazeEvents          :: !GameEvent.DB
     , initEnemies             :: !Enemy.DB
     , initSpells              :: !Spell.DB
@@ -141,6 +143,7 @@ initScenario i home = Scenario {
     , eventMap                  = initEventMap            i
     , eventMapDir               = initEventMapDir         i
     , eventInspect              = initEventInspect        i
+    , castleReturnEvent         = initCastleReturnEvent   i
     , mazeEvents                = initMazeEvents          i
     , enemies                   = initEnemies             i
     , Engine.GameAuto.spells    = initSpells              i

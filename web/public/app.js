@@ -531,11 +531,16 @@
       </button>`;
     }).join("") || `<div class="item-empty">(所持品なし)</div>`;
 
+    const titlesHtml = (c.titles && c.titles.length)
+      ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${c.titles.map(t => `<span style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;background:rgba(218,165,32,0.18);border:1px solid #d4a72c;color:#f2cc60;">★ ${escapeHtml(t)}</span>`).join("")}</div>`
+      : "";
+
     elStatusOverlay.innerHTML = `
       <div class="sheet-header">
         <div>
           <span class="sheet-name">${escapeHtml(c.name)}</span>
           <span class="sheet-meta">${escapeHtml(c.alignment)} · ${escapeHtml(c.race)} · ${escapeHtml(c.job)}</span>
+          ${titlesHtml}
         </div>
         <div class="sheet-header-right">
           <span class="badge badge-scenario">LV ${c.lv}</span>

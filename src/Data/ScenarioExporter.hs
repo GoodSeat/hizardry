@@ -468,6 +468,7 @@ encodeCondition (GE.PartyExistAlignment as) = Aeson.object ["kind" .= ("PartyExi
 encodeCondition (GE.PartyNotExistAlignment as) = Aeson.object ["kind" .= ("PartyNotExistAlignment" :: String), "alignments" .= map show as]
 encodeCondition (GE.PartyPositionIs ps) = Aeson.object ["kind" .= ("PartyPositionIs" :: String), "positions" .= map encodePosition ps]
 encodeCondition (GE.LeaderKnowSpell sid) = Aeson.object ["kind" .= ("LeaderKnowSpell" :: String), "spellId" .= spellId sid]
+encodeCondition (GE.PartyHasTitle ls) = Aeson.object ["kind" .= ("PartyHasTitle" :: String), "title" .= encodeLang ls]
 encodeCondition (GE.AnyOneKnowSpell sid) = Aeson.object ["kind" .= ("AnyOneKnowSpell" :: String), "spellId" .= spellId sid]
 encodeCondition (GE.LeaderIsJobOf js) = Aeson.object ["kind" .= ("LeaderIsJobOf" :: String), "jobs" .= js]
 encodeCondition (GE.AnyOneIsJobOf js) = Aeson.object ["kind" .= ("AnyOneIsJobOf" :: String), "jobs" .= js]
@@ -532,6 +533,10 @@ encodeGameEvent (GE.LearningSpell tt f) = Aeson.object
   [ "kind" .= ("LearningSpell" :: String), "target" .= show tt, "spellId" .= encodeFormula f ]
 encodeGameEvent (GE.ForgetSpell tt sid) = Aeson.object
   [ "kind" .= ("ForgetSpell" :: String), "target" .= show tt, "spellId" .= spellId sid ]
+encodeGameEvent (GE.GiveTitle tt ls) = Aeson.object
+  [ "kind" .= ("GiveTitle" :: String), "target" .= show tt, "title" .= encodeLang ls ]
+encodeGameEvent (GE.RemoveTitle tt ls) = Aeson.object
+  [ "kind" .= ("RemoveTitle" :: String), "target" .= show tt, "title" .= encodeLang ls ]
 encodeGameEvent (GE.ChangeEventFlag idx f) = Aeson.object
   [ "kind" .= ("ChangeEventFlag" :: String), "index" .= idx, "value" .= encodeFormula f ]
 encodeGameEvent (GE.ChangeLeader p) = Aeson.object
@@ -569,7 +574,7 @@ encodeBranch :: (String, GE.Define) -> Aeson.Value
 encodeBranch (m, ev) = Aeson.object ["match" .= m, "event" .= encodeGameEvent ev]
 
 encodeEventsFile :: InitScenario -> Aeson.Value
-encodeEventsFile is = Aeson.object
+encodeEventsFile is = Aeson.object $
   [ "events" .= [ Aeson.object ["id" .= mazeEventID eid, "body" .= encodeGameEvent def]
                 | (eid, def) <- Map.toAscList (initMazeEvents is) ]
   , "eventMap" .= [ Aeson.object ["coord" .= encodeCoord c, "eventId" .= mazeEventID eid]
@@ -578,7 +583,7 @@ encodeEventsFile is = Aeson.object
                      | (p, eid) <- Map.toAscList (initEventMapDir is) ]
   , "eventInspect" .= [ Aeson.object ["position" .= encodePosition p, "eventId" .= mazeEventID eid]
                       | (p, eid) <- Map.toAscList (initEventInspect is) ]
-  ]
+  ] ++ maybe [] (\eid -> ["castleReturnEventId" .= mazeEventID eid]) (initCastleReturnEvent is)
 
 -- ==========================================================================
 -- Mazes (Lossless Finite Maze -> fromText ASCII + Infinite Generators)

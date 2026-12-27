@@ -287,11 +287,11 @@ scenarios/<シナリオ名>/
 - `periodic_pillars`（柱に `Up` 等の Notice を置く方式）のほか、シナリオ1 B6F で使用する `periodic_solid_pillars`（一定周期で石柱 `Stone` を配置し、`exclude` で除外座標・`landmarkNotices` でランドマーク階段を指定する方式）にも対応しています。
 
 #### 4.6 `events.json`
-`events`（イベント定義配列）、`eventMap`（座標トリガー）、`eventMapDir`（座標＋向きトリガー）、`eventInspect`（調べるコマンドトリガー）で構成します。
+`events`（イベント定義配列）、`eventMap`（座標トリガー）、`eventMapDir`（座標＋向きトリガー）、`eventInspect`（調べるコマンドトリガー）、および任意の `castleReturnEventId`（パーティ編成中に城へ帰還した際に自動判定されるイベントID。クリアアイテム所持時のエンディング演出などに利用可能）で構成します。
 
-- 主なイベント `kind`: `Message`, `MessageTime`, `FlashMessage`, `Select`, `Ask`, `Switch`, `Events`, `ChangeEventFlag`, `GetItem`, `LostItem`, `GetGold`, `LostGold`, `ChangeHP`, `StartBattle`, `DismissEnemies`, `ReturnCastle`, `MoveTo`, `StairsToUpper`, `StairsToLower`, `PlaySoundEffect`, `PlayBGM`, `AsSpell`, `Reference`, `End`, `Escape`
+- 主なイベント `kind`: `Message`, `MessageTime`, `FlashMessage`, `Select`, `Ask`, `Switch`, `Events`, `ChangeEventFlag`, `GetItem`, `LostItem`, `GetGold`, `LostGold`, `ChangeHP`, `GiveTitle`, `RemoveTitle`, `StartBattle`, `DismissEnemies`, `ReturnCastle`, `MoveTo`, `StairsToUpper`, `StairsToLower`, `PlaySoundEffect`, `PlayBGM`, `AsSpell`, `Reference`, `End`, `Escape`
   - **注意**: 座標移動せずそのマスで探索へ戻るキャンセル分岐は `End`（同じマスイベントを再実行）ではなく **`Escape`** を使います。
-- 主な条件 `when`: `"Otherwise"`, `PartyHasItem`, `FormulaCheckParty`, `FormulaCheckLeader`, `And`, `Or`
+- 主な条件 `when`: `"Otherwise"`, `PartyHasItem`, `PartyHasTitle`, `FormulaCheckParty`, `FormulaCheckLeader`, `And`, `Or`
   - **`FormulaCheckParty` / `FormulaCheckLeader` の式は 0〜100 の確率（%）として評価**されます。確定条件は `"(evf.1 >= 1) * 100"` のように記述してください。
 
 #### 4.7 迷宮テクスチャ規約 & `assets.json`

@@ -118,6 +118,14 @@ data Formula = Value Int
 -- >>> let f6 = parse' "lv>=4"
 -- >>> read (show f6) == f6
 -- True
+--
+-- >>> let f7 = parse' "(evf.40<2)*100"
+-- >>> read (show f7) == f7
+-- True
+--
+-- >>> let f8 = parse' "(lv>5)*100"
+-- >>> read (show f8) == f8
+-- True
 instance Show Formula where
     show (Value n)       = show n
     show (Operate o n m) = "(" ++ show n ++ show o ++ show m ++ ")"
@@ -153,7 +161,7 @@ cmpr = buildExpressionParser table (token factor) <?> "expression"
              ,binary ">" (Operate GreaterThan) AssocLeft
              ]
             ]
-    binary mark fun = Infix (string mark >> return fun)
+    binary mark fun = Infix (try (string mark) >> return fun)
    
 factor :: GenParser Char st Formula
 factor =  try dice

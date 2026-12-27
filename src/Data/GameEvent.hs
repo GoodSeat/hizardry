@@ -50,6 +50,8 @@ data Define =
             | ChangeJob     TargetType String -- job id.
             | LearningSpell TargetType Formula
             | ForgetSpell   TargetType SpellID               -- ^ remove learned spell from target
+            | GiveTitle     TargetType (LanguageSet String)  -- ^ bestow an arbitrary-string title/epithet
+            | RemoveTitle   TargetType (LanguageSet String)  -- ^ remove a title/epithet
             | ChangeEventFlag Int Formula -- change index, post changed value
             | ChangeLeader  PartyPos -- temporary change leader in this event.
 
@@ -102,6 +104,7 @@ isInMazeOnly = containsEvent isInMazeOnly'
 type DB = Map.Map GameEventID Define
 
 data Condition = PartyHasItem           ItemID Bool -- ^ itemID, must determined
+               | PartyHasTitle          (LanguageSet String) -- ^ check if any party member holds the title
                | PartyExistAlignment    [Character.Alignment]
                | PartyNotExistAlignment [Character.Alignment]
                | PartyPositionIs        [Position]

@@ -299,6 +299,13 @@ doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle dismissBa
                     updateCharacterWith cid (\c' -> c' { Chara.spells = sort (sid : Chara.spells c') })
     doEvent' (Ev.ForgetSpell targetType sid) next = doEventToCharacter targetType (next isHidden) $ \cid -> do
         updateCharacterWith cid (\c' -> c' { Chara.spells = filter (/= sid) (Chara.spells c') })
+    doEvent' (Ev.GiveTitle targetType titleLs) next = doEventToCharacter targetType (next isHidden) $ \cid -> do
+        t <- switchL titleLs
+        updateCharacterWith cid (Chara.addTitle t)
+    doEvent' (Ev.RemoveTitle targetType titleLs) next = doEventToCharacter targetType (next isHidden) $ \cid -> do
+        let tEn = switchL' ENG titleLs
+            tJp = switchL' JPN titleLs
+        updateCharacterWith cid (Chara.removeTitle tEn . Chara.removeTitle tJp)
 
     doEvent' (Ev.ChangeEventFlag idx f) next = GameAuto $ do
         efs <- eventFlags <$> world
@@ -393,6 +400,12 @@ matchCondition _ (Ev.PartyHasItem iid mustIdentified) = do
     os  <- mapM characterByID . party =<< world
     let is = concatMap Chara.items os
     return $ any (\(ItemInf id identified) -> id == iid && (not mustIdentified || identified)) is
+matchCondition _ (Ev.PartyHasTitle titleLs) = do
+    os  <- mapM characterByID . party =<< world
+    let tEn = switchL' ENG titleLs
+        tJp = switchL' JPN titleLs
+        ts  = concatMap Chara.titles os
+    return $ any (\t -> t == tEn || t == tJp) ts
 matchCondition _ (Ev.PartyExistAlignment as) = do
     os  <- mapM characterByID . party =<< world
     return $ any (`elem` as) (Chara.alignment <$> os)

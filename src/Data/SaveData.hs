@@ -310,6 +310,7 @@ encodeCharacterValue cid ch =
     , "spells"       .= map spellId (Character.spells ch)
     , "mp"           .= encodeMpPair (Character.mp ch)
     , "maxmp"        .= encodeMpPair (Character.maxmp ch)
+    , "titles"       .= Character.titles ch
     ]
 
 safeEquipIndices :: [ItemInf] -> [ItemInf] -> [Int]
@@ -367,6 +368,7 @@ parseCharacterPair ctx = Aeson.withObject "Character" $ \o -> do
   cMp     <- maybe (pure (replicate 7 0, replicate 7 0)) parseMpPair mpVal
   mmpVal  <- o .:? "maxmp"
   cMaxMp  <- maybe (pure cMp) parseMpPair mmpVal
+  cTitles <- o .:? "titles" .!= []
   pure (cid, Character.Character
     { Character.name         = nm
     , Character.race         = raceDef
@@ -389,6 +391,7 @@ parseCharacterPair ctx = Aeson.withObject "Character" $ \o -> do
     , Character.spells       = cSpells
     , Character.mp           = cMp
     , Character.maxmp        = cMaxMp
+    , Character.titles       = cTitles
     })
 
 -- ==========================================================================

@@ -516,6 +516,7 @@ makeCharacter param name k a j = GameAuto $ do
               , Character.spells       = []
               , Character.mp           = (replicate 7 0, replicate 7 0)
               , Character.maxmp        = (replicate 7 0, replicate 7 0)
+              , Character.titles       = []
               }
       hp' <- join $ evalWith <$> formulaMapS (Left c) <*> pure (Character.hpFormula j)
       (sn, maxmp') <- learnSpellsAndMps c

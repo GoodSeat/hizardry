@@ -351,6 +351,7 @@ statusView s w msg altContent his itemDefOf c = foldl1 (<>) (fmap toText (zip [1
     stxt = let ss = statusErrorsOf $ removeStatusError (Command "") c
            in choiceLang w $ EnJp (toStatusTextEN ss) (toStatusText ss)
     statusDetailText = replaceText "[Name]"   (lenCut 24 $ name c) (Left 24)
+                     . replaceText "[Title]"  (lenCut 58 titleStr) (Left 58)
                      . replaceText "[KAJ]"    (lenCut 22 kaj)      (Left 22)
                      . replaceText "[Item1]"  (itemN 0) (Left inMax)
                      . replaceText "[Item2]"  (itemN 1) (Left inMax)
@@ -393,6 +394,9 @@ statusView s w msg altContent his itemDefOf c = foldl1 (<>) (fmap toText (zip [1
                      . replaceText "[MPP]"   (fmtMp (snd $ mp c) (snd $ maxmp c)) (Left 31)
                      $ statusViewPlaceHolder w
       where
+        titleStr = if null (Character.titles c)
+                     then ""
+                     else choiceLang w (EnJp "Title: " "称号: ") ++ intercalate " / " (Character.titles c)
         nextExp = max 0 (Character.totalExpToLv (Character.job c) (Character.lv c + 1) - Character.exp c)
         alignStr = case alignment c of
                      Character.G -> choiceLang w (EnJp "G" "善")
@@ -453,7 +457,7 @@ statusViewPlaceHolder w = choiceLang w $ EnJp statusViewPlaceHolderENG statusVie
 statusViewPlaceHolderENG =
   ["                                                                 "  --   1
   ,"    [Name]                    Lv [Lv]   [KAJ]                    "  --   2
-  ,"                                                                 "  --   3
+  ,"    [Title]                                                      "  --   3
   ,"                         HP : [HP]/[MxHP]   Status : [Status]    "  --   4
   ,"      STR :[STR]                                                 "  --   5
   ,"       IQ :[IQ]         Exp : [Exp]            Age : [Age]       "  --   6
@@ -476,7 +480,7 @@ statusViewPlaceHolderENG =
 statusViewPlaceHolderJPN =
   ["                                                                 "  --   1
   ,"    [Name]                    Lv [Lv]   [KAJ]                    "  --   2
-  ,"                                                                 "  --   3
+  ,"    [Title]                                                      "  --   3
   ,"                         HP : [HP]/[MxHP]     状態 : [Status]    "  --   4
   ,"         力:[STR]                                                "  --   5
   ,"       知恵:[IQ]       経験値 : [Exp]         年齢 : [Age]       "  --   6

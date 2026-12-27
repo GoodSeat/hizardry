@@ -130,7 +130,7 @@ loadScenarioFromStore homeMachine store = do
         enemyDB <- eEnemies  >>= parseWith "enemies.json"  parseEnemyDB
         evData  <- case eEvents of
                      Right (Just v) -> parseWith "events.json" parseEventsFile v
-                     Right Nothing  -> Right (Map.empty, Map.empty, Map.empty, Map.empty)
+                     Right Nothing  -> Right (Map.empty, Map.empty, Map.empty, Map.empty, Nothing)
                      Left  err      -> Left err
         mazeDefs <- eMazes   >>= mapM (parseWith "maze" parseMazeDef)
         assetM0  <- case eAssets of
@@ -152,7 +152,7 @@ loadScenarioFromStore homeMachine store = do
               }
         initChars <- parseInitCharacters saveCtx (smInitialChars scMeta)
 
-        let (evDB, evMap, evMapDir, evInspect) = evData
+        let (evDB, evMap, evMapDir, evInspect, mCastleRet) = evData
             sortedMazes = sortOn mdZ mazeDefs
             mazeMap     = Map.fromList [(mdZ m, m) | m <- sortedMazes]
             floorThemes = Map.fromList [(mdZ m, th) | m <- sortedMazes, Just th <- [mdTheme m]]
@@ -174,6 +174,7 @@ loadScenarioFromStore homeMachine store = do
               , initEventMap            = evMap
               , initEventMapDir         = evMapDir
               , initEventInspect        = evInspect
+              , initCastleReturnEvent   = mCastleRet
               , initMazeEvents          = evDB
               , initEnemies             = enemyDB
               , initSpells              = spellDB
@@ -253,6 +254,10 @@ validateScenarioData s iw = concat
     ]
   , [ "EventInspect at " ++ show pos ++ " references missing GameEventID #" ++ show (mazeEventID gid)
     | (pos, gid) <- Map.toList (eventInspect s)
+    , not (Map.member gid (mazeEvents s))
+    ]
+  , [ "castleReturnEventId references missing GameEventID #" ++ show (mazeEventID gid)
+    | Just gid <- [castleReturnEvent s]
     , not (Map.member gid (mazeEvents s))
     ]
   , [ "Initial tavern/party references missing CharacterID #" ++ show (characterId cid)
@@ -842,12 +847,13 @@ parseEnemyAction v = Aeson.withObject "EnemyAction" (\o -> do
 -- ==========================================================================
 
 parseEventsFile :: Aeson.Value
-                -> AesonT.Parser (GE.DB, Map.Map Coord GameEventID, Map.Map Position GameEventID, Map.Map Position GameEventID)
+                -> AesonT.Parser (GE.DB, Map.Map Coord GameEventID, Map.Map Position GameEventID, Map.Map Position GameEventID, Maybe GameEventID)
 parseEventsFile = Aeson.withObject "EventsFile" $ \o -> do
-  defsRaw <- o .:? "events"       .!= []
-  emRaw   <- o .:? "eventMap"     .!= []
-  emdRaw  <- o .:? "eventMapDir"  .!= []
-  emiRaw  <- o .:? "eventInspect" .!= []
+  defsRaw <- o .:? "events"              .!= []
+  emRaw   <- o .:? "eventMap"            .!= []
+  emdRaw  <- o .:? "eventMapDir"         .!= []
+  emiRaw  <- o .:? "eventInspect"        .!= []
+  mCreRaw <- o .:? "castleReturnEventId"
   defs <- forM defsRaw $ Aeson.withObject "EventDefEntry" $ \eo ->
             (,) <$> (GameEventID <$> (eo .: "id")) <*> (eo .: "body" >>= parseGameEvent)
   em   <- forM emRaw $ Aeson.withObject "EventMapEntry" $ \eo ->
@@ -856,7 +862,7 @@ parseEventsFile = Aeson.withObject "EventsFile" $ \o -> do
             (,) <$> (eo .: "position" >>= parsePosition) <*> (GameEventID <$> (eo .: "eventId"))
   emi  <- forM emiRaw $ Aeson.withObject "EventInspectEntry" $ \eo ->
             (,) <$> (eo .: "position" >>= parsePosition) <*> (GameEventID <$> (eo .: "eventId"))
-  pure (Map.fromList defs, Map.fromList em, Map.fromList emd, Map.fromList emi)
+  pure (Map.fromList defs, Map.fromList em, Map.fromList emd, Map.fromList emi, GameEventID <$> mCreRaw)
 
 parseTargetType :: String -> AesonT.Parser GE.TargetType
 parseTargetType "Leader" = pure GE.Leader
@@ -907,6 +913,8 @@ parseGameEvent = Aeson.withObject "GameEvent" $ \o -> do
     "ChangeJob"       -> GE.ChangeJob   <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (o .: "jobId")
     "LearningSpell"   -> GE.LearningSpell <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (parseFormula <$> (o .: "spellId"))
     "ForgetSpell"     -> GE.ForgetSpell   <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (SpellID <$> (o .: "spellId"))
+    "GiveTitle"       -> GE.GiveTitle     <$> (o .:? "target" .!= "All"    >>= parseTargetType) <*> (o .: "title" >>= parseLang)
+    "RemoveTitle"     -> GE.RemoveTitle   <$> (o .:? "target" .!= "All"    >>= parseTargetType) <*> (o .: "title" >>= parseLang)
     "ChangeEventFlag" -> GE.ChangeEventFlag <$> (o .: "index") <*> (parseFormula <$> (o .: "value"))
     "ChangeLeader"    -> do
       ps <- o .: "pos"
@@ -977,6 +985,7 @@ parseCondition v = Aeson.withObject "Condition" (\o -> do
   case (k :: String) of
     "Otherwise"              -> pure GE.Otherwise
     "PartyHasItem"           -> GE.PartyHasItem <$> (ItemID <$> (o .: "itemId")) <*> (o .:? "identified" .!= True)
+    "PartyHasTitle"          -> GE.PartyHasTitle <$> (o .: "title" >>= parseLang)
     "PartyExistAlignment"    -> GE.PartyExistAlignment    <$> (o .: "alignments" >>= mapM parseAlign)
     "PartyNotExistAlignment" -> GE.PartyNotExistAlignment <$> (o .: "alignments" >>= mapM parseAlign)
     "PartyPositionIs"        -> GE.PartyPositionIs        <$> (o .: "positions"  >>= mapM parsePosition)

@@ -37,7 +37,16 @@ data Character = Character {
     , spells       :: ![SpellID]      -- ^ learned spells.
     , mp           :: !([Int], [Int]) -- ^ MP
     , maxmp        :: !([Int], [Int]) -- ^ MaxMP
+    , titles       :: ![String]       -- ^ earned arbitrary-string titles / epithets.
 } deriving (Show, Eq, Read)
+
+addTitle :: String -> Character -> Character
+addTitle t c
+  | null t || t `elem` titles c = c
+  | otherwise                   = c { titles = titles c ++ [t] }
+
+removeTitle :: String -> Character -> Character
+removeTitle t c = c { titles = filter (/= t) (titles c) }
 
 instance Object Character where
   nameOf          = fromString . name

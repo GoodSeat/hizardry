@@ -123,6 +123,7 @@ testScenario = initScenario (InitScenario {
     , initEventMap         = Map.empty
     , initEventMapDir      = Map.empty
     , initEventInspect     = Map.empty
+    , initCastleReturnEvent = Nothing
     , initMazeEvents       = Map.empty
     , initEnemies          = Map.fromList [(EnemyID 1, testEnemyDefine), (EnemyID 2, resistantEnemyDefine)] -- Added resistant enemy
     , initSpells           = Map.empty
@@ -141,6 +142,7 @@ initialCaster = Chara.Character {
     , Chara.statusErrors = [], Chara.mp = ([],[]), Chara.maxmp = ([],[]), Chara.paramDelta = []
     , Chara.items = [], Chara.equips = [], Chara.spells = []
     , Chara.marks = 0, Chara.rips = 0
+    , Chara.titles = []
     }
 
 deadTarget :: Chara.Character
