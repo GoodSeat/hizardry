@@ -78,10 +78,12 @@ highlightCursorInText [k] = go
   where
     lk = toLower k
     go [] = []
-    go ('~':'^':c:')':rs) = '~':'^':c:')' : go rs
-    go (' ':'^':c:')':rs) | toLower c == lk = '`':'>':'^':c:')':rs
-    go ('^':c:')':rs)     | toLower c == lk = '`':'>':'^':c:')':rs
-    go ('^':c:'/':rs)     | toLower c == lk = '`':'>':'^':c:'/':rs
+    go ('~':'^':c:')':rs)     = '~':'^':c:')' : go rs
+    go (' ':'^':c:'`':')':rs) | toLower c == lk = '`':'>':'^':c:'`':')':rs
+    go ('^':c:'`':')':rs)     | toLower c == lk = '`':'>':'^':c:'`':')':rs
+    go (' ':'^':c:')':rs)     | toLower c == lk = '`':'>':'^':c:')':rs
+    go ('^':c:')':rs)         | toLower c == lk = '`':'>':'^':c:')':rs
+    go ('^':c:'/':rs)         | toLower c == lk = '`':'>':'^':c:'/':rs
     go (x:xs) = x : go xs
 highlightCursorInText _ = id
 
@@ -96,8 +98,9 @@ appendCursorHint (Just opt) fTxt allTxt
     hasInlineToken _   = const False
     go _ [] = False
     go lk ('~':'^':_:rs) = go lk rs
-    go lk ('^':c:')':_) | toLower c == lk = True
-    go lk ('^':c:'/':_) | toLower c == lk = True
+    go lk ('^':c:'`':')':_) | toLower c == lk = True
+    go lk ('^':c:')':_)     | toLower c == lk = True
+    go lk ('^':c:'/':_)     | toLower c == lk = True
     go lk (_:xs) = go lk xs
 
 mazeInf :: Scenario -> World -> MazeInf

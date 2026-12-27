@@ -92,6 +92,17 @@ spec = describe "Phase 2 Modular Core (Capabilities, MenuOptions, Manifests)" $ 
           highlightCursorInText "w" (maybe "" id (messageBox d))
             `shouldBe` "FIG1 は寝ています。\n\n`>^W)起きる `[`E`S`C`]"
 
+    it "extracts and highlights spellbook ^A`)spell entries while skipping ^A~^Z) range" $ do
+      let txt = "魔術呪文\n LV1:  ^A`)halito ^B`)katino\n呪文の選択:\n  ^A~^Z)説明を見る  ^L)離れる `[`E`S`C`]"
+          opts = extractMenuOptionsFromText txt [("l", True), ("a", True), ("b", True)]
+      opts `shouldBe`
+        [ MenuOption "a" "halito" True False
+        , MenuOption "b" "katino" True False
+        , MenuOption "l" "離れる" True False
+        ]
+      highlightCursorInText "b" " LV1:  ^A`)halito ^B`)katino"
+        `shouldBe` " LV1:  ^A`)halito`>^B`)katino"
+
   describe "Visual & Audio Manifest with RTP fallback" $ do
     it "resolves scenario floor/boss/event BGM overrides and falls back to RTP defaults" $ do
       let scAudio = AudioManifest

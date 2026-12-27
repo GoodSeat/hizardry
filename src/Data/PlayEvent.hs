@@ -220,14 +220,17 @@ extractMenuOptionsFromText txt keyPairs =
 
 parseMarkedTokens :: String -> [ParsedToken]
 parseMarkedTokens [] = []
--- Skip range end "~^6)" so it is never mistaken for an option "^6)"
+-- Skip range end "~^6)" or "~^Z)" so it is never mistaken for an option "^6)"/"^Z)"
 parseMarkedTokens ('~':'^':k:')':rest)
-  | isDigit k = parseMarkedTokens rest
+  | isAlphaNum k = parseMarkedTokens rest
 -- Match numeric range markers like "^1~^6)" or "^1~^4" so numeric targets keep visual order
 parseMarkedTokens ('^':k1:'~':'^':k2:rest)
   | isDigit k1 && isDigit k2 =
       let rest' = case rest of (')':rs) -> rs; _ -> rest
       in TokNumRange : parseMarkedTokens rest'
+  | isAlphaNum k1 && isAlphaNum k2 =
+      let rest' = case rest of (')':rs) -> rs; _ -> rest
+      in parseMarkedTokens rest'
 -- Match "^#)" numeric selection marker
 parseMarkedTokens ('^':'#':')':rest) =
   let (_, after) = takeLabel rest
@@ -239,7 +242,18 @@ parseMarkedTokens ('^':k1:'/':'^':k2:rest)
       in TokKey [toLower k1] [toUpper k1] False
          : TokKey [toLower k2] [toUpper k2] False
          : parseMarkedTokens rest'
--- Standard "^K)Label" menu token
+-- Standard "^K)Label" or "^K`)Label" (e.g. spellbook list) menu token
+parseMarkedTokens ('^':k:'`':')':rest)
+  | isAlphaNum k || k == '?' =
+      let (rawLbl, after) = takeLabel rest
+          hasStar = "`*" `isInfixOf'` rawLbl
+          lbl = cleanLabel rawLbl
+      in if null lbl
+           then parseMarkedTokens after
+           else TokKey [toLower k] lbl hasStar : parseMarkedTokens after
+  where
+    isInfixOf' _ [] = False
+    isInfixOf' pat xs@(_:xs') = take (length pat) xs == pat || isInfixOf' pat xs'
 parseMarkedTokens ('^':k:')':rest)
   | isAlphaNum k || k == '?' =
       let (rawLbl, after) = takeLabel rest

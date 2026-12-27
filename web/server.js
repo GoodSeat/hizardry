@@ -399,7 +399,9 @@ function serveFileSafe(baseDir, relPath, req, res) {
       "Content-Type": mime,
       "Content-Length": stat.size,
       "Accept-Ranges": "bytes",
-      "Cache-Control": "no-cache"
+      "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+      "Pragma": "no-cache",
+      "Expires": "0"
     });
     fs.createReadStream(resolved).pipe(res);
   });

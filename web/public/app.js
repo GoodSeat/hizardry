@@ -348,7 +348,7 @@
 
     // 5. Status Sheet Overlay (ShowStatus)
     if (ev.type === "ShowStatus" && frame.statusScreen && frame.statusScreen.character) {
-      renderStatusOverlay(frame.statusScreen);
+      renderStatusOverlay(frame.statusScreen, disp.commandBox || null);
       elStatusOverlay.classList.remove("hidden");
     } else {
       elStatusOverlay.classList.add("hidden");
@@ -371,8 +371,11 @@
     elCompassBadge.textContent = (frame.mazeView && frame.mazeView.position && frame.mazeView.position.direction) || "—";
     window.HizardryMaze2D.renderMiniMap2D(elMinimapCanvas, frame.mazeView, wopt.minimapType || "Normal", false);
 
-    // 9. Message Box
+    // 9. Message Box (include multi-line flashBox e.g. item inspection details cleanly)
     const msgParts = [];
+    if (disp.flashBox && (ev.type === "ShowStatus" || disp.flashBox.includes("\n"))) {
+      msgParts.push(disp.flashBox.trim());
+    }
     if (disp.messageBox) msgParts.push(disp.messageBox);
     if (ev.type === "ShowMap" && ev.message) msgParts.push(ev.message);
     if (frame.saveNotice) msgParts.push(`[${frame.saveNotice}]`);
@@ -436,41 +439,119 @@
     }
   }
 
-  function renderStatusOverlay(ss) {
+  function renderStatusOverlay(ss, altCommandBox = null) {
     const c = ss.character;
     const hl = new Set(ss.highlightItems || []);
-    const ep = c.effectiveParam || c.baseParam || {};
-    const mMp = (c.mp && c.mp.mage) || [];
-    const mMax = (c.maxmp && c.maxmp.mage) || [];
-    const pMp = (c.mp && c.mp.priest) || [];
-    const pMax = (c.maxmp && c.maxmp.priest) || [];
+    const bp = c.baseParam || {};
+    const ep = c.effectiveParam || bp;
+    const mMp = (c.mp && c.mp.mage) || [0, 0, 0, 0, 0, 0, 0];
+    const mMax = (c.maxmp && c.maxmp.mage) || [0, 0, 0, 0, 0, 0, 0];
+    const pMp = (c.mp && c.mp.priest) || [0, 0, 0, 0, 0, 0, 0];
+    const pMax = (c.maxmp && c.maxmp.priest) || [0, 0, 0, 0, 0, 0, 0];
+    const stArr = c.statusErrors || [];
+    const statusText = stArr.length > 0 ? stArr.join(", ") : "OK";
+    const statusCls = stArr.length > 0 ? "status-bad" : "status-ok";
+
+    const attrDefs = [
+      ["STR", "str"],
+      ["I.Q.", "iq"],
+      ["PIE", "pie"],
+      ["VIT", "vit"],
+      ["AGI", "agi"],
+      ["LUK", "luk"]
+    ];
+    const attrsHtml = attrDefs.map(([label, key]) => {
+      const eff = ep[key] ?? "-";
+      const base = bp[key];
+      const delta = (typeof eff === "number" && typeof base === "number" && eff !== base)
+        ? `<span class="attr-delta">${eff > base ? `+${eff - base}` : eff - base}</span>`
+        : "";
+      return `<div class="sheet-row"><span class="sheet-label">${label}</span><span class="sheet-val">${eff}${delta}</span></div>`;
+    }).join("");
+
+    const hpRatio = c.maxhp > 0 ? Math.max(0, Math.min(100, (c.hp / c.maxhp) * 100)) : 0;
+    const hpCol = hpRatio > 50 ? "var(--hp-good)" : hpRatio > 22 ? "var(--hp-warn)" : "var(--hp-crit)";
+    const expNext = c.canLevelUp
+      ? `<span class="lvup-badge">LV UP!</span>`
+      : `<span class="sheet-sub">次 ${Number(c.nextLvExp || 0).toLocaleString()}</span>`;
+
+    const renderMpCells = (curArr, maxArr, cls) =>
+      [0, 1, 2, 3, 4, 5, 6].map((i) => {
+        const cur = curArr[i] ?? 0;
+        const mx = maxArr[i] ?? 0;
+        const activeCls = mx > 0 ? (cur > 0 ? cls : "mp-empty") : "mp-zero";
+        return `<td class="${activeCls}">${cur}/${mx}</td>`;
+      }).join("");
 
     const itemsHtml = (c.items || []).map((it) => {
       const cls = ["item-row", it.equipped ? "equipped" : "", hl.has(it.slot) ? "highlighted" : ""].join(" ");
       const nm = it.identified ? it.name : it.nameUndetermined;
-      return `<div class="${cls}">${escapeHtml(it.slot)}) ${it.equipped ? "★" : ""}${escapeHtml(nm)}</div>`;
-    }).join("") || `<div class="item-row">(所持品なし)</div>`;
+      const slotKey = String(it.slot || "").toLowerCase();
+      return `<button type="button" class="${cls}" data-slot="${escapeHtml(slotKey)}" title="クリックして選択 (${escapeHtml(it.slot)})">
+        <span class="item-slot">${escapeHtml(it.slot)}</span>
+        <span class="item-name">${it.equipped ? "★ " : ""}${escapeHtml(nm)}</span>
+      </button>`;
+    }).join("") || `<div class="item-empty">(所持品なし)</div>`;
 
     elStatusOverlay.innerHTML = `
-      <div class="overlay-title">${escapeHtml(c.name)} — ${escapeHtml(c.alignment)} ${escapeHtml(c.race)} ${escapeHtml(c.job)} (LV ${c.lv})</div>
-      <div class="stat-grid">
-        <div class="stat-cell"><strong>HP</strong>: ${c.hp} / ${c.maxhp}</div>
-        <div class="stat-cell"><strong>AC</strong>: ${c.ac}</div>
-        <div class="stat-cell"><strong>GOLD</strong>: ${c.gold}</div>
-        <div class="stat-cell"><strong>EXP</strong>: ${c.exp} (次: ${c.nextLvExp})</div>
-        <div class="stat-cell"><strong>AGE</strong>: ${c.age} / RIP: ${c.rips}</div>
-        <div class="stat-cell"><strong>STATUS</strong>: ${(c.statusErrors || []).join(",") || "OK"}</div>
-        <div class="stat-cell">STR ${ep.str ?? "-"} / IQ ${ep.iq ?? "-"}</div>
-        <div class="stat-cell">PIE ${ep.pie ?? "-"} / VIT ${ep.vit ?? "-"}</div>
-        <div class="stat-cell">AGI ${ep.agi ?? "-"} / LUK ${ep.luk ?? "-"}</div>
+      <div class="sheet-header">
+        <div>
+          <span class="sheet-name">${escapeHtml(c.name)}</span>
+          <span class="sheet-meta">${escapeHtml(c.alignment)} · ${escapeHtml(c.race)} · ${escapeHtml(c.job)}</span>
+        </div>
+        <div class="sheet-header-right">
+          <span class="badge badge-scenario">LV ${c.lv}</span>
+          <span class="sheet-status ${statusCls}">${escapeHtml(statusText)}</span>
+        </div>
       </div>
-      <div style="font-size:11px;color:#b4bdd6;font-family:monospace;">
-        MAGE MP: ${mMp.map((v, i) => `${v}/${mMax[i] ?? 0}`).join(" ")}<br/>
-        PRIEST MP: ${pMp.map((v, i) => `${v}/${pMax[i] ?? 0}`).join(" ")}
+
+      <div class="sheet-columns">
+        <div class="sheet-section">
+          <div class="sheet-sec-title">能力値</div>
+          <div class="sheet-rows">${attrsHtml}</div>
+        </div>
+        <div class="sheet-section">
+          <div class="sheet-sec-title">ステータス</div>
+          <div class="sheet-rows">
+            <div class="sheet-row">
+              <span class="sheet-label">HP</span>
+              <span class="sheet-val">${c.hp} / ${c.maxhp}</span>
+            </div>
+            <div class="hp-bar-track"><div class="hp-bar-fill" style="width:${hpRatio}%;background:${hpCol};"></div></div>
+            <div class="sheet-row"><span class="sheet-label">AC</span><span class="sheet-val">${c.ac}</span></div>
+            <div class="sheet-row"><span class="sheet-label">GOLD</span><span class="sheet-val">${Number(c.gold || 0).toLocaleString()} GP</span></div>
+            <div class="sheet-row"><span class="sheet-label">EXP</span><span class="sheet-val">${Number(c.exp || 0).toLocaleString()} ${expNext}</span></div>
+            <div class="sheet-row"><span class="sheet-label">AGE / RIP</span><span class="sheet-val">${c.age}歳 · 討伐 ${c.marks ?? 0} · 死亡 ${c.rips ?? 0}</span></div>
+          </div>
+        </div>
       </div>
-      <div class="overlay-title" style="font-size:12px;">ITEMS</div>
-      <div class="item-list">${itemsHtml}</div>
+
+      <div class="sheet-section">
+        <div class="sheet-sec-title">呪文回数 (MP)</div>
+        <table class="mp-table">
+          <thead>
+            <tr><th>系統</th><th>LV1</th><th>LV2</th><th>LV3</th><th>LV4</th><th>LV5</th><th>LV6</th><th>LV7</th></tr>
+          </thead>
+          <tbody>
+            <tr><th>MAGE</th>${renderMpCells(mMp, mMax, "mp-mage")}</tr>
+            <tr><th>PRIEST</th>${renderMpCells(pMp, pMax, "mp-priest")}</tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="sheet-section">
+        ${altCommandBox
+          ? `<div class="sheet-sec-title">呪文書 (SPELLBOOK)</div><pre class="spellbook-pre">${escapeHtml(altCommandBox.trim())}</pre>`
+          : `<div class="sheet-sec-title">所持品 (${(c.items || []).length} / 10)</div><div class="item-list">${itemsHtml}</div>`
+        }
+      </div>
     `;
+
+    elStatusOverlay.querySelectorAll(".item-row[data-slot]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.dataset.slot) sendGameInput(btn.dataset.slot, false);
+      });
+    });
   }
 
   function renderPartyBar(party) {

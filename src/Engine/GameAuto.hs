@@ -320,7 +320,10 @@ events es = events' $ map (return (),) es
 
 events' :: [(GameState a, Event)] -> GameMachine -> GameMachine
 events' []           next = next
-events' ((gs, e):es) next = GameAuto $ gs >> return (e, const $ events' es next)
+events' ((gs, e):es) next = GameAuto $ gs >> return (clearResumeMenu e, const $ events' es next)
+  where
+    clearResumeMenu (Resume f) = Resume (withMenuOptions [] . f)
+    clearResumeMenu other      = other
 
 
 selectWhen1 :: Event -> [(Input, GameMachine, Bool)] -> GameMachine

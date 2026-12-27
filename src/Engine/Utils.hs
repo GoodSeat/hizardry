@@ -7,11 +7,13 @@ import Control.Monad.Except
 import Control.Monad.State
 import Control.Monad.Reader hiding (ask)
 
+import Data.Char (toLower)
 import Data.List (find, sort)
-import Data.Map hiding (filter, null, foldl, drop, take)
+import Data.Map hiding (filter, null, foldl, drop, take, map)
 import Data.Maybe (fromMaybe, isJust, fromJust, catMaybes)
 
 import Engine.GameAuto
+import Data.PlayEvent (MenuOption(..), withMenuOptions)
 import Data.Primitive
 import Data.World
 import Data.Maze
@@ -321,10 +323,20 @@ selectItem' cancelKey msgForSelect isTarget next c cancel = GameAuto $ do
     cs  <- filterM (isTarget . snd) (zip (toEnum <$> [0..]) its)
     let msg = (\(t, inf) -> Chara.itemPosToText t ++ ")" ++ switchL' l (nameOf inf)) <$> cs
         next' = selectItem' cancelKey msgForSelect isTarget next c cancel
+        itemOpts = [ MenuOption (map toLower (Chara.itemPosToText t))
+                                (switchL' l (nameOf inf))
+                                True
+                                (idx == 0)
+                   | (idx, (t, inf)) <- zip [(0 :: Int) ..] cs
+                   ]
+        cancelLbl = switchL' l (if map toLower cancelKey == "n"
+                                  then EnJp "Nothing" "装備しない"
+                                  else EnJp "Leave"   "離れる")
+        menuOpts = itemOpts ++ [MenuOption (map toLower cancelKey) cancelLbl True (null itemOpts)]
     txt1 <- switchL $ EnJp ("Select item(" ++ textItemCandidate c ++ ").\n^L)eave `[`E`S`C`]\n\n")
                            ("選択(" ++ textItemCandidate c ++ ")\n^L)離れる `[`E`S`C`]\n\n")
-    return (msgForSelect $ txt1 ++ unlines msg,
-            \(Key s) -> if s == cancelKey || s == "\ESC" then cancel
+    return (withMenuOptions menuOpts (msgForSelect $ txt1 ++ unlines msg),
+            \(Key s) -> if map toLower s == map toLower cancelKey || s == "\ESC" then cancel
                         else case Chara.itemPosByChar s of
                           Nothing -> next'
                           Just i  -> if i `elem` (fst <$> cs) then next c i next'

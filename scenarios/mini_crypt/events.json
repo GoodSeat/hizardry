@@ -57,7 +57,31 @@
     },
     {
       "id": 3,
-      "body": { "kind": "StairsToLower", "coord": [0, 0, 1] }
+      "body": {
+        "kind": "Select",
+        "text": {
+          "en": "Stairs descend into the Boundless Mist (B2F). Go down?\n(^Y/^N)",
+          "jp": "無限の霧野（B2F）へ降りる階段がある。降りますか？\n(^Y/^N)"
+        },
+        "branches": [
+          { "match": "y", "event": { "kind": "StairsToLower", "coord": [0, 0, 1] } },
+          { "match": "n\n\u001b", "event": { "kind": "Escape" } }
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "body": {
+        "kind": "Select",
+        "text": {
+          "en": "Stairs ascend back to Mini Crypt (B1F). Go up?\n(^Y/^N)",
+          "jp": "試練の小霊廟（B1F）へ戻る階段がある。上りますか？\n(^Y/^N)"
+        },
+        "branches": [
+          { "match": "y", "event": { "kind": "StairsToUpper", "coord": [1, 2, 0] } },
+          { "match": "n\n\u001b", "event": { "kind": "Escape" } }
+        ]
+      }
     },
     {
       "id": 4,
@@ -76,6 +100,7 @@
     { "coord": [0, 0, 0], "eventId": 1 },
     { "coord": [1, 1, 0], "eventId": 2 },
     { "coord": [1, 2, 0], "eventId": 3 },
+    { "coord": [0, 0, 1], "eventId": 5 },
     { "coord": [5, 5, 1], "eventId": 4 }
   ],
   "eventMapDir": [],
