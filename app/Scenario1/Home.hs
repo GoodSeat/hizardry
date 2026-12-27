@@ -8,6 +8,8 @@ import Data.Primitive
 import Data.World
 import Data.Maze
 import Data.Formula
+import Data.Manifest
+import Data.ScenarioExporter
 import Control.CUI
 import UI.CuiRender
 import UI.SoundControl
@@ -70,7 +72,12 @@ initScenario = return (s, w)
         , enableMinimapType     = [Disable, Normal, AlwaysN]
         , enableItemCompendium  = True
         , enableEnemyCompendium = True
-        , scenarioCapabilities  = defaultCapabilities
+        , scenarioCapabilities  = ScenarioCapabilities
+            { supportedUIModes    = [UICui, UIGui2D, UIGui3D]
+            , defaultUIMode       = UICui
+            , supportedInputModes = [DirectKey, CursorMenu]
+            , defaultInputMode    = DirectKey
+            }
         }
     s = InitScenario {
           initScenarioName     = "EchoesOfTheEndless"
@@ -379,3 +386,115 @@ bgmOf (op, otitle) np typeBGM =
           FindTreasureChest _ _ -> Just $ Right ""
           Camping _ t           -> if t == "" then Just $ Right "res/inCamp.mp3" else Nothing
           _                     -> Nothing
+
+-- ==========================================================================
+-- Phase 5: Multi-UI Floor Themes & External Scenario Export Spec
+-- ==========================================================================
+
+scenario1AssetManifest :: AssetManifest
+scenario1AssetManifest = defaultAssetManifest
+  { amDungeonThemes = Map.fromList
+      [ ("ashen_mausoleum",       DungeonTheme "" "" "" "" "#0e0f14" 1.4 5.8)
+      , ("clockwork_archive",     DungeonTheme "" "" "" "" "#15120d" 1.5 6.0)
+      , ("silent_bazaar_canals",  DungeonTheme "" "" "" "" "#0b141a" 1.4 6.2)
+      , ("inverted_belfry",       DungeonTheme "" "" "" "" "#140e1d" 1.3 5.8)
+      , ("forgotten_battlefield", DungeonTheme "" "" "" "" "#1c1010" 1.4 6.0)
+      , ("boundless_memory",      DungeonTheme "" "" "" "" "#dde5ef" 1.2 7.5)
+      , ("astral_sanctum",        DungeonTheme "" "" "" "" "#0d1124" 1.6 7.0)
+      ]
+  , amFloorThemes = Map.fromList
+      [ (0, "ashen_mausoleum")
+      , (1, "clockwork_archive")
+      , (2, "silent_bazaar_canals")
+      , (3, "inverted_belfry")
+      , (4, "forgotten_battlefield")
+      , (5, "boundless_memory")
+      , (6, "astral_sanctum")
+      ]
+  }
+
+scenario1AudioManifest :: AudioManifest
+scenario1AudioManifest = defaultAudioManifest
+  { audBgmMazeFloors = Map.fromList
+      [ (5, BgmSpec "res/inMaze2.mp3" True 500)
+      , (6, BgmSpec "res/inMaze2.mp3" True 500)
+      ]
+  }
+
+scenario1ExportMazeSpecs :: InitScenario -> [ExportMazeSpec]
+scenario1ExportMazeSpecs is =
+  let rbFor zt = [ ((rx, ry), v) | ((rx, ry, rz), v) <- Map.toAscList (initRoomBattleMap is), rz == zt ]
+      doorNS fi (tx, ty) =
+        [ ExportFlagPatch fi 1 tx ty       [(N, Door)]
+        , ExportFlagPatch fi 1 tx (ty + 1) [(S, Door)]
+        ]
+      doorEW fi (tx, ty) =
+        [ ExportFlagPatch fi 1 tx ty       [(E, Door)]
+        , ExportFlagPatch fi 1 (tx + 1) ty [(W, Door)]
+        ]
+  in
+    [ ExportMazeSpec "b1f.json" 0
+        (EnJp "B1F: Ashen Mausoleum" "B1F: 灰の霊廟")
+        (Just "ashen_mausoleum")
+        (ExportFiniteMaze (-10, -2) (28, 22) SampleMaze.maze1F)
+        (doorNS 1 (14, 15) ++ doorNS 23 (-4, 14))
+        [ ExportEncounterRule (Just 8)  Nothing Nothing Nothing Nothing 4 [EnemyID x | x <- [1..4]]
+        , ExportEncounterRule (Just 16) Nothing Nothing Nothing Nothing 5 [EnemyID x | x <- [1..8]]
+        , ExportEncounterRule Nothing   Nothing Nothing Nothing Nothing 5 [EnemyID x | x <- [4..11]]
+        ]
+        (rbFor 0)
+    , ExportMazeSpec "b2f.json" 1
+        (EnJp "B2F: Clockwork Archive" "B2F: 時計仕掛けの書庫")
+        (Just "clockwork_archive")
+        (ExportFiniteMaze (-4, -4) (34, 20) SampleMaze.maze2F)
+        (doorEW 3 (26, 6) ++ doorNS 26 (16, 11))
+        [ ExportEncounterRule Nothing Nothing (Just 12) Nothing Nothing 4 [EnemyID x | x <- [21..29]]
+        , ExportEncounterRule Nothing Nothing Nothing   Nothing Nothing 5 [EnemyID x | x <- [21..32]]
+        ]
+        (rbFor 1)
+    , ExportMazeSpec "b3f.json" 2
+        (EnJp "B3F: Silent Bazaar & Canals" "B3F: 沈黙の市場と水路")
+        (Just "silent_bazaar_canals")
+        (ExportFiniteMaze (-20, -15) (50, 30) SampleMaze.maze3F)
+        (doorEW 28 (6, 7) ++ doorEW 29 (22, -4))
+        [ ExportEncounterRule Nothing Nothing (Just (-8)) Nothing  Nothing 4 ([EnemyID x | x <- [33..36]] ++ [EnemyID 40])
+        , ExportEncounterRule Nothing Nothing (Just 7)    Nothing  Nothing 4 [EnemyID x | x <- [33..41]]
+        , ExportEncounterRule Nothing Nothing Nothing     (Just 0) Nothing 5 ([EnemyID x | x <- [34..42]] ++ [EnemyID 47])
+        , ExportEncounterRule Nothing Nothing Nothing     Nothing  Nothing 5 ([EnemyID x | x <- [37..42]] ++ [EnemyID 47])
+        ]
+        (rbFor 2)
+    , ExportMazeSpec "b4f.json" 3
+        (EnJp "B4F: Inverted Belfry" "B4F: 逆さの鐘楼")
+        (Just "inverted_belfry")
+        (ExportFiniteMaze (-9, -18) (18, 36) SampleMaze.maze4F)
+        (doorNS 9 (0, 10) ++ doorNS 11 (4, -2) ++ doorEW 31 (-5, 3))
+        [ ExportEncounterRule Nothing Nothing Nothing Nothing (Just (-1)) 4 [EnemyID x | x <- [45, 46, 49, 55, 56]]
+        , ExportEncounterRule Nothing Nothing Nothing Nothing Nothing     5 [EnemyID x | x <- [43, 44, 48, 50, 51, 52, 53, 54, 202]]
+        ]
+        (rbFor 3)
+    , ExportMazeSpec "b5f.json" 4
+        (EnJp "B5F: Forgotten Battlefield" "B5F: 忘れられた戦場")
+        (Just "forgotten_battlefield")
+        (ExportFiniteMaze (-12, -10) (32, 26) SampleMaze.maze5F)
+        (doorNS 12 (3, 9) ++ doorEW 18 (13, 3) ++ doorNS 36 (11, -2))
+        [ ExportEncounterRule Nothing Nothing Nothing Nothing (Just 1) 4 [EnemyID x | x <- [57, 58, 59, 60, 65, 66, 77, 78, 95]]
+        , ExportEncounterRule Nothing Nothing Nothing Nothing Nothing  5 [EnemyID x | x <- [61, 62, 63, 64, 67, 68, 79, 80, 92]]
+        ]
+        (rbFor 4)
+    , ExportMazeSpec "b6f.json" 5
+        (EnJp "B6F: Boundless Field" "B6F: 無辺の記憶野")
+        (Just "boundless_memory")
+        (ExportSolidPillars 5 5 [(0, 0), (0, 5), (5, 0), (-15, -10)] [((0, 0), [Up]), ((12, -7), [Down])])
+        []
+        [ ExportEncounterRule (Just 12) Nothing Nothing Nothing Nothing 4 [EnemyID x | x <- [69, 70, 71, 72, 75, 76, 90]]
+        , ExportEncounterRule Nothing   Nothing Nothing Nothing Nothing 5 [EnemyID x | x <- [73, 74, 81, 83, 85, 91, 93, 94]]
+        ]
+        (rbFor 5)
+    , ExportMazeSpec "b7f.json" 6
+        (EnJp "B7F: Sanctum of the Bell" "B7F: 星鐘の聖域")
+        (Just "astral_sanctum")
+        (ExportFiniteMaze (-6, -7) (13, 15) SampleMaze.maze7F)
+        []
+        [ ExportEncounterRule Nothing Nothing Nothing Nothing Nothing 6 [EnemyID x | x <- [81, 82, 83, 84, 85, 86, 87, 88, 89, 93, 94]] ]
+        (rbFor 6)
+    ]

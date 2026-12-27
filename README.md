@@ -3,13 +3,13 @@
 # hizardry
 
 Haskell 製のクラシック・ダンジョン RPG エンジン（Wizardry ライク）です。  
-CUI（端末アスキーアート）および 2D GUI（ローカル Web / クラシック2Dパース）の双方に対応し、コンパイル不要で外部シナリオ（平文ディレクトリ / 暗号化 `.hizpack` アーカイブ）を読み込んで遊べます。
+CUI（端末アスキーアート）・2D GUI（クラシック2Dパース）・**3D GUI（WebGL 滑らか移動・回転）** の3モードに対応し、コンパイル不要で外部シナリオ（平文ディレクトリ / 暗号化 `.hizpack` アーカイブ）を読み込んで遊べます。
 
 ---
 
 ## 主な特徴
 
-- **マルチ UI・マルチ入力**: CUI 端末版とブラウザ 2D GUI 版を共通の Haskell ゲームコア（`GameAuto Input Event`）で駆動。キー直押し・カーソル選択（矢印＋Enter）・マウスクリックに対応。
+- **マルチ UI・マルチ入力**: CUI 端末版・2D GUI 版・WebGL 3D GUI 版を共通の Haskell ゲームコア（`GameAuto Input Event`）で駆動。キー直押し・カーソル選択（矢印＋Enter）・マウスクリックに対応。
 - **外部シナリオ対応（コンパイル不要）**: JSON ファイル群で種族・職業・呪文・アイテム・敵・迷宮（有限マップ＋動的フラグ変化＋無限プロシージャル階層）・イベントを宣言的に定義可能。
 - **ネタバレ防止の暗号化配布 (`.hizpack`)**: シナリオ定義と画像・音声・AA 素材を 1 ファイルの暗号化アーカイブ（改ざん検知 MAC 付き）にまとめてそのまま起動可能。
 - **1-ID 共通の素材配置規約**: `pic: 1332` と 1 か所指定するだけで、CUI では AA（`.txt` / 組み込みAA）、GUI では画像ファイル（`.png` / `.jpg` / `.webp`）へ自動切替。
@@ -38,9 +38,9 @@ stack exec -- hizardry-exe -- --scenario scenarios/mini_crypt
 stack exec -- hizardry-exe -- --scenario my_scenario.hizpack
 ```
 
-### 2D GUI 版の起動（ローカル Web サーバー）
+### 2D / 3D GUI 版の起動（ローカル Web サーバー）
 
-Node.js 標準ライブラリのみで動作します（`npm install` 不要）。
+Node.js 標準ライブラリのみで動作します（`npm install` 不要）。WebGL 3D 描画（滑らかな移動・回転補間＋階層別フォグ）・クラシック 2D パース・CUI 端末ビューを画面右上の `UI` セレクタからリアルタイムに切り替えられます。
 
 ```powershell
 node web/server.js
@@ -63,13 +63,16 @@ stack exec -- hizardry-exe -- --pack scenarios/mini_crypt mini_crypt.hizpack
 
 # 任意の暗号鍵を指定してパック化する場合
 stack exec -- hizardry-exe -- --pack scenarios/mini_crypt mini_crypt.hizpack my-custom-key
+
+# 内蔵シナリオ1（『忘却の星鐘』）を外部シナリオパックとして書き出す
+stack exec -- hizardry-exe -- --export-scenario1 scenarios/echoes_of_the_endless
 ```
 
 ---
 
 ## 外部シナリオファイル仕様
 
-サンプルシナリオは [`scenarios/mini_crypt/`](./scenarios/mini_crypt/) を参照してください。
+サンプルシナリオとして軽量な [`scenarios/mini_crypt/`](./scenarios/mini_crypt/) と、フルスケール公式ショーケース [`scenarios/echoes_of_the_endless/`](./scenarios/echoes_of_the_endless/)（全7階層・50×30不定形マップ・B6F無限階層・115種の敵・10名のNPC・CUI/2D/3D全対応）を同梱しています。
 
 ### 1. ディレクトリ構成
 
@@ -279,6 +282,7 @@ scenarios/<シナリオ名>/
   ]
 }
 ```
+- `periodic_pillars`（柱に `Up` 等の Notice を置く方式）のほか、シナリオ1 B6F で使用する `periodic_solid_pillars`（一定周期で石柱 `Stone` を配置し、`exclude` で除外座標・`landmarkNotices` でランドマーク階段を指定する方式）にも対応しています。
 
 #### 4.6 `events.json`
 `events`（イベント定義配列）、`eventMap`（座標トリガー）、`eventMapDir`（座標＋向きトリガー）、`eventInspect`（調べるコマンドトリガー）で構成します。

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>hizardry — 2D GUI / Modular Dungeon RPG</title>
+  <title>hizardry — 2D / 3D GUI Modular Dungeon RPG</title>
   <link rel="stylesheet" href="/styles.css?v=3" />
 </head>
 <body>
@@ -23,6 +23,7 @@
         <div class="ctrl-group" title="UI表示モード">
           <label for="selUiMode">UI</label>
           <select id="selUiMode">
+            <option value="gui3d">3D GUI (WebGL)</option>
             <option value="gui2d">2D GUI</option>
             <option value="cui">CUI 端末</option>
           </select>
@@ -71,6 +72,10 @@
 
           <!-- Classic 2D First-Person Maze Canvas -->
           <canvas id="mazeCanvas" width="640" height="400" class="maze-canvas hidden"></canvas>
+
+          <!-- WebGL 3D Smooth First-Person Maze Canvas -->
+          <canvas id="maze3dCanvas" width="640" height="400" class="maze-canvas hidden"></canvas>
+          <div id="hud3dBadges" class="hud3d-badges hidden"></div>
 
           <!-- Battle Enemy Formation Layer -->
           <div id="battleLayer" class="battle-layer hidden"></div>
@@ -194,8 +199,9 @@
     </div>
   </div>
 
-  <script src="/audio.js?v=3"></script>
-  <script src="/maze2d.js?v=3"></script>
-  <script src="/app.js?v=3"></script>
+  <script src="/audio.js?v=4"></script>
+  <script src="/maze2d.js?v=4"></script>
+  <script src="/maze3d.js?v=4"></script>
+  <script src="/app.js?v=4"></script>
 </body>
 </html>

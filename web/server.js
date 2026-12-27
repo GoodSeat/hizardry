@@ -98,8 +98,8 @@ function listScenarios() {
       name: "Echoes of the Endless (Built-in)",
       path: null,
       encrypted: false,
-      uiModes: ["cui"],
-      description: "内蔵シナリオ1『忘却の星鐘』（現行CUI宣言・2Dプレビュー対応）"
+      uiModes: ["cui", "gui2d", "gui3d"],
+      description: "内蔵シナリオ1『忘却の星鐘』（CUI / 2D / 3D 全UI＆全操作方式対応）"
     }
   ];
 
@@ -570,9 +570,9 @@ server.on("upgrade", (req, socket, head) => {
           bridge = new HaskellBridge(scPath, scKey);
           activePackBridge = bridge;
           const frame = await bridge.rpc("ui/init", {
-            clientUIModes: msg.clientUIModes || ["cui", "gui2d"],
+            clientUIModes: msg.clientUIModes || ["cui", "gui2d", "gui3d"],
             clientInputModes: msg.clientInputModes || ["direct_key", "cursor_menu"],
-            preferredUI: msg.preferredUI || "gui2d",
+            preferredUI: msg.preferredUI || "gui3d",
             preferredInput: msg.preferredInput || "cursor_menu",
             language: msg.language || "JPN",
             loadSave: Boolean(msg.loadSave),
@@ -626,7 +626,7 @@ process.on("SIGINT", () => {
 });
 
 server.listen(PORT, "127.0.0.1", () => {
-  console.log(`hizardry 2D GUI Bridge listening on http://127.0.0.1:${PORT}/`);
+  console.log(`hizardry 2D/3D GUI Bridge listening on http://127.0.0.1:${PORT}/`);
   console.log(`Using engine binary: ${HIZARDRY_EXE}`);
   if (DEFAULT_SCENARIO) console.log(`Default scenario: ${DEFAULT_SCENARIO}`);
 });

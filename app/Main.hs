@@ -35,6 +35,7 @@ import Data.SaveData (saveWorldJson, loadWorldJson)
 import Data.Manifest (emptyAssetManifest, defaultAudioManifest, resolveAudioBgm, resolveAudioSe)
 import Data.ScenarioPack (defaultPackKey, packDirectoryToHizpack)
 import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath, resolveScenarioPic)
+import Data.ScenarioExporter (exportScenarioToDirectory)
 import Data.PlayEvent
 
 import Control.CUI
@@ -112,6 +113,13 @@ main = do
           if null (loadedWarnings ls)
             then putStrLn "Validation OK (0 warnings)." >> exitSuccess
             else mapM_ (\w -> putStrLn ("  WARNING: " ++ w)) (loadedWarnings ls) >> exitSuccess
+    ["--export-scenario1", outDir] -> do
+      (is, iw) <- Scenario.initScenario
+      exportScenarioToDirectory outDir is iw
+        (Scenario.scenario1ExportMazeSpecs is)
+        Scenario.scenario1AssetManifest
+        Scenario.scenario1AudioManifest
+      putStrLn ("Exported EchoesOfTheEndless to " ++ outDir) >> exitSuccess
     _ | "--ui-bridge" `elem` args -> runBridgeMode args
       | otherwise                 -> runApp args
 
@@ -128,8 +136,8 @@ runBridgeMode args = do
           return BridgeScenarioData
             { bsdScenario      = s0
             , bsdInitWorld     = iw
-            , bsdAssetManifest = emptyAssetManifest
-            , bsdAudioManifest = defaultAudioManifest
+            , bsdAssetManifest = Scenario.scenario1AssetManifest
+            , bsdAudioManifest = Scenario.scenario1AudioManifest
             , bsdPackStore     = Nothing
             , bsdPictureAAs    = Map.empty
             }

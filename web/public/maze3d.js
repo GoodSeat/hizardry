@@ -1,0 +1,692 @@
+"use strict";
+
+/**
+ * hizardry Zero-Dependency WebGL 3D Dungeon Renderer
+ * - Builds real 3D dungeon geometry from `frame.mazeView.localCells` (works for finite AND infinite floors)
+ * - Smooth 180ms cubic-eased camera movement, turning, subtle step bob, and wall-bump recoil
+ * - Procedural stone/door/secret-door/floor/ceiling/stair textures + dynamic torchlight & floor-theme fog
+ */
+(function (global) {
+  const CELL = 2.0;
+  const WALL_H = 2.0;
+  const EYE_Y = 1.02;
+
+  const DIR_YAW = {
+    N: 0,
+    E: -Math.PI / 2,
+    S: Math.PI,
+    W: Math.PI / 2
+  };
+
+  const VS_SRC = `
+    attribute vec3 aPos;
+    attribute vec3 aNorm;
+    attribute vec2 aUv;
+    attribute float aTexId;
+
+    uniform mat4 uProj;
+    uniform mat4 uView;
+
+    varying vec3 vWorldPos;
+    varying vec3 vNorm;
+    varying vec2 vUv;
+    varying float vTexId;
+
+    void main() {
+      vWorldPos = aPos;
+      vNorm = aNorm;
+      vUv = aUv;
+      vTexId = aTexId;
+      gl_Position = uProj * uView * vec4(aPos, 1.0);
+    }
+  `;
+
+  // Atlas layout: 6 tiles horizontally (wall, door, secret, floor, ceiling, stairs)
+  const FS_SRC = `
+    precision mediump float;
+
+    uniform sampler2D uAtlas;
+    uniform vec3 uCamPos;
+    uniform vec3 uFogColor;
+    uniform float uFogNear;
+    uniform float uFogFar;
+    uniform float uTorchPower;
+    uniform vec3 uThemeTint;
+    uniform float uFade;
+
+    varying vec3 vWorldPos;
+    varying vec3 vNorm;
+    varying vec2 vUv;
+    varying float vTexId;
+
+    void main() {
+      float idx = floor(vTexId + 0.5);
+      vec2 tileUv = vec2((idx + clamp(vUv.x, 0.004, 0.996)) / 6.0, clamp(vUv.y, 0.004, 0.996));
+      vec4 texCol = texture2D(uAtlas, tileUv);
+
+      // Distance & directional torch shading
+      vec3 toCam = uCamPos - vWorldPos;
+      float dist = length(toCam);
+      vec3 L = toCam / max(dist, 0.001);
+      float ndl = max(dot(normalize(vNorm), L), 0.0);
+
+      // Subtle directional bias so adjacent walls stay distinct at corners
+      float orient = 0.86 + 0.14 * abs(vNorm.x) - 0.06 * abs(vNorm.y);
+
+      float atten = 1.0 / (1.0 + 0.16 * dist + (0.14 / max(uTorchPower, 0.4)) * dist * dist);
+      vec3 warmLight = vec3(1.06, 0.98, 0.86) * (0.28 + 0.92 * ndl) * atten * uTorchPower;
+      vec3 ambient = mix(vec3(0.14, 0.15, 0.19), uFogColor * 0.55, 0.45);
+
+      vec3 lit = texCol.rgb * uThemeTint * (ambient + warmLight) * orient;
+
+      // Emissive rune shimmer on secret doors (texId == 2) or stair glow (texId == 5)
+      if (abs(idx - 2.0) < 0.25) {
+        lit += vec3(0.12, 0.30, 0.42) * atten;
+      }
+
+      // Smooth linear+exp fog driven by floor DungeonTheme
+      float fogT = clamp((dist - uFogNear) / max(uFogFar - uFogNear, 0.5), 0.0, 1.0);
+      fogT = fogT * fogT * (3.0 - 2.0 * fogT);
+      vec3 finalCol = mix(lit, uFogColor, fogT) * uFade;
+
+      gl_FragColor = vec4(finalCol, 1.0);
+    }
+  `;
+
+  function hexToRgb01(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+    if (!m) return [0.05, 0.06, 0.09];
+    const n = parseInt(m[1], 16);
+    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  }
+
+  // Deterministic pseudo-noise for crisp procedural masonry textures
+  function hash2(x, y) {
+    const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+    return s - Math.floor(s);
+  }
+
+  function buildProceduralAtlas(gl) {
+    const S = 128;
+    const cvs = document.createElement("canvas");
+    cvs.width = S * 6;
+    cvs.height = S;
+    const ctx = cvs.getContext("2d");
+
+    // Helper: subtle grain noise
+    function speckle(ox, count, alpha) {
+      for (let i = 0; i < count; i++) {
+        const px = ox + Math.floor(hash2(i, 1) * S);
+        const py = Math.floor(hash2(i, 2) * S);
+        const lum = hash2(i, 3) > 0.5 ? 255 : 0;
+        ctx.fillStyle = `rgba(${lum},${lum},${lum},${alpha})`;
+        ctx.fillRect(px, py, 2, 2);
+      }
+    }
+
+    // 0: Stone Masonry Wall
+    {
+      const ox = 0;
+      ctx.fillStyle = "#5c5956";
+      ctx.fillRect(ox, 0, S, S);
+      const rows = 4;
+      const rh = S / rows;
+      for (let r = 0; r < rows; r++) {
+        const y = r * rh;
+        const cols = 2;
+        const cw = S / cols;
+        const shift = (r % 2) * (cw * 0.5);
+        for (let c = -1; c <= cols; c++) {
+          const x = ox + c * cw + shift;
+          const v = Math.floor(82 + hash2(r + 7, c + 13) * 28);
+          ctx.fillStyle = `rgb(${v + 4},${v + 1},${v - 2})`;
+          ctx.fillRect(Math.max(ox, x + 2), y + 2, cw - 4, rh - 4);
+          // Bevel highlight & shadow
+          ctx.fillStyle = "rgba(255,250,240,0.12)";
+          ctx.fillRect(Math.max(ox, x + 2), y + 2, cw - 4, 2);
+          ctx.fillStyle = "rgba(0,0,0,0.28)";
+          ctx.fillRect(Math.max(ox, x + 2), y + rh - 4, cw - 4, 2);
+        }
+      }
+      // Mortar seams
+      ctx.strokeStyle = "#2b2928";
+      ctx.lineWidth = 2;
+      for (let r = 0; r <= rows; r++) {
+        ctx.beginPath();
+        ctx.moveTo(ox, r * rh);
+        ctx.lineTo(ox + S, r * rh);
+        ctx.stroke();
+      }
+      speckle(ox, 260, 0.08);
+    }
+
+    // 1: Heavy Dungeon Wooden & Iron Door set in Stone Frame
+    {
+      const ox = S;
+      ctx.drawImage(cvs, 0, 0, S, S, ox, 0, S, S);
+      const dw = S * 0.62, dh = S * 0.84;
+      const dx = ox + (S - dw) / 2, dy = S - dh;
+      // Stone lintel frame
+      ctx.fillStyle = "#48443f";
+      ctx.fillRect(dx - 6, dy - 6, dw + 12, dh + 6);
+      // Wood planks
+      ctx.fillStyle = "#5f3b21";
+      ctx.fillRect(dx, dy, dw, dh);
+      ctx.strokeStyle = "#2f1b0d";
+      ctx.lineWidth = 2;
+      for (let p = 1; p < 5; p++) {
+        const px = dx + (dw * p) / 5;
+        ctx.beginPath();
+        ctx.moveTo(px, dy);
+        ctx.lineTo(px, dy + dh);
+        ctx.stroke();
+      }
+      // Iron cross bands & rivets
+      ctx.fillStyle = "#353942";
+      ctx.fillRect(dx, dy + dh * 0.22, dw, 7);
+      ctx.fillRect(dx, dy + dh * 0.72, dw, 7);
+      ctx.strokeStyle = "#b5904e";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(dx, dy, dw, dh);
+      // Brass ring handle
+      ctx.beginPath();
+      ctx.arc(dx + dw * 0.78, dy + dh * 0.5, 5, 0, Math.PI * 2);
+      ctx.stroke();
+      speckle(ox, 160, 0.06);
+    }
+
+    // 2: Revealed Secret Door (Stone wall with luminous cyan-gold arcane seam)
+    {
+      const ox = S * 2;
+      ctx.drawImage(cvs, 0, 0, S, S, ox, 0, S, S);
+      const dw = S * 0.62, dh = S * 0.84;
+      const dx = ox + (S - dw) / 2, dy = S - dh;
+      ctx.fillStyle = "rgba(85, 195, 235, 0.22)";
+      ctx.fillRect(dx, dy, dw, dh);
+      ctx.strokeStyle = "#8ce8ff";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(dx, dy, dw, dh);
+      // Arcane diamond sigil
+      ctx.beginPath();
+      ctx.moveTo(dx + dw / 2, dy + dh * 0.25);
+      ctx.lineTo(dx + dw * 0.72, dy + dh * 0.5);
+      ctx.lineTo(dx + dw / 2, dy + dh * 0.75);
+      ctx.lineTo(dx + dw * 0.28, dy + dh * 0.5);
+      ctx.closePath();
+      ctx.stroke();
+    }
+
+    // 3: Flagstone Floor
+    {
+      const ox = S * 3;
+      ctx.fillStyle = "#413e3b";
+      ctx.fillRect(ox, 0, S, S);
+      const n = 2;
+      const sz = S / n;
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          const v = Math.floor(62 + hash2(r + 31, c + 17) * 20);
+          ctx.fillStyle = `rgb(${v + 2},${v},${v - 2})`;
+          ctx.fillRect(ox + c * sz + 2, r * sz + 2, sz - 4, sz - 4);
+        }
+      }
+      ctx.strokeStyle = "#201e1c";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(ox + 1, 1, S - 2, S - 2);
+      speckle(ox, 280, 0.09);
+    }
+
+    // 4: Vaulted Stone Ceiling
+    {
+      const ox = S * 4;
+      ctx.fillStyle = "#363842";
+      ctx.fillRect(ox, 0, S, S);
+      ctx.strokeStyle = "#20222a";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(ox + 3, 3, S - 6, S - 6);
+      ctx.beginPath();
+      ctx.moveTo(ox, 0); ctx.lineTo(ox + S, S);
+      ctx.moveTo(ox + S, 0); ctx.lineTo(ox, S);
+      ctx.stroke();
+      speckle(ox, 180, 0.07);
+    }
+
+    // 5: Stairwell Hatch (Up/Down steps)
+    {
+      const ox = S * 5;
+      ctx.fillStyle = "#262833";
+      ctx.fillRect(ox, 0, S, S);
+      ctx.strokeStyle = "#c8a35a";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(ox + 8, 8, S - 16, S - 16);
+      for (let i = 0; i < 6; i++) {
+        const shade = 75 + i * 24;
+        ctx.fillStyle = `rgb(${shade},${shade - 6},${shade - 16})`;
+        ctx.fillRect(ox + 14, 14 + i * 16, S - 28, 12);
+      }
+    }
+
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cvs);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return tex;
+  }
+
+  function compileShader(gl, type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      console.error("WebGL shader error:", gl.getShaderInfoLog(sh));
+      gl.deleteShader(sh);
+      return null;
+    }
+    return sh;
+  }
+
+  function mat4Perspective(fovRad, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovRad / 2);
+    const nf = 1 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, (2 * far * near) * nf, 0
+    ]);
+  }
+
+  function mat4View(camX, camY, camZ, yaw, pitch) {
+    const cy = Math.cos(-yaw), sy = Math.sin(-yaw);
+    const cp = Math.cos(-pitch), sp = Math.sin(-pitch);
+    // R = Rx(-pitch) * Ry(-yaw), T = -cam
+    const r00 = cy,      r01 = 0,   r02 = sy;
+    const r10 = sp * sy, r11 = cp,  r12 = -sp * cy;
+    const r20 = -cp * sy, r21 = sp, r22 = cp * cy;
+    const tx = -(r00 * camX + r01 * camY + r02 * camZ);
+    const ty = -(r10 * camX + r11 * camY + r12 * camZ);
+    const tz = -(r20 * camX + r21 * camY + r22 * camZ);
+    // Column-major for WebGL
+    return new Float32Array([
+      r00, r10, r20, 0,
+      r01, r11, r21, 0,
+      r02, r12, r22, 0,
+      tx,  ty,  tz,  1
+    ]);
+  }
+
+  function shortestAngleDelta(from, to) {
+    let d = (to - from) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+
+  function pushQuad(verts, p0, p1, p2, p3, nx, ny, nz, texId) {
+    // 2 triangles: (p0,p1,p2) and (p0,p2,p3), each vertex = 9 floats (pos3, norm3, uv2, texId1)
+    const v = [
+      p0[0], p0[1], p0[2], nx, ny, nz, 0, 1, texId,
+      p1[0], p1[1], p1[2], nx, ny, nz, 1, 1, texId,
+      p2[0], p2[1], p2[2], nx, ny, nz, 1, 0, texId,
+      p0[0], p0[1], p0[2], nx, ny, nz, 0, 1, texId,
+      p2[0], p2[1], p2[2], nx, ny, nz, 1, 0, texId,
+      p3[0], p3[1], p3[2], nx, ny, nz, 0, 0, texId
+    ];
+    for (let i = 0; i < v.length; i++) verts.push(v[i]);
+  }
+
+  function faceTexId(face) {
+    if (face === "Door") return 1;
+    if (face === "SecretDoor") return 2;
+    return 0;
+  }
+
+  function buildMazeGeometry(mazeView) {
+    const verts = [];
+    const cells = (mazeView && mazeView.localCells) || [];
+    const half = CELL / 2;
+
+    for (const c of cells) {
+      const cx = c.x * CELL;
+      const cz = -c.y * CELL;
+      const nts = c.notices || [];
+      const isStone = nts.includes("Stone");
+      if (isStone) continue;
+
+      const hasUp = nts.includes("Up");
+      const hasDown = nts.includes("Down");
+
+      // Floor (y = 0)
+      pushQuad(
+        verts,
+        [cx - half, 0, cz + half],
+        [cx + half, 0, cz + half],
+        [cx + half, 0, cz - half],
+        [cx - half, 0, cz - half],
+        0, 1, 0,
+        hasDown ? 5 : 3
+      );
+
+      // Ceiling (y = WALL_H)
+      pushQuad(
+        verts,
+        [cx - half, WALL_H, cz - half],
+        [cx + half, WALL_H, cz - half],
+        [cx + half, WALL_H, cz + half],
+        [cx - half, WALL_H, cz + half],
+        0, -1, 0,
+        hasUp ? 5 : 4
+      );
+
+      // North wall (z = cz - half, facing +Z into cell)
+      if (c.n && c.n !== "Passage") {
+        pushQuad(
+          verts,
+          [cx - half, 0,      cz - half],
+          [cx + half, 0,      cz - half],
+          [cx + half, WALL_H, cz - half],
+          [cx - half, WALL_H, cz - half],
+          0, 0, 1,
+          faceTexId(c.n)
+        );
+      }
+
+      // South wall (z = cz + half, facing -Z into cell)
+      if (c.s && c.s !== "Passage") {
+        pushQuad(
+          verts,
+          [cx + half, 0,      cz + half],
+          [cx - half, 0,      cz + half],
+          [cx - half, WALL_H, cz + half],
+          [cx + half, WALL_H, cz + half],
+          0, 0, -1,
+          faceTexId(c.s)
+        );
+      }
+
+      // West wall (x = cx - half, facing +X into cell)
+      if (c.w && c.w !== "Passage") {
+        pushQuad(
+          verts,
+          [cx - half, 0,      cz + half],
+          [cx - half, 0,      cz - half],
+          [cx - half, WALL_H, cz - half],
+          [cx - half, WALL_H, cz + half],
+          1, 0, 0,
+          faceTexId(c.w)
+        );
+      }
+
+      // East wall (x = cx + half, facing -X into cell)
+      if (c.e && c.e !== "Passage") {
+        pushQuad(
+          verts,
+          [cx + half, 0,      cz - half],
+          [cx + half, 0,      cz + half],
+          [cx + half, WALL_H, cz + half],
+          [cx + half, WALL_H, cz - half],
+          -1, 0, 0,
+          faceTexId(c.e)
+        );
+      }
+    }
+    return new Float32Array(verts);
+  }
+
+  class Maze3DRenderer {
+    constructor() {
+      this.canvas = null;
+      this.gl = null;
+      this.prog = null;
+      this.atlas = null;
+      this.vbo = null;
+      this.vertCount = 0;
+      this.rafId = null;
+
+      this.mazeView = null;
+      this.fromCam = null;
+      this.toCam = null;
+      this.animStart = 0;
+      this.animDuration = 180;
+      this.bumpUntil = 0;
+      this.fadeStart = 0;
+      this.lastGridKey = null;
+    }
+
+    init(canvas) {
+      if (this.gl && this.canvas === canvas) return true;
+      const gl = canvas.getContext("webgl", { antialias: true, alpha: false })
+              || canvas.getContext("experimental-webgl", { antialias: true, alpha: false });
+      if (!gl) return false;
+
+      const vs = compileShader(gl, gl.VERTEX_SHADER, VS_SRC);
+      const fs = compileShader(gl, gl.FRAGMENT_SHADER, FS_SRC);
+      if (!vs || !fs) return false;
+
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        console.error("WebGL link error:", gl.getProgramInfoLog(prog));
+        return false;
+      }
+
+      this.canvas = canvas;
+      this.gl = gl;
+      this.prog = prog;
+      this.atlas = buildProceduralAtlas(gl);
+      this.vbo = gl.createBuffer();
+
+      this.loc = {
+        aPos: gl.getAttribLocation(prog, "aPos"),
+        aNorm: gl.getAttribLocation(prog, "aNorm"),
+        aUv: gl.getAttribLocation(prog, "aUv"),
+        aTexId: gl.getAttribLocation(prog, "aTexId"),
+        uProj: gl.getUniformLocation(prog, "uProj"),
+        uView: gl.getUniformLocation(prog, "uView"),
+        uAtlas: gl.getUniformLocation(prog, "uAtlas"),
+        uCamPos: gl.getUniformLocation(prog, "uCamPos"),
+        uFogColor: gl.getUniformLocation(prog, "uFogColor"),
+        uFogNear: gl.getUniformLocation(prog, "uFogNear"),
+        uFogFar: gl.getUniformLocation(prog, "uFogFar"),
+        uTorchPower: gl.getUniformLocation(prog, "uTorchPower"),
+        uThemeTint: gl.getUniformLocation(prog, "uThemeTint"),
+        uFade: gl.getUniformLocation(prog, "uFade")
+      };
+
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.CULL_FACE);
+      gl.cullFace(gl.BACK);
+      return true;
+    }
+
+    updateFrame(canvas, mazeView, flashText) {
+      if (!this.init(canvas) || !mazeView || !mazeView.position) return false;
+      this.mazeView = mazeView;
+
+      const pos = mazeView.position;
+      const target = {
+        x: pos.x * CELL,
+        z: -pos.y * CELL,
+        yaw: DIR_YAW[pos.direction] ?? 0,
+        gx: pos.x,
+        gy: pos.y,
+        gz: pos.z
+      };
+
+      const now = performance.now();
+      if (!this.toCam) {
+        this.fromCam = { ...target };
+        this.toCam = { ...target };
+        this.animStart = now;
+        this.fadeStart = now;
+      } else {
+        const cur = this.sampleCamera(now);
+        const sameFloor = this.toCam.gz === target.gz;
+        const dist = Math.abs(this.toCam.gx - target.gx) + Math.abs(this.toCam.gy - target.gy);
+        if (!sameFloor || dist > 2) {
+          // Floor change or teleport: snap cleanly with short fade-in
+          this.fromCam = { ...target };
+          this.toCam = { ...target };
+          this.animStart = now;
+          this.fadeStart = now;
+        } else if (this.toCam.gx !== target.gx || this.toCam.gy !== target.gy || this.toCam.yaw !== target.yaw) {
+          this.fromCam = { x: cur.x, z: cur.z, yaw: cur.yaw, gx: this.toCam.gx, gy: this.toCam.gy, gz: this.toCam.gz };
+          this.toCam = { ...target };
+          this.animStart = now;
+          this.animDuration = 180;
+        }
+      }
+
+      if (flashText && (flashText.includes("Ouch") || flashText.includes("いてっ"))) {
+        this.bumpUntil = now + 220;
+      }
+
+      // Rebuild VBO when position/floor/cells change
+      const geom = buildMazeGeometry(mazeView);
+      const gl = this.gl;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, geom, gl.DYNAMIC_DRAW);
+      this.vertCount = geom.length / 9;
+
+      this.ensureLoop();
+      return true;
+    }
+
+    sampleCamera(now) {
+      if (!this.toCam) return { x: 0, y: EYE_Y, z: 0, yaw: 0, pitch: 0 };
+      const rawT = Math.min(1, Math.max(0, (now - this.animStart) / Math.max(1, this.animDuration)));
+      // Cubic ease-out
+      const t = 1 - Math.pow(1 - rawT, 3);
+      const x = this.fromCam.x + (this.toCam.x - this.fromCam.x) * t;
+      const z = this.fromCam.z + (this.toCam.z - this.fromCam.z) * t;
+      const yaw = this.fromCam.yaw + shortestAngleDelta(this.fromCam.yaw, this.toCam.yaw) * t;
+
+      const moved = (this.fromCam.x !== this.toCam.x || this.fromCam.z !== this.toCam.z);
+      const bob = moved && rawT < 1 ? Math.sin(rawT * Math.PI) * 0.055 : 0;
+
+      let pitch = 0;
+      let bumpBack = 0;
+      if (now < this.bumpUntil) {
+        const bt = (this.bumpUntil - now) / 220;
+        bumpBack = Math.sin(bt * Math.PI) * 0.14;
+        pitch = Math.sin(bt * Math.PI * 2) * 0.035;
+      }
+
+      const fwdX = -Math.sin(yaw);
+      const fwdZ = -Math.cos(yaw);
+      return {
+        x: x - fwdX * bumpBack,
+        y: EYE_Y + bob,
+        z: z - fwdZ * bumpBack,
+        yaw,
+        pitch
+      };
+    }
+
+    ensureLoop() {
+      if (this.rafId !== null) return;
+      const tick = (now) => {
+        if (!this.gl || !this.mazeView) {
+          this.rafId = null;
+          return;
+        }
+        this.draw(now);
+        this.rafId = requestAnimationFrame(tick);
+      };
+      this.rafId = requestAnimationFrame(tick);
+    }
+
+    stop() {
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    }
+
+    draw(now) {
+      const gl = this.gl;
+      const mv = this.mazeView;
+      const W = this.canvas.width;
+      const H = this.canvas.height;
+      gl.viewport(0, 0, W, H);
+
+      const theme = mv.theme || {};
+      const fogRgb = mv.inDark ? [0.01, 0.012, 0.02] : hexToRgb01(theme.fogColor || "#0b0d13");
+
+      gl.clearColor(fogRgb[0], fogRgb[1], fogRgb[2], 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+      if (mv.inStone || mv.inDark || this.vertCount === 0) return;
+
+      const cam = this.sampleCamera(now);
+      const hasLight = Boolean(mv.onLight || mv.superLight);
+      const flicker = 0.97 + 0.03 * Math.sin(now * 0.007) * Math.cos(now * 0.013);
+      const torchPower = (hasLight ? 2.1 : 1.15) * flicker;
+      const fogNear = (theme.fogNear ?? 1.4) * (hasLight ? 1.55 : 0.95);
+      const fogFar = (theme.fogFar ?? 5.5) * (hasLight ? 1.75 : 0.92);
+
+      // Bright misty themes (like B6F Boundless Field #dde5ef) get pale ethereal wall tint
+      const fogLum = 0.299 * fogRgb[0] + 0.587 * fogRgb[1] + 0.114 * fogRgb[2];
+      const themeTint = fogLum > 0.55
+        ? [1.18, 1.22, 1.28]
+        : [0.92 + fogRgb[0] * 0.45, 0.92 + fogRgb[1] * 0.45, 0.92 + fogRgb[2] * 0.45];
+
+      const fade = Math.min(1.0, (now - this.fadeStart) / 220);
+
+      gl.useProgram(this.prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+
+      const stride = 9 * 4;
+      gl.enableVertexAttribArray(this.loc.aPos);
+      gl.vertexAttribPointer(this.loc.aPos, 3, gl.FLOAT, false, stride, 0);
+      gl.enableVertexAttribArray(this.loc.aNorm);
+      gl.vertexAttribPointer(this.loc.aNorm, 3, gl.FLOAT, false, stride, 12);
+      gl.enableVertexAttribArray(this.loc.aUv);
+      gl.vertexAttribPointer(this.loc.aUv, 2, gl.FLOAT, false, stride, 24);
+      gl.enableVertexAttribArray(this.loc.aTexId);
+      gl.vertexAttribPointer(this.loc.aTexId, 1, gl.FLOAT, false, stride, 32);
+
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+      gl.uniform1i(this.loc.uAtlas, 0);
+
+      const proj = mat4Perspective((66 * Math.PI) / 180, W / H, 0.08, 36.0);
+      const view = mat4View(cam.x, cam.y, cam.z, cam.yaw, cam.pitch);
+      gl.uniformMatrix4fv(this.loc.uProj, false, proj);
+      gl.uniformMatrix4fv(this.loc.uView, false, view);
+      gl.uniform3f(this.loc.uCamPos, cam.x, cam.y, cam.z);
+      gl.uniform3f(this.loc.uFogColor, fogRgb[0], fogRgb[1], fogRgb[2]);
+      gl.uniform1f(this.loc.uFogNear, fogNear);
+      gl.uniform1f(this.loc.uFogFar, fogFar);
+      gl.uniform1f(this.loc.uTorchPower, torchPower);
+      gl.uniform3f(this.loc.uThemeTint, themeTint[0], themeTint[1], themeTint[2]);
+      gl.uniform1f(this.loc.uFade, fade);
+
+      gl.drawArrays(gl.TRIANGLES, 0, this.vertCount);
+    }
+  }
+
+  const instance = new Maze3DRenderer();
+
+  global.HizardryMaze3D = {
+    isSupported() {
+      try {
+        const c = document.createElement("canvas");
+        return Boolean(c.getContext("webgl") || c.getContext("experimental-webgl"));
+      } catch {
+        return false;
+      }
+    },
+    updateFrame(canvas, mazeView, flashText) {
+      return instance.updateFrame(canvas, mazeView, flashText);
+    },
+    stop() {
+      instance.stop();
+    }
+  };
+})(window);

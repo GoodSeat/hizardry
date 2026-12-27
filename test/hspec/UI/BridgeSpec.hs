@@ -102,6 +102,32 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
           }
     encHit <- resolvePictureImageUrl (Just fakeEncStore) (Just "test.hizpack") (Single (PictureID 1332))
     encHit `shouldBe` Just "/api/pack-asset/pictures/1332.png"
+
+  it "negotiates gui3d capability and emits floor theme fog on external Scenario 1" $ do
+    let sc1Cfg = BridgeConfig
+          { bcInitScenario = do
+              res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/echoes_of_the_endless"
+              case res of
+                Left err -> error err
+                Right ls -> return BridgeScenarioData
+                  { bsdScenario      = loadedScenario ls
+                  , bsdInitWorld     = loadedInitWorld ls
+                  , bsdAssetManifest = loadedAssetManifest ls
+                  , bsdAudioManifest = loadedAudioManifest ls
+                  , bsdPackStore     = Just (loadedPackStore ls)
+                  , bsdPictureAAs    = loadedPictureAAs ls
+                  }
+          , bcPicOf        = const mempty
+          , bcScenarioPath = Just "scenarios/echoes_of_the_endless"
+          , bcSaveDir      = "savedata"
+          , bcServerVer    = "test"
+          }
+    s0 <- initBridgeSession sc1Cfg [UICui, UIGui2D, UIGui3D] [DirectKey, CursorMenu] (Just 7) False (Just JPN)
+    let w0 = bsWorld s0
+        s0Pref = s0 { bsWorld = w0 { worldOption = (worldOption w0) { preferredUI = UIGui3D, preferredInput = CursorMenu } } }
+    f0 <- serializeUiFrame sc1Cfg s0Pref
+    (jLookup "resolved" f0 >>= jLookupStr "activeUI") `shouldBe` Just "gui3d"
+    (jLookup "resolved" f0 >>= jLookupBool "cuiOnly") `shouldBe` Just False
   where
     foldM _ a []     = return a
     foldM f a (x:xs) = f a x >>= \a' -> foldM f a' xs

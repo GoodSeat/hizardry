@@ -877,6 +877,14 @@ parseGameEvent = Aeson.withObject "GameEvent" $ \o -> do
     "FlashMessageTime"-> GE.FlashMessageTime <$> (o .: "text" >>= parseLang) <*> (o .: "ms")
     "Select"          -> GE.Select <$> (o .: "text" >>= parseLang) <*> (o .:? "pic" >>= mapM parsePictureInf) <*> (o .: "branches" >>= mapM parseBranch)
     "Ask"             -> GE.Ask    <$> (o .: "text" >>= parseLang) <*> (o .:? "pic" >>= mapM parsePictureInf) <*> (o .: "branches" >>= mapM parseBranch)
+    "SelectC"         -> GE.SelectC <$> (o .: "text" >>= parseLang) <*> (o .: "cmd" >>= parseLang) <*> (o .:? "pic" >>= mapM parsePictureInf) <*> (o .: "branches" >>= mapM parseBranch)
+    "AskC"            -> GE.AskC    <$> (o .: "text" >>= parseLang) <*> (o .: "cmd" >>= parseLang) <*> (o .:? "pic" >>= mapM parsePictureInf) <*> (o .: "branches" >>= mapM parseBranch)
+    "MessageT"        -> GE.MessageT     <$> (o .: "targetIndex") <*> (o .: "text" >>= parseLang) <*> (o .:? "pic" >>= mapM parsePictureInf)
+    "MessageTimeT"    -> GE.MessageTimeT <$> (o .: "targetIndex") <*> (o .: "text" >>= parseLang) <*> (o .:? "pic" >>= mapM parsePictureInf) <*> (o .: "ms")
+    "SelectT"         -> GE.SelectT      <$> (o .: "targetIndex") <*> (o .: "text" >>= parseLang) <*> (o .:? "pic" >>= mapM parsePictureInf) <*> (o .: "branches" >>= mapM parseBranch)
+    "AskT"            -> GE.AskT         <$> (o .: "targetIndex") <*> (o .: "text" >>= parseLang) <*> (o .:? "pic" >>= mapM parsePictureInf) <*> (o .: "branches" >>= mapM parseBranch)
+    "SelectItem"      -> GE.SelectItem   <$> (o .: "text" >>= parseLang) <*> (o .:? "pic" >>= mapM parsePictureInf) <*> (o .: "branches" >>= mapM parseItemBranch)
+    "SelectRandom"    -> GE.SelectRandom <$> (o .: "count") <*> (o .: "text" >>= parseLang) <*> (o .:? "pic" >>= mapM parsePictureInf) <*> (o .: "choices" >>= mapM parseRandomChoice)
     "Switch"          -> GE.Switch <$> (o .: "cases" >>= mapM parseSwitchCase)
     "GetItem"         -> GE.GetItem <$> (o .:? "target" .!= "Leader" >>= parseTargetType)
                                     <*> (parseFormula <$> (o .: "itemId"))
@@ -885,21 +893,47 @@ parseGameEvent = Aeson.withObject "GameEvent" $ \o -> do
     "LostItem"        -> GE.LostItem <$> (o .:? "target" .!= "Leader" >>= parseTargetType)
                                      <*> (parseFormula <$> (o .: "itemId"))
                                      <*> (o .:? "onResult" .!= [] >>= mapM parseGameEvent)
+    "StripItems"      -> GE.StripItems <$> (o .:? "target" .!= "All" >>= parseTargetType)
+                                       <*> (o .:? "includeDead" .!= False)
     "GetGold"         -> GE.GetGold  <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (parseFormula <$> (o .: "amount"))
     "LostGold"        -> GE.LostGold <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (parseFormula <$> (o .: "amount")) <*> (o .:? "onResult" .!= [] >>= mapM parseGameEvent)
     "SetGold"         -> GE.SetGold  <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (parseFormula <$> (o .: "amount"))
     "ChangeHP"        -> GE.ChangeHP <$> (o .:? "target" .!= "All"    >>= parseTargetType) <*> (parseFormula <$> (o .: "amount"))
+    "ChangeMP"        -> GE.ChangeMP <$> (o .:? "target" .!= "All"    >>= parseTargetType)
+                                     <*> (o .: "spellKind" >>= parseSpellKind)
+                                     <*> (o .: "levels")
+                                     <*> (parseFormula <$> (o .: "amount"))
+    "ChangeLevel"     -> GE.ChangeLevel <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (parseFormula <$> (o .: "delta"))
+    "ChangeJob"       -> GE.ChangeJob   <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (o .: "jobId")
+    "LearningSpell"   -> GE.LearningSpell <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (parseFormula <$> (o .: "spellId"))
+    "ForgetSpell"     -> GE.ForgetSpell   <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (SpellID <$> (o .: "spellId"))
     "ChangeEventFlag" -> GE.ChangeEventFlag <$> (o .: "index") <*> (parseFormula <$> (o .: "value"))
+    "ChangeLeader"    -> do
+      ps <- o .: "pos"
+      case (ps :: String) of
+        "F1" -> pure (GE.ChangeLeader F1)
+        "F2" -> pure (GE.ChangeLeader F2)
+        "F3" -> pure (GE.ChangeLeader F3)
+        "B4" -> pure (GE.ChangeLeader B4)
+        "B5" -> pure (GE.ChangeLeader B5)
+        "B6" -> pure (GE.ChangeLeader B6)
+        _    -> fail ("Bad PartyPos: " ++ ps)
     "StartBattle"     -> GE.StartBattle <$> (parseFormula <$> (o .: "enemyId"))
                                         <*> (o .:? "onWin" >>= maybe (pure GE.End) parseGameEvent)
                                         <*> (o .:? "onRun" >>= maybe (pure GE.End) parseGameEvent)
     "DismissEnemies"  -> GE.DismissEnemies <$> (o .:? "withRewards" .!= False)
-    "PlaySoundEffect" -> GE.PlaySoundEffect . EventSE <$> (o .: "id")
+    "PlaySoundEffect" -> GE.PlaySoundEffect <$> (o .: "id" >>= parseSEType)
     "PlayBGM"         -> do
-      lp <- o .:? "loop" .!= True
+      lp  <- o .:? "loop" .!= True
       bid <- o .: "id"
-      pure (GE.PlayBGM (if lp then EventBGM bid else EventBGMOnce bid))
+      pure (GE.PlayBGM (parseBGMType lp bid))
     "AsSpell"         -> GE.AsSpell . SpellID <$> (o .: "spellId")
+    "ApplySpellEffect" -> do
+      tStr <- o .: "target"
+      tgt  <- maybe (fail ("Bad Spell.TargetType: " ++ tStr)) pure (readMaybe tStr)
+      eff  <- o .: "effect" >>= parseSpellEffect
+      pure (GE.ApplySpellEffect tgt eff)
+    "LocateInMaze"    -> GE.LocateInMaze <$> (o .: "noTargetMsg" >>= parseLang) <*> (o .: "promptMsg" >>= parseLang)
     "Reference"       -> GE.Reference . GameEventID <$> (o .: "eventId")
     "Events"          -> GE.Events <$> (o .: "steps" >>= mapM parseGameEvent)
     "End"             -> pure GE.End
@@ -908,21 +942,55 @@ parseGameEvent = Aeson.withObject "GameEvent" $ \o -> do
   where
     parseBranch = Aeson.withObject "Branch" $ \bo ->
       (,) <$> (bo .: "match") <*> (bo .: "event" >>= parseGameEvent)
+    parseItemBranch = Aeson.withObject "ItemBranch" $ \bo ->
+      (,) <$> (fmap parseFormula <$> (bo .:? "itemId")) <*> (bo .: "event" >>= parseGameEvent)
+    parseRandomChoice = Aeson.withObject "RandomChoice" $ \co ->
+      (,) <$> (co .: "label" >>= parseLang) <*> (co .: "event" >>= parseGameEvent)
     parseSwitchCase = Aeson.withObject "SwitchCase" $ \co ->
       (,) <$> (co .: "when" >>= parseCondition) <*> (co .: "event" >>= parseGameEvent)
+    parseSpellKind "M" = pure Spell.M
+    parseSpellKind "P" = pure Spell.P
+    parseSpellKind s   = fail ("Unknown Spell.Kind: " ++ s)
+    parseSEType "NoSE"            = pure NoSE
+    parseSEType "Walk"            = pure Walk
+    parseSEType "TurnLeftOrRight" = pure TurnLeftOrRight
+    parseSEType "HitWall"         = pure HitWall
+    parseSEType "KickDoor"        = pure KickDoor
+    parseSEType "Spelled"         = pure Spelled
+    parseSEType "FightHitToP"     = pure FightHitToP
+    parseSEType "FightHitToE"     = pure FightHitToE
+    parseSEType "SpellHitToP"     = pure SpellHitToP
+    parseSEType "SpellHitToE"     = pure SpellHitToE
+    parseSEType s                 = pure (EventSE s)
+    parseBGMType _  "Ambient"   = Ambient
+    parseBGMType _  "TurnOff"   = TurnOff
+    parseBGMType _  "Encounter" = Encounter
+    parseBGMType _  "WinBattle" = WinBattle
+    parseBGMType _  "LevelUp"   = LevelUp
+    parseBGMType _  "AllDead"   = AllDead
+    parseBGMType lp s           = if lp then EventBGM s else EventBGMOnce s
 
 parseCondition :: Aeson.Value -> AesonT.Parser GE.Condition
 parseCondition (Aeson.String "Otherwise") = pure GE.Otherwise
 parseCondition v = Aeson.withObject "Condition" (\o -> do
   k <- o .: "kind"
   case (k :: String) of
-    "Otherwise"        -> pure GE.Otherwise
-    "PartyHasItem"     -> GE.PartyHasItem <$> (ItemID <$> (o .: "itemId")) <*> (o .:? "identified" .!= True)
-    "FormulaCheckParty"  -> GE.FormulaCheckParty  . parseFormula <$> (o .: "formula")
-    "FormulaCheckLeader" -> GE.FormulaCheckLeader . parseFormula <$> (o .: "formula")
-    "And"              -> GE.And <$> (o .: "conditions" >>= mapM parseCondition)
-    "Or"               -> GE.Or  <$> (o .: "conditions" >>= mapM parseCondition)
-    other              -> fail ("Unknown Condition kind: " ++ other)) v
+    "Otherwise"              -> pure GE.Otherwise
+    "PartyHasItem"           -> GE.PartyHasItem <$> (ItemID <$> (o .: "itemId")) <*> (o .:? "identified" .!= True)
+    "PartyExistAlignment"    -> GE.PartyExistAlignment    <$> (o .: "alignments" >>= mapM parseAlign)
+    "PartyNotExistAlignment" -> GE.PartyNotExistAlignment <$> (o .: "alignments" >>= mapM parseAlign)
+    "PartyPositionIs"        -> GE.PartyPositionIs        <$> (o .: "positions"  >>= mapM parsePosition)
+    "LeaderKnowSpell"        -> GE.LeaderKnowSpell . SpellID <$> (o .: "spellId")
+    "AnyOneKnowSpell"        -> GE.AnyOneKnowSpell . SpellID <$> (o .: "spellId")
+    "LeaderIsJobOf"          -> GE.LeaderIsJobOf <$> (o .: "jobs")
+    "AnyOneIsJobOf"          -> GE.AnyOneIsJobOf <$> (o .: "jobs")
+    "FormulaCheckParty"      -> GE.FormulaCheckParty  . parseFormula <$> (o .: "formula")
+    "FormulaCheckLeader"     -> GE.FormulaCheckLeader . parseFormula <$> (o .: "formula")
+    "And"                    -> GE.And <$> (o .: "conditions" >>= mapM parseCondition)
+    "Or"                     -> GE.Or  <$> (o .: "conditions" >>= mapM parseCondition)
+    other                    -> fail ("Unknown Condition kind: " ++ other)) v
+  where
+    parseAlign s = maybe (fail ("Bad Alignment: " ++ s)) pure (readMaybe s)
 
 -- ==========================================================================
 -- Mazes (Finite ASCII Maps, Infinite Procedural Generators & Flag Patches!)
@@ -934,6 +1002,12 @@ data MazeGenerator
       , ppPeriodY       :: !Int
       , ppPillarNotices :: ![Notice]
       , ppOverrides     :: !(Map.Map Coord2D Grid)
+      }
+  | PeriodicSolidPillars
+      { pspPeriodX      :: !Int
+      , pspPeriodY      :: !Int
+      , pspExclude      :: !(Set.Set Coord2D)
+      , pspNotices      :: !(Map.Map Coord2D [Notice])
       }
 
 data FlagPatch = FlagPatch
@@ -1012,7 +1086,21 @@ parseGenerator = Aeson.withObject "MazeGenerator" $ \o -> do
         nts <- oo .:? "notices" .!= []  >>= mapM parseNotice
         pure ((ox, oy), Grid (fN, fE, fS, fW) nts)
       pure (PeriodicPillars (max 1 px) (max 1 py) pns (Map.fromList ovs))
+    "periodic_solid_pillars" -> do
+      px  <- o .:? "periodX" .!= 5
+      py  <- o .:? "periodY" .!= 5
+      exs <- o .:? "exclude" .!= [] >>= mapM parseCoord2D
+      nts <- o .:? "landmarkNotices" .!= [] >>= mapM (Aeson.withObject "LandmarkNotice" $ \lo ->
+               (,) <$> ((,) <$> (lo .: "x") <*> (lo .: "y"))
+                   <*> (lo .: "notices" >>= mapM parseNotice))
+      pure (PeriodicSolidPillars (max 1 px) (max 1 py) (Set.fromList exs) (Map.fromList nts))
     other -> fail ("Unknown maze generator type: " ++ other)
+  where
+    parseCoord2D v = do
+      xs <- Aeson.parseJSON v
+      case xs of
+        [cx, cy] -> pure (cx, cy)
+        _        -> fail "Coord2D must be [x, y]"
 
 parseFlagPatch :: Aeson.Value -> AesonT.Parser FlagPatch
 parseFlagPatch = Aeson.withObject "FlagPatch" $ \o -> do
@@ -1052,6 +1140,18 @@ buildBaseMaze md = case (mdBounds md, mdGenerator md) of
         if cx `mod` px == 0 && cy `mod` py == 0
           then Grid (Passage, Passage, Passage, Passage) pns
           else Grid (Passage, Passage, Passage, Passage) []
+  (Nothing, Just (PeriodicSolidPillars px py exs ntsMap)) -> \(cx, cy) ->
+    let isPillar p@(ix, iy) = ix `mod` px == 0 && iy `mod` py == 0 && not (Set.member p exs)
+    in if isPillar (cx, cy)
+         then Grid (Wall, Wall, Wall, Wall) [Stone]
+         else
+           let faceTo c = if isPillar c then Wall else Passage
+               fn = faceTo (cx, cy + 1)
+               fe = faceTo (cx + 1, cy)
+               fs = faceTo (cx, cy - 1)
+               fw = faceTo (cx - 1, cy)
+               ns = Map.findWithDefault [] (cx, cy) ntsMap
+           in Grid (fn, fe, fs, fw) ns
   _ -> const (Grid (Passage, Passage, Passage, Passage) [])
 
 applyFlagPatches :: [FlagPatch] -> Maze -> Maze

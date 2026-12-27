@@ -121,3 +121,66 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
         Right st -> do
           r <- packReadFile st "pictures/1306.png"
           r `shouldBe` Right sampleBytes
+
+  describe "Phase 5 Externalized Scenario 1 (scenarios/echoes_of_the_endless/)" $ do
+    it "loads all 7 floors, 115 enemies, B1F dynamic gates, B3F 50x30, and infinite B6F solid pillars" $ do
+      res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/echoes_of_the_endless"
+      case res of
+        Left err -> expectationFailure err
+        Right ls -> do
+          let s  = loadedScenario ls
+              iw = loadedInitWorld ls
+              w0 = initWorld iw 7 False
+          scenarioName s `shouldBe` "EchoesOfTheEndless"
+          loadedWarnings ls `shouldBe` []
+          supportedUIModes (scenarioCapabilities (scenarioOption s)) `shouldBe` [UICui, UIGui2D, UIGui3D]
+          Map.size (enemies s) `shouldBe` 115
+          Map.size (initAllCharacters iw) `shouldBe` 6
+
+          -- B1F Gareth gate (14,15) N wall opens when evf.1 >= 1
+          case runGameState s w0 (mazes s 0) of
+            (Right (Just (_, Just ((-10, -2), (28, 22)), mz0)), _) ->
+              faceOf (mz0 (14, 15)) N `shouldBe` Wall
+            _ -> expectationFailure "Unexpected B1F maze"
+          let wGareth = w0 { eventFlags = 0 : 1 : repeat 0 }
+          case runGameState s wGareth (mazes s 0) of
+            (Right (Just (_, _, mz1)), _) -> do
+              faceOf (mz1 (14, 15)) N `shouldBe` Door
+              faceOf (mz1 (14, 16)) S `shouldBe` Door
+            _ -> expectationFailure "Unexpected B1F maze with evf.1=1"
+
+          -- B3F Grand 50x30 maze bounds
+          case runGameState s w0 (mazes s 2) of
+            (Right (Just (_, Just ((-20, -15), (50, 30)), _)), _) -> return ()
+            _ -> expectationFailure "Expected B3F 50x30 bounds"
+
+          -- B6F Infinite Boundless Field of Memory (periodic solid Stone pillars + landmarks)
+          case runGameState s w0 (mazes s 5) of
+            (Right (Just (_, Nothing, mz6)), _) -> do
+              let Grid _ ntsPillar = mz6 (5, 5)
+                  Grid _ ntsOrigin = mz6 (0, 0)
+                  Grid _ ntsGate   = mz6 (12, -7)
+              ntsPillar `shouldBe` [Stone]
+              ntsOrigin `shouldBe` [Up]
+              ntsGate   `shouldBe` [Down]
+            _ -> expectationFailure "Unexpected infinite B6F maze"
+
+          -- B6F ethereal mist theme
+          dtFogColor <$> resolveDungeonTheme (loadedAssetManifest ls) emptyAssetManifest 5
+            `shouldBe` Just "#dde5ef"
+
+    it "packs scenarios/echoes_of_the_endless into an encrypted .hizpack and reloads cleanly" $ do
+      let tmpPack = "echoes.spec.hizpack"
+      pkRes <- packDirectoryToHizpack defaultPackKey "scenarios/echoes_of_the_endless" tmpPack
+      case pkRes of
+        Left err -> expectationFailure err
+        Right cnt -> cnt `shouldSatisfy` (>= 16)
+      loadRes <- loadScenarioFromPath inCastle defaultPackKey tmpPack
+      ex <- doesFileExist tmpPack
+      if ex then removeFile tmpPack else return ()
+      case loadRes of
+        Left err -> expectationFailure err
+        Right ls -> do
+          scenarioName (loadedScenario ls) `shouldBe` "EchoesOfTheEndless"
+          loadedWarnings ls `shouldBe` []
+          Map.size (enemies (loadedScenario ls)) `shouldBe` 115

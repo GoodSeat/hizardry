@@ -47,6 +47,8 @@
   const elFloorLabel = $("floorLabel");
   const elBgImage = $("bgImage");
   const elMazeCanvas = $("mazeCanvas");
+  const elMaze3dCanvas = $("maze3dCanvas");
+  const elHud3dBadges = $("hud3dBadges");
   const elBattleLayer = $("battleLayer");
   const elPicImg = $("picImgOverlay");
   const elPicAscii = $("picAsciiOverlay");
@@ -104,13 +106,17 @@
 
   function startScenario(scenarioPath, loadSave = false) {
     clearWaitTimer();
+    if (window.HizardryMaze3D) window.HizardryMaze3D.stop();
     state.currentScenarioPath = scenarioPath;
     state.preview2d = false;
     elChkPreview2d.checked = false;
+    const clientUIs = (window.HizardryMaze3D && window.HizardryMaze3D.isSupported())
+      ? ["cui", "gui2d", "gui3d"]
+      : ["cui", "gui2d"];
     wsSend({
       type: "start",
       scenarioPath,
-      clientUIModes: ["cui", "gui2d"],
+      clientUIModes: clientUIs,
       clientInputModes: ["direct_key", "cursor_menu"],
       preferredUI: elSelUi.value,
       preferredInput: elSelInput.value,
@@ -214,7 +220,8 @@
     const cuiOnly = Boolean(res.cuiOnly);
     elPreview2dWrap.classList.toggle("hidden", !cuiOnly);
     const useCui = (res.activeUI === "cui") && !(cuiOnly && state.preview2d);
-    elSelUi.value = useCui ? "cui" : "gui2d";
+    const use3d = !useCui && res.activeUI === "gui3d" && window.HizardryMaze3D && window.HizardryMaze3D.isSupported();
+    elSelUi.value = useCui ? "cui" : (use3d ? "gui3d" : "gui2d");
 
     elGuiWorkspace.classList.toggle("hidden", useCui);
     elCuiWorkspace.classList.toggle("hidden", !useCui);
@@ -230,13 +237,14 @@
     const firstEnabled = opts.findIndex((o) => o.enabled !== false);
     state.cursorIndex = defIdx >= 0 ? defIdx : (firstEnabled >= 0 ? firstEnabled : 0);
 
-    // Render Party Roster Bar (shared by both 2D GUI and CUI views)
+    // Render Party Roster Bar (shared by CUI, 2D GUI, and 3D GUI views)
     renderPartyBar(world.party || []);
 
     if (useCui) {
+      if (window.HizardryMaze3D) window.HizardryMaze3D.stop();
       renderCuiView(frame, cuiOnly, opts, disp);
     } else {
-      renderGui2dView(frame, place, world, wopt, ev, disp, opts);
+      renderGui2dView(frame, place, world, wopt, ev, disp, opts, use3d);
     }
 
     // Schedule WaitClock auto-advance if needed
@@ -274,7 +282,7 @@
     }
   }
 
-  function renderGui2dView(frame, place, world, wopt, ev, disp, opts) {
+  function renderGui2dView(frame, place, world, wopt, ev, disp, opts, use3d = false) {
     const pName = place.name || "";
     elPlaceLabel.textContent = PLACE_LABELS[pName] || pName;
     if (frame.mazeView && frame.mazeView.floorName) {
@@ -286,18 +294,40 @@
 
     const inDungeonPlace = ["InMaze", "InBattle", "FindTreasureChest", "Camping"].includes(pName);
 
-    // 1. Viewport Background vs 2D Perspective Maze
+    // 1. Viewport Background vs 3D WebGL / Classic 2D Perspective Maze
     if (inDungeonPlace && frame.mazeView) {
       elBgImage.classList.add("hidden");
-      elMazeCanvas.classList.remove("hidden");
-      window.HizardryMaze2D.renderMaze2D(elMazeCanvas, frame.mazeView);
+      if (use3d && window.HizardryMaze3D && window.HizardryMaze3D.updateFrame(elMaze3dCanvas, frame.mazeView, disp.flashBox || "")) {
+        elMazeCanvas.classList.add("hidden");
+        elMaze3dCanvas.classList.remove("hidden");
+        const mv = frame.mazeView;
+        const leftBadge = mv.superLight ? `<span style="color:#8ce0ff">✦ LOMILWA</span>` : (mv.onLight ? `<span style="color:#ffe29e">☀ MILWA</span>` : `<span></span>`);
+        const rightBadge = mv.isInfinite ? `<span style="color:#c4b5fd">∞ ENDLESS FLOOR · 3D</span>` : `<span style="color:#9aa8c7">3D WebGL</span>`;
+        const centerMsg = mv.inStone ? `<div class="hud3d-center-msg" style="color:#e05252">IN SOLID ROCK !!</div>`
+                        : mv.inDark  ? `<div class="hud3d-center-msg">— 暗闇 (DARK ZONE) —</div>`
+                        : "";
+        elHud3dBadges.innerHTML = `${leftBadge}${rightBadge}${centerMsg}`;
+        elHud3dBadges.classList.remove("hidden");
+      } else {
+        if (window.HizardryMaze3D) window.HizardryMaze3D.stop();
+        elMaze3dCanvas.classList.add("hidden");
+        elHud3dBadges.classList.add("hidden");
+        elMazeCanvas.classList.remove("hidden");
+        window.HizardryMaze2D.renderMaze2D(elMazeCanvas, frame.mazeView);
+      }
     } else if (frame.visual && frame.visual.backgroundPath) {
+      if (window.HizardryMaze3D) window.HizardryMaze3D.stop();
       elMazeCanvas.classList.add("hidden");
+      elMaze3dCanvas.classList.add("hidden");
+      elHud3dBadges.classList.add("hidden");
       const src = "/" + frame.visual.backgroundPath.replace(/^\/+/, "");
       if (elBgImage.getAttribute("src") !== src) elBgImage.src = src;
       elBgImage.classList.remove("hidden");
     } else {
+      if (window.HizardryMaze3D) window.HizardryMaze3D.stop();
       elMazeCanvas.classList.add("hidden");
+      elMaze3dCanvas.classList.add("hidden");
+      elHud3dBadges.classList.add("hidden");
       elBgImage.classList.add("hidden");
     }
 
