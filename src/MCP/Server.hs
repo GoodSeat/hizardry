@@ -518,7 +518,7 @@ makeLiveFrameWith sess w inputLabel screenTxt evJson note isWait =
             , "maxhp"  .= jIntVal (Chara.maxhp c)
             , "gold"   .= jIntVal (Chara.gold c)
             , "exp"    .= jIntVal (Chara.exp c)
-            , "status" .= JStr (unwords (map show (Chara.statusErrors c)))
+            , "status" .= JStr (unwords (map (\se -> case se of Command cmd -> cmd; _ -> show se) (Chara.statusErrors c)))
             ]
         | cid <- party w
         , Just c <- [Map.lookup cid (allCharacters w)]

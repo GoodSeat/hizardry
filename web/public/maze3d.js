@@ -775,13 +775,22 @@
   }
 
   const instance = new Maze3DRenderer();
+  let webglSupportedCache = null;
 
   global.HizardryMaze3D = {
     isSupported() {
+      if (webglSupportedCache !== null) return webglSupportedCache;
       try {
         const c = document.createElement("canvas");
-        return Boolean(c.getContext("webgl") || c.getContext("experimental-webgl"));
+        const gl = c.getContext("webgl") || c.getContext("experimental-webgl");
+        webglSupportedCache = Boolean(gl);
+        if (gl) {
+          const ext = gl.getExtension("WEBGL_lose_context");
+          if (ext) ext.loseContext();
+        }
+        return webglSupportedCache;
       } catch {
+        webglSupportedCache = false;
         return false;
       }
     },

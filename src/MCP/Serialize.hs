@@ -218,7 +218,8 @@ serializeParam p = JObj
   ]
 
 serializeStatusError :: StatusError -> JValue
-serializeStatusError se = JStr (show se)
+serializeStatusError (Command s) = JStr s
+serializeStatusError se          = JStr (show se)
 
 serializeItemEntry :: Scenario -> World -> [Int] -> (Int, ItemInf) -> JValue
 serializeItemEntry s w eqIndices (idx, inf@(ItemInf iid isId)) =
@@ -258,6 +259,11 @@ serializeCharacter s w cid c =
                   | sid <- Chara.spells c
                   ]
       nextLvExp = totalExpToLv (Chara.job c) (Chara.lv c + 1)
+      mBattleCmd = case [cmd | Command cmd <- Chara.statusErrors c] of
+        (cmd:_) -> Just cmd
+        []      -> Nothing
+      realStatusErrs = filter (not . (`areSameStatusError` Command "")) (Chara.statusErrors c)
+      localizedStatus = langText w (EnJp (toStatusTextEN realStatusErrs) (toStatusText realStatusErrs))
   in JObj
     [ "id" .= jIntVal (characterId cid)
     , "name" .= JStr (Chara.name c)
@@ -280,6 +286,8 @@ serializeCharacter s w cid c =
     , "baseParam" .= serializeParam (Chara.param c)
     , "effectiveParam" .= serializeParam effParam
     , "statusErrors" .= JArr (map serializeStatusError (Chara.statusErrors c))
+    , "statusText" .= JStr localizedStatus
+    , "battleCommand" .= jMaybe JStr mBattleCmd
     , "mp" .= JObj
         [ "mage"   .= JArr (map jIntVal (fst (Chara.mp c)))
         , "priest" .= JArr (map jIntVal (snd (Chara.mp c)))

@@ -18,7 +18,8 @@
     preview2d: false,
     currentScenarioPath: null,
     scenarios: [],
-    inFlight: false
+    inFlight: false,
+    pendingSkip: false
   };
 
   // DOM References
@@ -57,7 +58,17 @@
   const elMapOverlay = $("mapOverlay");
   const elMapOverlayTitle = $("mapOverlayTitle");
   const elFullMapCanvas = $("fullMapCanvas");
-  const elMazeNavBar = $("mazeNavBar");
+
+  const MAZE_NAV_COMMANDS = [
+    { key: "w", labelJpn: "↑ 前進", labelEng: "↑ Forward", accent: "menu-item-primary" },
+    { key: "k", labelJpn: "🚪 扉 / 蹴る", labelEng: "🚪 Open / Kick", accent: "menu-item-accent" },
+    { key: "a", labelJpn: "⟲ 左を向く", labelEng: "⟲ Turn Left" },
+    { key: "d", labelJpn: "右を向く ⟳", labelEng: "Turn Right ⟳" },
+    { key: "c", labelJpn: "⛺ キャンプ", labelEng: "⛺ Camp" },
+    { key: "i", labelJpn: "🔍 調べる", labelEng: "🔍 Inspect" },
+    { key: "m", labelJpn: "🗺 マップ切替", labelEng: "🗺 Minimap" },
+    { key: "q", labelJpn: "⏸ 中断", labelEng: "⏸ Suspend" }
+  ];
 
   const elMinimapCanvas = $("minimapCanvas");
   const elCompassBadge = $("compassBadge");
@@ -101,11 +112,25 @@
   function sendGameInput(key, raw = undefined) {
     clearWaitTimer();
     if (!state.connected) return;
+    const isClock = (key === "CLOCK" && !raw);
+    if (state.inFlight) {
+      // Never stack CLOCK ticks; if user pressed a key during skippable wait_clock, defer a single skip!
+      if (isClock) return;
+      const itype = state.frame && state.frame.event && state.frame.event.inputType;
+      if (itype && itype.kind === "wait_clock" && itype.skippable) {
+        state.pendingSkip = true;
+        return;
+      }
+      return;
+    }
+    state.inFlight = true;
     wsSend({ type: "input", key, raw });
   }
 
   function startScenario(scenarioPath, loadSave = false) {
     clearWaitTimer();
+    state.inFlight = false;
+    state.pendingSkip = false;
     if (window.HizardryMaze3D) window.HizardryMaze3D.stop();
     state.currentScenarioPath = scenarioPath;
     state.preview2d = false;
@@ -152,14 +177,19 @@
       let msg;
       try { msg = JSON.parse(ev.data); } catch { return; }
       if (msg.type === "frame" && msg.frame) {
+        state.inFlight = false;
         renderFrame(msg.frame);
       } else if (msg.type === "error") {
+        state.inFlight = false;
+        state.pendingSkip = false;
         elMessageContent.textContent = `[Bridge Error] ${msg.message}`;
       }
     };
 
     ws.onclose = () => {
       state.connected = false;
+      state.inFlight = false;
+      state.pendingSkip = false;
       setConn("err", "切断されました（再接続中...）");
       clearWaitTimer();
       setTimeout(connect, 1800);
@@ -247,14 +277,23 @@
       renderGui2dView(frame, place, world, wopt, ev, disp, opts, use3d);
     }
 
-    // Schedule WaitClock auto-advance if needed
+    // Schedule WaitClock auto-advance if needed (or flush deferred user skip ONLY if still in wait_clock)
     const itype = ev.inputType || {};
     if (itype.kind === "wait_clock") {
+      if (state.pendingSkip && itype.skippable) {
+        state.pendingSkip = false;
+        sendGameInput(" ", false);
+        return;
+      }
+      state.pendingSkip = false;
       const ms = Math.abs(itype.ms || 0);
       elWaitIndicator.classList.remove("hidden");
       state.waitTimer = setTimeout(() => {
         sendGameInput("CLOCK", false);
       }, Math.max(40, ms));
+    } else {
+      // Typewriter already finished -> discard any pendingSkip so the completed message stays readable!
+      state.pendingSkip = false;
     }
   }
 
@@ -441,9 +480,8 @@
       elMapOverlay.classList.add("hidden");
     }
 
-    // 7. On-Screen Maze Nav Pad (only when freely exploring InMaze with no dialog/menu)
+    // 7. Free maze exploration flag (renders exploration commands in the right Command Window instead of shifting viewport)
     const showNav = pName === "InMaze" && !disp.messageBox && !disp.needPhrase && opts.length === 0 && ev.type !== "ShowMap";
-    elMazeNavBar.classList.toggle("hidden", !showNav);
 
     // 8. Live Mini-Map & Compass
     elCompassBadge.textContent = (frame.mazeView && frame.mazeView.position && frame.mazeView.position.direction) || "—";
@@ -457,16 +495,36 @@
     if (disp.messageBox) msgParts.push(disp.messageBox);
     if (ev.type === "ShowMap" && ev.message) msgParts.push(ev.message);
     if (frame.saveNotice) msgParts.push(`[${frame.saveNotice}]`);
-    elMessageContent.textContent = msgParts.join("\n\n") || (showNav ? "方向キー / WASD / ボタンで迷宮を探索してください。" : "");
+    const isEng = (wopt.language === "ENG");
+    const idleMazeMsg = isEng
+      ? "Explore the maze with Arrow keys, WASD, or the Command buttons."
+      : "方向キー / WASD / コマンドボタンで迷宮を探索してください。";
+    elMessageContent.textContent = msgParts.join("\n\n") || (showNav ? idleMazeMsg : "");
 
     // 10. Structured Command Menu & Text Phrase Input
-    elCommandRaw.classList.toggle("hidden", !disp.commandBox || opts.length > 0);
+    elCommandRaw.classList.toggle("hidden", !disp.commandBox || opts.length > 0 || showNav);
     if (disp.commandBox) elCommandRaw.textContent = disp.commandBox;
 
+    elMenuList.classList.toggle("menu-list-grid", showNav);
     elMenuList.innerHTML = "";
-    opts.forEach((opt, idx) => {
-      elMenuList.appendChild(makeMenuButton(opt, idx));
-    });
+    if (showNav) {
+      MAZE_NAV_COMMANDS.forEach((cmd) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "menu-item maze-cmd-item" + (cmd.accent ? " " + cmd.accent : "");
+        const label = isEng ? cmd.labelEng : cmd.labelJpn;
+        btn.innerHTML = `
+          <span class="menu-key">${escapeHtml(cmd.key.toUpperCase())}</span>
+          <span class="menu-label">${escapeHtml(label)}</span>
+        `;
+        btn.addEventListener("click", () => sendGameInput(cmd.key, false));
+        elMenuList.appendChild(btn);
+      });
+    } else {
+      opts.forEach((opt, idx) => {
+        elMenuList.appendChild(makeMenuButton(opt, idx));
+      });
+    }
 
     const isPhrase = Boolean(disp.needPhrase);
     elPhraseForm.classList.toggle("hidden", !isPhrase);
@@ -480,9 +538,13 @@
     const needConfirm = !isPhrase && opts.length === 0 && !showNav && itype.kind === "single_key";
     elConfirmBar.classList.toggle("hidden", !needConfirm);
 
-    elInputHint.textContent = (frame.resolved && frame.resolved.activeInput === "direct_key")
-      ? "キー直押し / クリック"
-      : "↑↓+Enter / クリック / キー";
+    if (showNav) {
+      elInputHint.textContent = isEng ? "Arrows / WASD / Click" : "矢印 / WASD / クリック";
+    } else {
+      elInputHint.textContent = (frame.resolved && frame.resolved.activeInput === "direct_key")
+        ? "キー直押し / クリック"
+        : "↑↓+Enter / クリック / キー";
+    }
   }
 
   function makeMenuButton(opt, idx) {
@@ -527,8 +589,8 @@
     const pMp = (c.mp && c.mp.priest) || [0, 0, 0, 0, 0, 0, 0];
     const pMax = (c.maxmp && c.maxmp.priest) || [0, 0, 0, 0, 0, 0, 0];
     const stArr = c.statusErrors || [];
-    const statusText = stArr.length > 0 ? stArr.join(", ") : "OK";
-    const statusCls = stArr.length > 0 ? "status-bad" : "status-ok";
+    const statusText = c.statusText || (stArr.length > 0 ? stArr.join(", ") : "OK");
+    const statusCls = (c.statusText || stArr.length > 0) ? "status-bad" : "status-ok";
 
     const attrDefs = [
       ["STR", "str"],
@@ -650,8 +712,17 @@
         const ratio = c.maxhp > 0 ? Math.max(0, Math.min(100, (c.hp / c.maxhp) * 100)) : 0;
         const hpCol = ratio > 50 ? "var(--hp-good)" : ratio > 22 ? "var(--hp-warn)" : "var(--hp-crit)";
         const stArr = c.statusErrors || [];
-        const statusText = stArr.length > 0 ? stArr[0] : "OK";
-        const statusCls = stArr.length > 0 ? "status-bad" : "status-ok";
+        const cmdText = c.battleCommand || null;
+        const errText = c.statusText || (stArr.length > 0 ? stArr[0] : "");
+        let statusText = "OK";
+        let statusCls = "status-ok";
+        if (cmdText) {
+          statusText = cmdText;
+          statusCls = "status-cmd";
+        } else if (errText) {
+          statusText = errText;
+          statusCls = "status-bad";
+        }
         card.innerHTML = `
           <div class="pc-top">
             <span>#${i + 1} ${escapeHtml(c.name)}</span>
@@ -723,7 +794,8 @@
     const placeName = (frame.world && frame.world.place && frame.world.place.name) || "";
     const inFreeMaze = placeName === "InMaze" && opts.length === 0 && !disp.messageBox && !disp.needPhrase && ev.type !== "ShowMap";
 
-    // Skippable WaitClock? Enter confirms highlighted option (e.g. Inn W)起きる), other keys pass through or skip
+    // Skippable WaitClock? Enter confirms highlighted option (e.g. Inn W)起きる),
+    // otherwise Enter/Space/Escape/letters skip straight to the completed page cleanly!
     if (itype.kind === "wait_clock") {
       if (itype.skippable) {
         e.preventDefault();
@@ -731,10 +803,12 @@
           sendGameInput(opts[state.cursorIndex].key, false);
         } else if (e.key === "Escape") {
           sendGameInput("ESC", false);
+        } else if (e.key === "Enter" || e.key === " ") {
+          sendGameInput("SPACE", false);
         } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
           sendGameInput(e.key.toLowerCase(), false);
         } else {
-          sendGameInput("CLOCK", false);
+          sendGameInput("SPACE", false);
         }
       }
       return;
@@ -800,23 +874,36 @@
   // UI Button & Control Listeners
   // ========================================================================
 
+  function submitPhraseInput(inputEl) {
+    const rawVal = inputEl.value;
+    inputEl.value = "";
+    inputEl.blur();
+    // Empty submit matches CUI-exe's Enter on blank line ("\n") so Ev.Ask exits conversation cleanly!
+    const payload = rawVal.trim() === "" ? "\n" : rawVal;
+    sendGameInput(payload, true);
+  }
+
   elPhraseForm.addEventListener("submit", (e) => {
     e.preventDefault();
-    sendGameInput(elPhraseInput.value, true);
-    elPhraseInput.value = "";
+    submitPhraseInput(elPhraseInput);
   });
 
   elCuiPhraseForm.addEventListener("submit", (e) => {
     e.preventDefault();
-    sendGameInput(elCuiPhraseInput.value, true);
-    elCuiPhraseInput.value = "";
+    submitPhraseInput(elCuiPhraseInput);
+  });
+
+  [elPhraseInput, elCuiPhraseInput].forEach((inp) => {
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        inp.value = "";
+        submitPhraseInput(inp);
+      }
+    });
   });
 
   elBtnConfirm.addEventListener("click", () => sendGameInput("SPACE", false));
-
-  document.querySelectorAll(".nav-btn[data-key]").forEach((btn) => {
-    btn.addEventListener("click", () => sendGameInput(btn.dataset.key, false));
-  });
 
   elSelUi.addEventListener("change", () => {
     wsSend({ type: "preferences", prefs: { preferredUI: elSelUi.value } });

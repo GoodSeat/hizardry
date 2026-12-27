@@ -3,14 +3,17 @@ module UI.BridgeSpec (spec) where
 import PreludeL
 import Test.Hspec
 
+import qualified Data.Map as Map
 import Data.Manifest (emptyAssetManifest, defaultAudioManifest)
 import Data.PlayEvent (Input(..))
-import Data.Primitive (PictureID(..), PictureInf(..))
+import Data.Primitive (PictureID(..), PictureInf(..), StatusError(..))
 import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath)
 import Data.ScenarioPack (PackStore(..), defaultPackKey)
 import Data.World (InputMode(..), Language(..), UIMode(..), Place(..), World(..), WorldOption(..))
+import qualified Data.Characters as Chara
 import Engine.InCastle (inCastle)
 import MCP.Json (JValue(..), jLookup, jLookupArr, jLookupBool, jLookupInt, jLookupStr)
+import MCP.Serialize (serializeCharacter)
 import UI.Bridge
   ( BridgeConfig(..)
   , BridgeScenarioData(..)
@@ -60,6 +63,8 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
     parseClientInput False "SPACE"  `shouldBe` Key " "
     parseClientInput False "CLOCK"  `shouldBe` Clock
     parseClientInput True  "CLOCK"  `shouldBe` Key "CLOCK"
+    parseClientInput True  ""       `shouldBe` Key "\n"
+    parseClientInput True  "   "    `shouldBe` Key "\n"
 
   it "negotiates gui2d capability, emits town frame, and builds 2D perspective mazeView on entry" $ do
     s0 <- initBridgeSession miniCryptBridgeConfig [UICui, UIGui2D] [DirectKey, CursorMenu] (Just 42) False (Just JPN)
@@ -160,6 +165,16 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
     -- Floor theme falls back to scenario-wide textures/default/door.jpg before Engine RTP!
     scDoor <- resolveThemeTextureUrl (Just fakeTexPack) (Just "tex.hizpack") "ashen_mausoleum" "door" ""
     scDoor `shouldBe` Just "/api/pack-asset/textures/default/door.jpg"
+
+  it "serializes Japanese battle commands without Haskell Show escaping and localizes statusText" $ do
+    s0 <- initBridgeSession miniCryptBridgeConfig [UIGui2D] [CursorMenu] (Just 42) False (Just JPN)
+    let w = bsWorld s0
+        (cid, c0) = head (Map.toList (allCharacters w))
+        cCmd = c0 { Chara.statusErrors = [Command "戦う", Poison 1] }
+        cj = serializeCharacter (bsScenario s0) w cid cCmd
+    jLookupStr "battleCommand" cj `shouldBe` Just "戦う"
+    jLookupStr "statusText" cj `shouldBe` Just "毒"
+    jLookupArr "statusErrors" cj `shouldBe` Just [JStr "戦う", JStr "Poison 1"]
   where
     foldM _ a []     = return a
     foldM f a (x:xs) = f a x >>= \a' -> foldM f a' xs

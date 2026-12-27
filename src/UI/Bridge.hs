@@ -16,7 +16,7 @@ module UI.Bridge
 
 import PreludeL
 import Control.Monad (void, when)
-import Data.Char (toLower, toUpper)
+import Data.Char (isSpace, toLower, toUpper)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.List (find, isInfixOf, isPrefixOf, isSuffixOf)
 import qualified Data.Map as Map
@@ -282,16 +282,24 @@ advanceMachine cfg sess0 gm prevEv = go (0 :: Int) sess0 gm prevEv
                 , bsExited       = False
                 }
 
+isWaitClockEvent :: Event -> Bool
+isWaitClockEvent ev = case nextInputType ev of
+  WaitClock _ -> True
+  _           -> False
+
 stepBridgeInput :: BridgeConfig -> BridgeSession -> Input -> IO BridgeSession
 stepBridgeInput cfg sess inp
   | bsExited sess = return sess
+  | inp == Clock && not (isWaitClockEvent (bsCurrentEvent sess)) = return sess
   | otherwise =
       let sess1 = sess { bsSaveNotice = Nothing }
           nextG = bsNextFn sess inp
       in advanceMachine cfg sess1 nextG (bsCurrentEvent sess)
 
 parseClientInput :: Bool -> String -> Input
-parseClientInput True raw = Key raw
+parseClientInput True raw
+  | all isSpace raw = Key "\n"
+  | otherwise       = Key raw
 parseClientInput False s = case map toUpper s of
   "ESC"      -> Key "\ESC"
   "<ESC>"    -> Key "\ESC"

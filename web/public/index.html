@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>hizardry — 2D / 3D GUI Modular Dungeon RPG</title>
-  <link rel="stylesheet" href="/styles.css?v=7" />
+  <link rel="stylesheet" href="/styles.css?v=11" />
 </head>
 <body>
   <div id="app">
@@ -67,25 +67,28 @@
         </div>
 
         <div id="viewportStage" class="viewport-stage">
-          <!-- Town / Scene Background Image -->
-          <img id="bgImage" class="scene-bg hidden" alt="Scene Background" />
+          <!-- Fixed 640x400 (16:10) Scene Frame: guarantees pixel-accurate NPC & Enemy compositing over dungeon/town -->
+          <div class="stage-frame">
+            <!-- Town / Scene Background Image -->
+            <img id="bgImage" class="scene-bg hidden" alt="Scene Background" />
 
-          <!-- Classic 2D First-Person Maze Canvas -->
-          <canvas id="mazeCanvas" width="640" height="400" class="maze-canvas hidden"></canvas>
+            <!-- Classic 2D First-Person Maze Canvas -->
+            <canvas id="mazeCanvas" width="640" height="400" class="maze-canvas hidden"></canvas>
 
-          <!-- WebGL 3D Smooth First-Person Maze Canvas -->
-          <canvas id="maze3dCanvas" width="640" height="400" class="maze-canvas hidden"></canvas>
-          <div id="hud3dBadges" class="hud3d-badges hidden"></div>
+            <!-- WebGL 3D Smooth First-Person Maze Canvas -->
+            <canvas id="maze3dCanvas" width="640" height="400" class="maze-canvas hidden"></canvas>
+            <div id="hud3dBadges" class="hud3d-badges hidden"></div>
 
-          <!-- Battle Enemy Formation Layer -->
-          <div id="battleLayer" class="battle-layer hidden"></div>
+            <!-- Battle Enemy Formation Layer (Lead 1 group composited over corridor) -->
+            <div id="battleLayer" class="battle-layer hidden"></div>
 
-          <!-- Picture Overlay (GUI Image preferred, automatic ASCII fallback) -->
-          <img id="picImgOverlay" class="pic-img hidden" alt="Picture" />
-          <pre id="picAsciiOverlay" class="pic-ascii hidden"></pre>
+            <!-- Picture Overlay (NPC / Event composited over corridor) -->
+            <img id="picImgOverlay" class="pic-img hidden" alt="Picture" />
+            <pre id="picAsciiOverlay" class="pic-ascii hidden"></pre>
 
-          <!-- Flash Toast Banner (e.g. Ouch!! / ↑ / ← / →) -->
-          <div id="flashBanner" class="flash-banner hidden"></div>
+            <!-- Flash Toast Banner (e.g. Ouch!! / ↑ / ← / →) -->
+            <div id="flashBanner" class="flash-banner hidden"></div>
+          </div>
 
           <!-- Character Status Sheet Overlay (ShowStatus) -->
           <div id="statusOverlay" class="overlay-card hidden"></div>
@@ -94,22 +97,6 @@
           <div id="mapOverlay" class="overlay-card hidden">
             <div class="overlay-title" id="mapOverlayTitle">AUTOMAP</div>
             <canvas id="fullMapCanvas" width="520" height="330"></canvas>
-          </div>
-        </div>
-
-        <!-- On-Screen Maze Navigation Pad (visible in InMaze) -->
-        <div id="mazeNavBar" class="maze-nav hidden">
-          <div class="nav-dpad">
-            <button class="nav-btn" data-key="a" title="左を向く (A)">⟲ 左 (A)</button>
-            <button class="nav-btn nav-primary" data-key="w" title="前進 (W)">↑ 前進 (W)</button>
-            <button class="nav-btn" data-key="d" title="右を向く (D)">右 ⟳ (D)</button>
-            <button class="nav-btn nav-accent" data-key="k" title="扉を開ける / 蹴る (K)">🚪 扉 (K)</button>
-          </div>
-          <div class="nav-actions">
-            <button class="nav-btn" data-key="c" title="キャンプ (C)">⛺ キャンプ (C)</button>
-            <button class="nav-btn" data-key="i" title="調べる (I)">🔍 調べる (I)</button>
-            <button class="nav-btn" data-key="m" title="ミニマップ切替 (M)">🗺 マップ (M)</button>
-            <button class="nav-btn" data-key="q" title="中断 (Q)">⏸ 中断 (Q)</button>
           </div>
         </div>
       </section>
@@ -199,9 +186,9 @@
     </div>
   </div>
 
-  <script src="/audio.js?v=7"></script>
-  <script src="/maze2d.js?v=7"></script>
-  <script src="/maze3d.js?v=7"></script>
-  <script src="/app.js?v=7"></script>
+  <script src="/audio.js?v=11"></script>
+  <script src="/maze2d.js?v=11"></script>
+  <script src="/maze3d.js?v=11"></script>
+  <script src="/app.js?v=12"></script>
 </body>
 </html>

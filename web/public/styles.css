@@ -196,9 +196,27 @@ html, body {
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  padding: 6px;
+}
+
+/* Exact 640x400 fixed-aspect scene frame so 3D/2D maze, town BG, NPCs, and enemies share 1:1 coordinates */
+.stage-frame {
+  position: relative;
+  width: 640px;
+  height: 400px;
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 16 / 10;
+  background: #040509;
+  border: 1px solid #262c3f;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.7);
 }
 
 .scene-bg {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -207,9 +225,11 @@ html, body {
 }
 
 .maze-canvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  display: block;
   image-rendering: auto;
 }
 
@@ -244,7 +264,7 @@ html, body {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 12px 16px 14px;
+  padding: 6px 12px 6px;
   background: transparent;
   pointer-events: none;
   z-index: 8;
@@ -255,16 +275,16 @@ html, body {
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  max-width: 82%;
-  max-height: 92%;
+  max-width: 72%;
+  max-height: 82%;
 }
 
 .enemy-sprite-img {
-  max-width: min(360px, 76%);
-  max-height: 310px;
+  max-width: 250px;
+  max-height: 235px;
   object-fit: contain;
   background: transparent;
-  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.92)) drop-shadow(0 0 6px rgba(0, 0, 0, 0.7));
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.92)) drop-shadow(0 0 5px rgba(0, 0, 0, 0.7));
 }
 
 .enemy-sprite-ascii {
@@ -281,14 +301,18 @@ html, body {
 }
 
 .enemy-lead-badge {
-  margin-top: 4px;
+  position: absolute;
+  top: 28px;
+  left: 50%;
+  transform: translateX(-50%);
   padding: 2px 12px;
   border-radius: 999px;
-  background: rgba(8, 10, 18, 0.78);
+  background: rgba(8, 10, 18, 0.8);
   border: 1px solid rgba(230, 194, 120, 0.55);
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  white-space: nowrap;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.7);
 }
 
@@ -308,16 +332,16 @@ html, body {
 .pic-img {
   position: absolute;
   left: 50%;
-  bottom: 10px;
+  bottom: 4px;
   transform: translateX(-50%);
-  max-width: min(360px, 78%);
-  max-height: 82%;
+  max-width: 240px;
+  max-height: 235px;
   object-fit: contain;
   background: transparent;
   border: none;
   pointer-events: none;
   z-index: 8;
-  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.92)) drop-shadow(0 0 6px rgba(0, 0, 0, 0.65));
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.92)) drop-shadow(0 0 5px rgba(0, 0, 0, 0.65));
 }
 
 .sprite-opaque-fade {
@@ -596,48 +620,6 @@ html, body {
   white-space: pre-wrap;
 }
 
-/* On-Screen Maze Navigation */
-.maze-nav {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  background: #151926;
-  border-top: 1px solid var(--border-dim);
-  flex-wrap: wrap;
-}
-
-.nav-dpad, .nav-actions {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.nav-btn {
-  background: #20263a;
-  color: var(--text-main);
-  border: 1px solid var(--border-dim);
-  border-radius: 4px;
-  padding: 5px 10px;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.nav-btn:hover {
-  border-color: var(--gold);
-  background: #2a324d;
-}
-
-.nav-primary {
-  border-color: rgba(230, 194, 120, 0.55);
-  color: var(--gold-bright);
-}
-
-.nav-accent {
-  border-color: rgba(100, 160, 235, 0.5);
-}
-
 /* Right Side Panel */
 .side-panel {
   display: flex;
@@ -710,8 +692,8 @@ html, body {
 }
 
 .command-box {
-  flex: 1.1;
-  min-height: 135px;
+  flex: 1.15;
+  min-height: 175px;
   border-color: rgba(184, 148, 79, 0.55);
 }
 
@@ -739,6 +721,34 @@ html, body {
   padding: 8px;
   overflow-y: auto;
   flex: 1;
+}
+
+.menu-list.menu-list-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 5px;
+}
+
+.menu-item.maze-cmd-item {
+  padding: 5px 8px;
+  font-size: 12px;
+  gap: 6px;
+}
+
+.menu-item.maze-cmd-item .menu-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-item.menu-item-primary {
+  border-color: rgba(230, 194, 120, 0.55);
+  color: var(--gold-bright);
+}
+
+.menu-item.menu-item-accent {
+  border-color: rgba(100, 160, 235, 0.5);
 }
 
 .menu-item {
@@ -999,6 +1009,7 @@ html, body {
 }
 
 .status-ok  { color: var(--hp-good); }
+.status-cmd { color: var(--gold-bright); font-weight: 700; }
 .status-bad { color: var(--status-bad); font-weight: 700; }
 
 /* Modal */
