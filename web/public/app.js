@@ -19,7 +19,8 @@
     currentScenarioPath: null,
     scenarios: [],
     inFlight: false,
-    pendingSkip: false,
+    pendingSkip: null,
+    pendingAction: null,
     lastSceneY: 0
   };
 
@@ -112,19 +113,46 @@
     elWaitIndicator.classList.add("hidden");
   }
 
-  function sendGameInput(key, raw = undefined) {
-    clearWaitTimer();
-    if (!state.connected) return;
+  function isFreeMazeFrame(frame) {
+    if (!frame) return false;
+    const ev = frame.event || {};
+    const disp = ev.display || {};
+    const pName = (frame.world && frame.world.place && frame.world.place.name) || "";
+    const opts = getEnabledMenuOptions(frame);
+    return pName === "InMaze" && opts.length === 0 && !disp.messageBox && !disp.needPhrase && ev.type !== "ShowMap";
+  }
+
+  function sendGameInput(key, raw = undefined, opts = {}) {
     const isClock = (key === "CLOCK" && !raw);
+    if (!state.connected) return;
     if (state.inFlight) {
-      // Never stack CLOCK ticks; if user pressed a key during skippable wait_clock, defer a single skip!
+      // Never stack CLOCK ticks
       if (isClock) return;
-      const itype = state.frame && state.frame.event && state.frame.event.inputType;
-      if (itype && itype.kind === "wait_clock" && itype.skippable) {
-        state.pendingSkip = true;
+      const frame = state.frame;
+      const itype = frame && frame.event && frame.event.inputType;
+      const freeMaze = isFreeMazeFrame(frame);
+      if (itype && itype.kind === "wait_clock") {
+        if (!itype.skippable) return;
+        if (freeMaze) {
+          // During maze move/turn/wall-bump ("Ouch!!"), preserve the exact next maze command!
+          state.pendingAction = { key, raw, onlyInFreeMaze: true };
+          state.pendingSkip = null;
+        } else {
+          // During NPC/battle typewriter, defer a single skip (discarded if page already finished)
+          state.pendingSkip = { key, raw };
+        }
         return;
       }
+      // Single-key command/maze type-ahead (1-slot buffer for CUI-grade crisp responsiveness)
+      if (!opts.isRepeat || freeMaze) {
+        state.pendingAction = { key, raw, onlyInFreeMaze: freeMaze };
+      }
       return;
+    }
+    clearWaitTimer();
+    if (!isClock) {
+      state.pendingAction = null;
+      state.pendingSkip = null;
     }
     state.inFlight = true;
     wsSend({ type: "input", key, raw });
@@ -133,7 +161,8 @@
   function startScenario(scenarioPath, loadSave = false) {
     clearWaitTimer();
     state.inFlight = false;
-    state.pendingSkip = false;
+    state.pendingSkip = null;
+    state.pendingAction = null;
     if (window.HizardryMaze3D) window.HizardryMaze3D.stop();
     state.currentScenarioPath = scenarioPath;
     state.preview2d = false;
@@ -281,15 +310,31 @@
       renderGui2dView(frame, place, world, wopt, ev, disp, opts, use3d);
     }
 
-    // Schedule WaitClock auto-advance if needed (or flush deferred user skip ONLY if still in wait_clock)
+    // Handle 1-slot type-ahead / deferred skip / WaitClock auto-advance cleanly
     const itype = ev.inputType || {};
-    if (itype.kind === "wait_clock") {
-      if (state.pendingSkip && itype.skippable) {
-        state.pendingSkip = false;
-        sendGameInput(" ", false);
+    const freeMazeNow = isFreeMazeFrame(frame);
+
+    // 1. Flush buffered user action (maze move/turn during Ouch/step flash, or fast menu combo)
+    if (state.pendingAction) {
+      const act = state.pendingAction;
+      state.pendingAction = null;
+      const nonSkippableWait = (itype.kind === "wait_clock" && !itype.skippable);
+      const canFire = !disp.needPhrase && !nonSkippableWait && (!act.onlyInFreeMaze || freeMazeNow);
+      if (canFire) {
+        sendGameInput(act.key, act.raw);
         return;
       }
-      state.pendingSkip = false;
+    }
+
+    // 2. Schedule WaitClock auto-advance (or flush deferred typewriter skip ONLY if still in wait_clock)
+    if (itype.kind === "wait_clock") {
+      if (state.pendingSkip && itype.skippable) {
+        const sk = state.pendingSkip;
+        state.pendingSkip = null;
+        sendGameInput(sk.key || "SPACE", sk.raw ?? false);
+        return;
+      }
+      state.pendingSkip = null;
       const ms = Math.abs(itype.ms || 0);
       elWaitIndicator.classList.remove("hidden");
       state.waitTimer = setTimeout(() => {
@@ -297,7 +342,7 @@
       }, Math.max(20, ms));
     } else {
       // Typewriter already finished -> discard any pendingSkip so the completed message stays readable!
-      state.pendingSkip = false;
+      state.pendingSkip = null;
     }
   }
 
@@ -874,36 +919,39 @@
     const disp = ev.display || {};
     const itype = ev.inputType || {};
     const opts = getEnabledMenuOptions(frame);
-    const placeName = (frame.world && frame.world.place && frame.world.place.name) || "";
-    const inFreeMaze = placeName === "InMaze" && opts.length === 0 && !disp.messageBox && !disp.needPhrase && ev.type !== "ShowMap";
+    const inFreeMaze = isFreeMazeFrame(frame);
+    const inputMeta = { isRepeat: Boolean(e.repeat) };
 
-    // Skippable WaitClock? Enter confirms highlighted option (e.g. Inn W)起きる),
-    // otherwise Enter/Space/Escape/letters skip straight to the completed page cleanly!
-    if (itype.kind === "wait_clock") {
-      if (itype.skippable) {
-        e.preventDefault();
-        if (e.key === "Enter" && opts.length > 0 && opts[state.cursorIndex] && opts[state.cursorIndex].enabled !== false) {
-          sendGameInput(opts[state.cursorIndex].key, false);
-        } else if (e.key === "Escape") {
-          sendGameInput("ESC", false);
-        } else if (e.key === "Enter" || e.key === " ") {
-          sendGameInput("SPACE", false);
-        } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-          sendGameInput(e.key.toLowerCase(), false);
-        } else {
-          sendGameInput("SPACE", false);
-        }
+    // Non-skippable WaitClock (e.g. stairs climb/descent animation): wait cleanly
+    if (itype.kind === "wait_clock" && !itype.skippable) {
+      return;
+    }
+
+    // Skippable WaitClock OUTSIDE free maze exploration (NPC typewriter, battle messages, Inn sleep):
+    // Enter confirms highlighted option (e.g. Inn W)起きる), otherwise skip cleanly!
+    if (itype.kind === "wait_clock" && itype.skippable && !inFreeMaze) {
+      e.preventDefault();
+      if (e.key === "Enter" && opts.length > 0 && opts[state.cursorIndex] && opts[state.cursorIndex].enabled !== false) {
+        sendGameInput(opts[state.cursorIndex].key, false, inputMeta);
+      } else if (e.key === "Escape") {
+        sendGameInput("ESC", false, inputMeta);
+      } else if (e.key === "Enter" || e.key === " ") {
+        sendGameInput("SPACE", false, inputMeta);
+      } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        sendGameInput(e.key.toLowerCase(), false, inputMeta);
+      } else {
+        sendGameInput("SPACE", false, inputMeta);
       }
       return;
     }
 
     if (disp.needPhrase) return;
 
-    // Arrow keys: cursor selection when menu exists, or classic maze movement when exploring!
+    // Arrow keys: cursor selection when menu exists, or immediate maze movement (even during Ouch!! / step flash!)
     if (e.key === "ArrowUp") {
       e.preventDefault();
       if (opts.length > 0) moveCursor(-1);
-      else if (inFreeMaze) sendGameInput("w", false);
+      else if (inFreeMaze) sendGameInput("w", false, inputMeta);
       return;
     }
     if (e.key === "ArrowDown") {
@@ -913,43 +961,43 @@
     }
     if (e.key === "ArrowLeft" && inFreeMaze) {
       e.preventDefault();
-      sendGameInput("a", false);
+      sendGameInput("a", false, inputMeta);
       return;
     }
     if (e.key === "ArrowRight" && inFreeMaze) {
       e.preventDefault();
-      sendGameInput("d", false);
+      sendGameInput("d", false, inputMeta);
       return;
     }
 
     if (e.key === "Enter") {
       e.preventDefault();
       if (opts.length > 0 && opts[state.cursorIndex] && opts[state.cursorIndex].enabled !== false) {
-        sendGameInput(opts[state.cursorIndex].key, false);
+        sendGameInput(opts[state.cursorIndex].key, false, inputMeta);
       } else if (inFreeMaze) {
-        sendGameInput("k", false);
+        sendGameInput("k", false, inputMeta);
       } else {
-        sendGameInput("ENTER", false);
+        sendGameInput("ENTER", false, inputMeta);
       }
       return;
     }
 
     if (e.key === "Escape") {
       e.preventDefault();
-      sendGameInput("ESC", false);
+      sendGameInput("ESC", false, inputMeta);
       return;
     }
 
     if (e.key === " ") {
       e.preventDefault();
-      sendGameInput("SPACE", false);
+      sendGameInput("SPACE", false, inputMeta);
       return;
     }
 
     // Direct single-character key passthrough (Wizardry native keys: w/a/d/k/f/p/s/1-6/y/n...)
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
-      sendGameInput(e.key.toLowerCase(), false);
+      sendGameInput(e.key.toLowerCase(), false, inputMeta);
     }
   });
 
