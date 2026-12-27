@@ -1,7 +1,9 @@
 module MCP.Serialize
   ( stripMarkup
   , craphicToText
+  , craphicToStyledText
   , renderEventText
+  , renderEventTextAndStyle
   , serializeInputType
   , serializeEvent
   , serializePlace
@@ -19,7 +21,7 @@ import Data.List (dropWhileEnd, find)
 import Data.Maybe (fromMaybe)
 import qualified Data.Map as Map
 
-import Control.CUI (Craphic (..), Dot (..), Size, len)
+import Control.CUI (Craphic (..), Dot (..), Size, fromSGR, len)
 import Data.Characters as Chara
 import qualified Data.Enemies as Enemy
 import qualified Data.Formula as Formula
@@ -44,33 +46,46 @@ langText w = switchL' (language $ worldOption w)
 
 -- | Convert a Craphic buffer into plain UTF-8 text without ANSI codes.
 craphicToText :: Size -> Craphic -> String
-craphicToText (w, h) g =
+craphicToText sz g = fst (craphicToStyledText sz g)
+
+-- | Convert a Craphic buffer into (plainText, sgrCodeLines) with 1-to-1 character alignment.
+--   Each char in sgrCodeLines corresponds to the same-index char in plainText ('.' = default).
+--   Trailing plain (' ', '.') cells are trimmed, while colored background spaces (e.g. minimap)
+--   are preserved intact.
+craphicToStyledText :: Size -> Craphic -> (String, String)
+craphicToStyledText (w, h) g =
   let rows = [trimRight (renderRow r [1..w]) | r <- [1..h]]
-  in unlines (trimEmptyTail rows)
+      rows' = dropWhileEnd null rows
+      txtLines = map (map fst) rows'
+      sgrLines = map (map snd) rows'
+  in (unlines txtLines, unlines sgrLines)
   where
-    renderRow _ []     = ""
+    renderRow _ []     = []
     renderRow r (c:cs) =
       let dot1 = at g (c, r)
           dot2 = at g (c + 1, r)
           dot  = if len (show dot1) > 1 && dot2 /= NoDraw then Draw ' ' else dot1
       in case dot of
-           Blank        -> ' ' : renderRow r cs
-           Draw ch      -> ch  : renderRow r cs
-           DrawSGR ch _ -> ch  : renderRow r cs
-           NoDraw       -> renderRow r cs
-    trimRight = dropWhileEnd (== ' ')
-    trimEmptyTail = dropWhileEnd null
+           Blank          -> (' ', '.')       : renderRow r cs
+           Draw ch        -> (ch,  '.')       : renderRow r cs
+           DrawSGR ch sgr -> (ch, fromSGR sgr) : renderRow r cs
+           NoDraw         -> renderRow r cs
+    trimRight = dropWhileEnd (== (' ', '.'))
 
 -- | Render a game Event into plain text using the existing cuiRender layout.
 renderEventText :: Scenario -> (Maybe PictureInf -> Craphic) -> Event -> World -> IO String
-renderEventText _ _ Exit _       = return "(game exited)"
-renderEventText _ _ (Resume _) _ = return "(resume event)"
-renderEventText s picOf ev w = do
+renderEventText s picOf ev w = fst <$> renderEventTextAndStyle s picOf ev w
+
+-- | Render a game Event into (plainText, sgrCodeLines) preserving all CUI ANSI/SGR colors.
+renderEventTextAndStyle :: Scenario -> (Maybe PictureInf -> Craphic) -> Event -> World -> IO (String, String)
+renderEventTextAndStyle _ _ Exit _       = return ("(game exited)", replicate 13 '.')
+renderEventTextAndStyle _ _ (Resume _) _ = return ("(resume event)", replicate 14 '.')
+renderEventTextAndStyle s picOf ev w = do
   ref <- newIORef mempty
   let rm _ g = writeIORef ref g
   cuiRender rm picOf s ev w
   g <- readIORef ref
-  return (craphicToText (77, 42) g)
+  return (craphicToStyledText (77, 42) g)
 
 -- ==========================================================================
 -- Input / Event

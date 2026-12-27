@@ -9,7 +9,11 @@
 (function (global) {
   const CELL = 2.0;
   const WALL_H = 2.0;
-  const EYE_Y = 1.02;
+  const EYE_Y = 1.0;
+  // Pull camera slightly back inside the current cell (matches 2D/CUI d=0..d=1 perspective at +-0.62 NDC)
+  // so left/right openings of the current cell are clearly visible instead of looking like adjacent walls!
+  const CAM_BACK = 0.62;
+  const FOV_DEG = 64;
 
   const DIR_YAW = {
     N: 0,
@@ -80,7 +84,14 @@
       vec3 warmLight = vec3(1.06, 0.98, 0.86) * (0.28 + 0.92 * ndl) * atten * uTorchPower;
       vec3 ambient = mix(vec3(0.14, 0.15, 0.19), uFogColor * 0.55, 0.45);
 
-      vec3 lit = texCol.rgb * uThemeTint * (ambient + warmLight) * orient;
+      // Subtle corner-edge shading so adjacent wall tiles (d=0 vs d=1) read distinctly
+      float edgeShade = 1.0;
+      if (abs(vNorm.y) < 0.5) {
+        float edgeDist = min(vUv.x, 1.0 - vUv.x);
+        edgeShade = mix(0.76, 1.0, smoothstep(0.0, 0.045, edgeDist));
+      }
+
+      vec3 lit = texCol.rgb * uThemeTint * (ambient + warmLight) * orient * edgeShade;
 
       // Emissive rune shimmer on secret doors (texId == 2) or stair glow (texId == 5)
       if (abs(idx - 2.0) < 0.25) {
@@ -667,10 +678,11 @@
 
       const fwdX = -Math.sin(yaw);
       const fwdZ = -Math.cos(yaw);
+      const back = CAM_BACK + bumpBack;
       return {
-        x: x - fwdX * bumpBack,
+        x: x - fwdX * back,
         y: EYE_Y + bob,
-        z: z - fwdZ * bumpBack,
+        z: z - fwdZ * back,
         yaw,
         pitch
       };
@@ -714,9 +726,9 @@
       const cam = this.sampleCamera(now);
       const hasLight = Boolean(mv.onLight || mv.superLight);
       const flicker = 0.97 + 0.03 * Math.sin(now * 0.007) * Math.cos(now * 0.013);
-      const torchPower = (hasLight ? 2.1 : 1.15) * flicker;
-      const fogNear = (theme.fogNear ?? 1.4) * (hasLight ? 1.55 : 0.95);
-      const fogFar = (theme.fogFar ?? 5.5) * (hasLight ? 1.75 : 0.92);
+      const torchPower = (hasLight ? 2.25 : 1.3) * flicker;
+      const fogNear = (theme.fogNear ?? 1.4) * (hasLight ? 1.55 : 0.95) + CAM_BACK;
+      const fogFar = (theme.fogFar ?? 5.5) * (hasLight ? 1.75 : 0.92) + CAM_BACK;
 
       // Bright misty themes (like B6F Boundless Field #dde5ef) get pale ethereal wall tint
       const fogLum = 0.299 * fogRgb[0] + 0.587 * fogRgb[1] + 0.114 * fogRgb[2];
@@ -743,7 +755,7 @@
       gl.bindTexture(gl.TEXTURE_2D, this.atlas);
       gl.uniform1i(this.loc.uAtlas, 0);
 
-      const proj = mat4Perspective((66 * Math.PI) / 180, W / H, 0.08, 36.0);
+      const proj = mat4Perspective((FOV_DEG * Math.PI) / 180, W / H, 0.08, 36.0);
       const view = mat4View(cam.x, cam.y, cam.z, cam.yaw, cam.pitch);
       gl.uniformMatrix4fv(this.loc.uProj, false, proj);
       gl.uniformMatrix4fv(this.loc.uView, false, view);

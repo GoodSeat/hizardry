@@ -14,7 +14,7 @@
   --hp-crit: #e05252;
   --status-bad: #e06080;
   --font-ui: "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif;
-  --font-mono: "Cascadia Mono", "Consolas", "MS Gothic", monospace;
+  --font-mono: "BIZ UDGothic", "MS Gothic", "Cascadia Mono", "Consolas", "Osaka-Mono", monospace;
 }
 
 * {
@@ -692,6 +692,7 @@ html, body {
 
 .message-content {
   padding: 10px 12px;
+  font-family: var(--font-mono);
   font-size: 13px;
   line-height: 1.55;
   white-space: pre-wrap;
@@ -714,6 +715,7 @@ html, body {
 
 .command-raw {
   padding: 6px 10px 2px;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-muted);
   white-space: pre-wrap;
@@ -841,12 +843,59 @@ html, body {
 
 .cui-terminal {
   margin: 0;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  line-height: 1.2;
-  color: #e2e8f5;
+  font-family: "Consolas", "MS Gothic", "BIZ UDGothic", monospace;
+  font-size: 13.5px;
+  line-height: 1.24;
+  color: #cdd5e5;
   white-space: pre;
+  font-variant-ligatures: none;
 }
+
+.cui-terminal .row {
+  display: block;
+  white-space: pre;
+  height: 1.24em;
+}
+
+.cui-terminal .c1 {
+  display: inline-block;
+  width: 1ch;
+  text-align: center;
+  vertical-align: top;
+}
+
+.cui-terminal .c2 {
+  display: inline-block;
+  width: 2ch;
+  text-align: center;
+  vertical-align: top;
+}
+
+/* Authentic 16-color CUI ANSI/SGR palette (Control.CUI.toSGR) */
+.cui-terminal .sgr-B { color: #6e7681; }
+.cui-terminal .sgr-R { color: #ff6b6b; }
+.cui-terminal .sgr-G { color: #56d364; }
+.cui-terminal .sgr-Y { color: #f2cc60; }
+.cui-terminal .sgr-L { color: #6cb6ff; }
+.cui-terminal .sgr-M { color: #d2a8ff; }
+.cui-terminal .sgr-C { color: #56d4dd; }
+.cui-terminal .sgr-W { color: #ffffff; font-weight: 700; }
+.cui-terminal .sgr-b { color: #30363d; }
+.cui-terminal .sgr-r { color: #e05252; }
+.cui-terminal .sgr-g { color: #3fb950; }
+.cui-terminal .sgr-y { color: #d29922; }
+.cui-terminal .sgr-l { color: #388bfd; }
+.cui-terminal .sgr-m { color: #bc8cff; }
+.cui-terminal .sgr-c { color: #39c5cf; }
+.cui-terminal .sgr-w { color: #b1bac4; }
+.cui-terminal .sgr-0 { background-color: #484f58; color: #f0f6fc; }
+.cui-terminal .sgr-1 { background-color: #b62324; color: #ffffff; }
+.cui-terminal .sgr-2 { background-color: #238636; color: #ffffff; }
+.cui-terminal .sgr-3 { background-color: #9e6a03; color: #ffffff; }
+.cui-terminal .sgr-4 { background-color: #1f6feb; color: #ffffff; }
+.cui-terminal .sgr-5 { background-color: #8957e5; color: #ffffff; }
+.cui-terminal .sgr-6 { background-color: #2b8a9e; color: #2b8a9e; }
+.cui-terminal .sgr-7 { background-color: #d0d7de; color: #0d1117; }
 
 .cui-quickbar {
   display: flex;

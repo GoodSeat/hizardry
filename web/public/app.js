@@ -258,8 +258,47 @@
     }
   }
 
+  function isHalfCode(cp) {
+    return cp <= 0x7f || cp === 0x00a5 || cp === 0x203e || (cp >= 0xff61 && cp <= 0xff9f);
+  }
+
+  function renderCuiGridHtml(screenText, sgrText) {
+    const rows = String(screenText || "").split("\n");
+    const sgrRows = String(sgrText || "").split("\n");
+    return rows.map((row, rIdx) => {
+      if (!row) return '<span class="row"> </span>';
+      const chars = Array.from(row);
+      const sgrChars = Array.from(sgrRows[rIdx] || "");
+      let out = '<span class="row">';
+      let plainAsciiBuf = "";
+      const flushAscii = () => {
+        if (plainAsciiBuf) {
+          out += escapeHtml(plainAsciiBuf);
+          plainAsciiBuf = "";
+        }
+      };
+      for (let i = 0; i < chars.length; i++) {
+        const ch = chars[i];
+        const code = sgrChars[i] || ".";
+        const hasColor = code !== "." && code !== " ";
+        const cp = ch.codePointAt(0);
+        if (!hasColor && cp <= 0x7f) {
+          plainAsciiBuf += ch;
+        } else {
+          flushAscii();
+          const wCls = isHalfCode(cp) ? "c1" : "c2";
+          const cCls = hasColor ? ` sgr-${code}` : "";
+          out += `<span class="${wCls}${cCls}">${escapeHtml(ch)}</span>`;
+        }
+      }
+      flushAscii();
+      out += "</span>";
+      return out;
+    }).join("");
+  }
+
   function renderCuiView(frame, cuiOnly, opts, disp) {
-    elCuiTerminal.textContent = frame.cuiScreen || "";
+    elCuiTerminal.innerHTML = renderCuiGridHtml(frame.cuiScreen || "", frame.cuiScreenSgr || "");
     if (cuiOnly) {
       elCuiNotice.textContent = "このシナリオは CUI 専用として宣言されているため、CUI モードで起動しました（右上の「2Dプレビュー」で2D表示も確認できます）。";
       elCuiNotice.classList.remove("hidden");

@@ -78,7 +78,7 @@ import MCP.Json
 import MCP.Serialize
   ( craphicToText
   , langText
-  , renderEventText
+  , renderEventTextAndStyle
   , serializeCharacter
   , serializeEvent
   , serializePlace
@@ -523,7 +523,7 @@ serializeUiFrame cfg sess = do
     Just pi0 -> resolvePictureImageUrl mStore (bcScenarioPath cfg) pi0
   (bgmJ, seJ) <- resolveAudioFrame mStore (bcScenarioPath cfg) audM (place w) ev
   enemyVisJ   <- serializeEnemyVisuals picFn mStore (bcScenarioPath cfg) am w (place w)
-  cuiScreen   <- renderEventText s picFn ev w
+  (cuiScreen, cuiScreenSgr) <- renderEventTextAndStyle s picFn ev w
   return $ JObj
     [ "protocolVersion" .= jIntVal 1
     , "serverVersion"   .= JStr (bcServerVer cfg)
@@ -549,6 +549,7 @@ serializeUiFrame cfg sess = do
     , "pictureAscii"     .= jMaybe JStr picAscii
     , "pictureImagePath" .= jMaybe JStr picImagePath
     , "cuiScreen"        .= JStr cuiScreen
+    , "cuiScreenSgr"     .= JStr cuiScreenSgr
     , "world"            .= serializeWorld s w
     , "mazeView"         .= mazeJ
     , "statusScreen"     .= statusJ

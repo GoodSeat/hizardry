@@ -181,6 +181,34 @@ toSGR c | c == 'B' = Just [SetColor Foreground Vivid Black]
 
         | otherwise = Nothing
 
+-- | Inverse of toSGR: maps an [SGR] list back to its single-char code ('.' for default/none).
+fromSGR :: [SGR] -> Char
+fromSGR [SetColor Foreground Vivid Black]   = 'B'
+fromSGR [SetColor Foreground Vivid Red]     = 'R'
+fromSGR [SetColor Foreground Vivid Green]   = 'G'
+fromSGR [SetColor Foreground Vivid Yellow]  = 'Y'
+fromSGR [SetColor Foreground Vivid Blue]    = 'L'
+fromSGR [SetColor Foreground Vivid Magenta] = 'M'
+fromSGR [SetColor Foreground Vivid Cyan]    = 'C'
+fromSGR [SetColor Foreground Vivid White]   = 'W'
+fromSGR [SetColor Foreground Dull Black]    = 'b'
+fromSGR [SetColor Foreground Dull Red]      = 'r'
+fromSGR [SetColor Foreground Dull Green]    = 'g'
+fromSGR [SetColor Foreground Dull Yellow]   = 'y'
+fromSGR [SetColor Foreground Dull Blue]     = 'l'
+fromSGR [SetColor Foreground Dull Magenta]  = 'm'
+fromSGR [SetColor Foreground Dull Cyan]     = 'c'
+fromSGR [SetColor Foreground Dull White]    = 'w'
+fromSGR [SetColor Background Vivid Black]   = '0'
+fromSGR [SetColor Background Dull Red]      = '1'
+fromSGR [SetColor Background Dull Green]    = '2'
+fromSGR [SetColor Background Dull Yellow]   = '3'
+fromSGR [SetColor Background Dull Blue]     = '4'
+fromSGR [SetColor Background Dull Magenta]  = '5'
+fromSGR [SetColor Background Dull Cyan, SetColor Foreground Dull Cyan] = '6'
+fromSGR [SetColor Background Dull White]    = '7'
+fromSGR _                                   = '.'
+
 
 -- | initialize Craphic from text lines.
 fromTexts :: Char     -- ^ character that treat as blank.

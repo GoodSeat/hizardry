@@ -129,6 +129,11 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
     f0 <- serializeUiFrame sc1Cfg s0Pref
     (jLookup "resolved" f0 >>= jLookupStr "activeUI") `shouldBe` Just "gui3d"
     (jLookup "resolved" f0 >>= jLookupBool "cuiOnly") `shouldBe` Just False
+    -- Verify cuiScreen and cuiScreenSgr have 1-to-1 character alignment and carry ANSI/SGR highlight codes
+    let mScr = jLookupStr "cuiScreen" f0
+        mSgr = jLookupStr "cuiScreenSgr" f0
+    (length <$> mScr) `shouldBe` (length <$> mSgr)
+    (maybe False ('W' `elem`) mSgr) `shouldBe` True
 
   it "resolves dungeon textures by convention: scenario theme -> scenario default -> RTP theme -> RTP default" $ do
     -- Engine RTP theme-specific wall (res/textures/boundless_memory/wall.png)
