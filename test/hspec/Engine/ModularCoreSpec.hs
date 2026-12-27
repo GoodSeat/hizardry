@@ -131,7 +131,7 @@ spec = describe "Phase 2 Modular Core (Capabilities, MenuOptions, Manifests)" $ 
             { amVisuals = Map.fromList
                 [(BgCastle, VisualAssetEntry (Just "rtp/castle.txt") (Just "rtp/castle.jpg") [])]
             , amDungeonThemes = Map.fromList
-                [("stone", DungeonTheme "w.png" "f.png" "c.png" "d.png" "#000" 1.0 5.0)]
+                [("stone", DungeonTheme "w.png" "f.png" "c.png" "d.png" "" "" "" "#000" 1.0 5.0)]
             , amFloorThemes = Map.fromList [(0, "stone")]
             }
           scM = emptyAssetManifest

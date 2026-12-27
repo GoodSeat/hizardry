@@ -1220,13 +1220,16 @@ parseAssetManifest = Aeson.withObject "AssetManifest" $ \o -> do
       VisualAssetEntry <$> (vo .:? "cui") <*> (vo .:? "image") <*> (vo .:? "layers" .!= [])
     parseDungeonTheme = Aeson.withObject "DungeonTheme" $ \to ->
       DungeonTheme
-        <$> (to .:? "wall"     .!= "")
-        <*> (to .:? "floor"    .!= "")
-        <*> (to .:? "ceiling"  .!= "")
-        <*> (to .:? "door"     .!= "")
-        <*> (to .:? "fogColor" .!= "#000000")
-        <*> (to .:? "fogNear"  .!= 1.5)
-        <*> (to .:? "fogFar"   .!= 6.0)
+        <$> (to .:? "wall"       .!= "")
+        <*> (to .:? "floor"      .!= "")
+        <*> (to .:? "ceiling"    .!= "")
+        <*> (to .:? "door"       .!= "")
+        <*> (to .:? "secretDoor" .!= "")
+        <*> (to .:? "stairsUp"   .!= "")
+        <*> (to .:? "stairsDown" .!= "")
+        <*> (to .:? "fogColor"   .!= "#000000")
+        <*> (to .:? "fogNear"    .!= 1.5)
+        <*> (to .:? "fogFar"     .!= 6.0)
 
 parseAudioManifest :: Aeson.Value -> AesonT.Parser AudioManifest
 parseAudioManifest = Aeson.withObject "AudioManifest" $ \o -> do

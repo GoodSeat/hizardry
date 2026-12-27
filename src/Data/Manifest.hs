@@ -10,6 +10,8 @@ module Data.Manifest
   , defaultAudioManifest
   , resolveVisualAsset
   , resolveDungeonTheme
+  , resolveDungeonThemeName
+  , emptyDungeonTheme
   , resolveAudioBgm
   , resolveAudioSe
   ) where
@@ -50,14 +52,31 @@ data VisualAssetEntry = VisualAssetEntry
   } deriving (Show, Eq)
 
 data DungeonTheme = DungeonTheme
-  { dtWall     :: !FilePath
-  , dtFloor    :: !FilePath
-  , dtCeiling  :: !FilePath
-  , dtDoor     :: !FilePath
-  , dtFogColor :: !String
-  , dtFogNear  :: !Double
-  , dtFogFar   :: !Double
+  { dtWall       :: !FilePath
+  , dtFloor      :: !FilePath
+  , dtCeiling    :: !FilePath
+  , dtDoor       :: !FilePath
+  , dtSecretDoor :: !FilePath
+  , dtStairsUp   :: !FilePath
+  , dtStairsDown :: !FilePath
+  , dtFogColor   :: !String
+  , dtFogNear    :: !Double
+  , dtFogFar     :: !Double
   } deriving (Show, Eq)
+
+emptyDungeonTheme :: String -> Double -> Double -> DungeonTheme
+emptyDungeonTheme fogCol fogNear fogFar = DungeonTheme
+  { dtWall       = ""
+  , dtFloor      = ""
+  , dtCeiling    = ""
+  , dtDoor       = ""
+  , dtSecretDoor = ""
+  , dtStairsUp   = ""
+  , dtStairsDown = ""
+  , dtFogColor   = fogCol
+  , dtFogNear    = fogNear
+  , dtFogFar     = fogFar
+  }
 
 data AssetManifest = AssetManifest
   { amVisuals       :: !(Map.Map VisualAssetId VisualAssetEntry)
@@ -82,16 +101,7 @@ defaultAssetManifest = AssetManifest
       , (BgAnnihilation,    VisualAssetEntry Nothing (Just "res/backgrounds/annihilation.jpg")    [])
       ]
   , amDungeonThemes = Map.fromList
-      [ ("default", DungeonTheme
-          { dtWall     = ""
-          , dtFloor    = ""
-          , dtCeiling  = ""
-          , dtDoor     = ""
-          , dtFogColor = "#0b0d13"
-          , dtFogNear  = 1.2
-          , dtFogFar   = 5.5
-          })
-      ]
+      [ ("default", emptyDungeonTheme "#0b0d13" 1.2 5.5) ]
   , amFloorThemes = Map.empty
   }
 
@@ -101,6 +111,15 @@ resolveVisualAsset scenarioM rtpM aid =
   case Map.lookup aid (amVisuals scenarioM) of
     Just entry -> Just entry
     Nothing    -> Map.lookup aid (amVisuals rtpM)
+
+-- | Resolve logical dungeon theme name for floor Z (defaults to "default").
+resolveDungeonThemeName :: AssetManifest -> AssetManifest -> Int -> String
+resolveDungeonThemeName scenarioM rtpM floorZ =
+  case Map.lookup floorZ (amFloorThemes scenarioM) of
+    Just name -> name
+    Nothing   -> case Map.lookup floorZ (amFloorThemes rtpM) of
+                   Just name -> name
+                   Nothing   -> "default"
 
 -- | Resolve dungeon theme for floor Z (Scenario manifest -> Engine RTP).
 resolveDungeonTheme :: AssetManifest -> AssetManifest -> Int -> Maybe DungeonTheme

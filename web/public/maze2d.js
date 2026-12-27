@@ -5,6 +5,43 @@
  * Consumes `frame.mazeView` directly from Haskell UI.Bridge.
  */
 (function (global) {
+  const texCache = new Map();
+  let lastRenderArgs = null;
+
+  function normUrl(raw) {
+    if (!raw) return "";
+    if (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("/")) return raw;
+    return "/" + raw.replace(/^\/+/, "");
+  }
+
+  function getThemeImage(rawPath) {
+    const url = normUrl(rawPath);
+    if (!url) return null;
+    const existing = texCache.get(url);
+    if (existing) return existing.loaded ? existing.img : null;
+    const entry = { loaded: false, img: new Image() };
+    texCache.set(url, entry);
+    entry.img.onload = () => {
+      entry.loaded = true;
+      if (lastRenderArgs) {
+        renderMaze2D(lastRenderArgs.canvas, lastRenderArgs.mazeView);
+      }
+    };
+    entry.img.onerror = () => {
+      entry.loaded = false;
+    };
+    entry.img.src = url;
+    return null;
+  }
+
+  function faceImageFor(theme, face) {
+    if (!theme) return null;
+    if (face === "Wall") return getThemeImage(theme.wall);
+    if (face === "Door") return getThemeImage(theme.door);
+    if (face === "SecretDoor") return getThemeImage(theme.secretDoor);
+    return null;
+  }
+
   function hexToRgb(hex) {
     const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
     if (!m) return { r: 12, g: 14, b: 22 };
@@ -59,8 +96,20 @@
     ctx.stroke();
   }
 
-  function drawFrontFace(ctx, face, x, y, w, h, fogFactor, fogRgb) {
+  function drawFrontFace(ctx, face, x, y, w, h, fogFactor, fogRgb, theme) {
     if (face === "Passage") return;
+    const texImg = faceImageFor(theme, face);
+    if (texImg) {
+      ctx.drawImage(texImg, x, y, w, h);
+      const veil = Math.max(0, Math.min(0.92, fogFactor * 0.88));
+      ctx.fillStyle = `rgba(${fogRgb.r},${fogRgb.g},${fogRgb.b},${veil.toFixed(3)})`;
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = mixColor({ r: 42, g: 40, b: 38 }, fogRgb, fogFactor * 0.8);
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(x, y, w, h);
+      return;
+    }
+
     const wallBase = { r: 112, g: 108, b: 102 };
     const edgeBase = { r: 62, g: 58, b: 54 };
     const fillCol = mixColor(wallBase, fogRgb, fogFactor);
@@ -105,8 +154,45 @@
     }
   }
 
-  function drawSideFace(ctx, face, nearX, nearTop, nearBot, farX, farTop, farBot, fogNear, fogFar, fogRgb) {
+  function drawSideFace(ctx, face, nearX, nearTop, nearBot, farX, farTop, farBot, fogNear, fogFar, fogRgb, theme) {
     if (face === "Passage") return;
+    const texImg = faceImageFor(theme, face);
+    if (texImg) {
+      const slices = 24;
+      const sw = texImg.width / slices;
+      const sh = texImg.height;
+      const lerp = (a, b, t) => a + (b - a) * t;
+      for (let i = 0; i < slices; i++) {
+        const t0 = i / slices;
+        const t1 = (i + 1) / slices;
+        const x0 = lerp(nearX, farX, t0);
+        const x1 = lerp(nearX, farX, t1);
+        const top = lerp(nearTop, farTop, (t0 + t1) * 0.5);
+        const bot = lerp(nearBot, farBot, (t0 + t1) * 0.5);
+        const leftX = Math.min(x0, x1);
+        const colW = Math.abs(x1 - x0) + 0.7;
+        ctx.drawImage(texImg, i * sw, 0, sw, sh, leftX, top, colW, bot - top);
+      }
+      // Smooth perspective fog & corner darkening over the textured trapezoid
+      const fGrad = ctx.createLinearGradient(nearX, 0, farX, 0);
+      const a0 = Math.max(0.08, Math.min(0.92, fogNear * 0.85 + 0.12));
+      const a1 = Math.max(0.15, Math.min(0.95, fogFar * 0.90 + 0.12));
+      fGrad.addColorStop(0, `rgba(${fogRgb.r},${fogRgb.g},${fogRgb.b},${a0.toFixed(3)})`);
+      fGrad.addColorStop(1, `rgba(${fogRgb.r},${fogRgb.g},${fogRgb.b},${a1.toFixed(3)})`);
+      ctx.beginPath();
+      ctx.moveTo(nearX, nearTop);
+      ctx.lineTo(farX, farTop);
+      ctx.lineTo(farX, farBot);
+      ctx.lineTo(nearX, nearBot);
+      ctx.closePath();
+      ctx.fillStyle = fGrad;
+      ctx.fill();
+      ctx.strokeStyle = mixColor({ r: 38, g: 36, b: 35 }, fogRgb, (fogNear + fogFar) * 0.5);
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      return;
+    }
+
     const grad = ctx.createLinearGradient(nearX, 0, farX, 0);
     const sideBase = { r: 90, g: 87, b: 84 };
     grad.addColorStop(0, mixColor(sideBase, fogRgb, fogNear));
@@ -204,6 +290,7 @@
   }
 
   function renderMaze2D(canvas, mazeView) {
+    lastRenderArgs = { canvas, mazeView };
     const ctx = canvas.getContext("2d");
     const W = canvas.width;
     const H = canvas.height;
@@ -211,7 +298,8 @@
 
     if (!mazeView) return;
 
-    const fogRgb = hexToRgb((mazeView.theme && mazeView.theme.fogColor) || "#0b0d13");
+    const theme = mazeView.theme || {};
+    const fogRgb = hexToRgb(theme.fogColor || "#0b0d13");
     const fogCss = `rgb(${fogRgb.r},${fogRgb.g},${fogRgb.b})`;
 
     // Dark zone or inside solid rock
@@ -297,7 +385,7 @@
             ctx, cell.left,
             nx, rNear.y, rNear.y + rNear.h,
             fx, rNext.y, rNext.y + rNext.h,
-            fogNear, fogFar, fogRgb
+            fogNear, fogFar, fogRgb, theme
           );
         }
         if (off >= 0 && cell.right && cell.right !== "Passage") {
@@ -305,7 +393,7 @@
             ctx, cell.right,
             nx + rNear.w, rNear.y, rNear.y + rNear.h,
             fx + rNext.w, rNext.y, rNext.y + rNext.h,
-            fogNear, fogFar, fogRgb
+            fogNear, fogFar, fogRgb, theme
           );
         }
 
@@ -317,7 +405,7 @@
 
         // Front wall / door at far plane of this cell
         if (cell.front && cell.front !== "Passage") {
-          drawFrontFace(ctx, cell.front, fx, rNext.y, rNext.w, rNext.h, fogFar, fogRgb);
+          drawFrontFace(ctx, cell.front, fx, rNext.y, rNext.w, rNext.h, fogFar, fogRgb, theme);
         }
       }
     }

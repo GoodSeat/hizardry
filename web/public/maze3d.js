@@ -41,7 +41,10 @@
     }
   `;
 
-  // Atlas layout: 6 tiles horizontally (wall, door, secret, floor, ceiling, stairs)
+  // Atlas layout: 7 tiles horizontally (0:wall, 1:door, 2:secretDoor, 3:floor, 4:ceiling, 5:stairsUp, 6:stairsDown)
+  const ATLAS_SLOTS = 7;
+  const SLOT_SIZE = 256;
+
   const FS_SRC = `
     precision mediump float;
 
@@ -61,7 +64,7 @@
 
     void main() {
       float idx = floor(vTexId + 0.5);
-      vec2 tileUv = vec2((idx + clamp(vUv.x, 0.004, 0.996)) / 6.0, clamp(vUv.y, 0.004, 0.996));
+      vec2 tileUv = vec2((idx + clamp(vUv.x, 0.004, 0.996)) / 7.0, clamp(vUv.y, 0.004, 0.996));
       vec4 texCol = texture2D(uAtlas, tileUv);
 
       // Distance & directional torch shading
@@ -106,10 +109,10 @@
     return s - Math.floor(s);
   }
 
-  function buildProceduralAtlas(gl) {
-    const S = 128;
+  function buildProceduralAtlasCanvas() {
+    const S = SLOT_SIZE;
     const cvs = document.createElement("canvas");
-    cvs.width = S * 6;
+    cvs.width = S * ATLAS_SLOTS;
     cvs.height = S;
     const ctx = cvs.getContext("2d");
 
@@ -251,21 +254,40 @@
       speckle(ox, 180, 0.07);
     }
 
-    // 5: Stairwell Hatch (Up/Down steps)
+    // 5: Stairs Up (Ceiling hatch)
     {
       const ox = S * 5;
-      ctx.fillStyle = "#262833";
+      ctx.fillStyle = "#2b2c35";
       ctx.fillRect(ox, 0, S, S);
-      ctx.strokeStyle = "#c8a35a";
-      ctx.lineWidth = 4;
-      ctx.strokeRect(ox + 8, 8, S - 16, S - 16);
+      ctx.strokeStyle = "#d9b468";
+      ctx.lineWidth = 6;
+      ctx.strokeRect(ox + 14, 14, S - 28, S - 28);
       for (let i = 0; i < 6; i++) {
-        const shade = 75 + i * 24;
+        const shade = 115 + i * 20;
         ctx.fillStyle = `rgb(${shade},${shade - 6},${shade - 16})`;
-        ctx.fillRect(ox + 14, 14 + i * 16, S - 28, 12);
+        ctx.fillRect(ox + 26, 26 + i * 34, S - 52, 24);
       }
     }
 
+    // 6: Stairs Down (Floor pit)
+    {
+      const ox = S * 6;
+      ctx.fillStyle = "#161822";
+      ctx.fillRect(ox, 0, S, S);
+      ctx.strokeStyle = "#8aa8d6";
+      ctx.lineWidth = 6;
+      ctx.strokeRect(ox + 14, 14, S - 28, S - 28);
+      for (let i = 0; i < 6; i++) {
+        const shade = 95 - i * 11;
+        ctx.fillStyle = `rgb(${shade},${shade + 4},${shade + 14})`;
+        ctx.fillRect(ox + 26, 26 + i * 34, S - 52, 24);
+      }
+    }
+
+    return cvs;
+  }
+
+  function createAtlasTexture(gl, cvs) {
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cvs);
@@ -274,6 +296,12 @@
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return tex;
+  }
+
+  function normalizeTexUrl(raw) {
+    if (!raw) return "";
+    if (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("/")) return raw;
+    return "/" + raw.replace(/^\/+/, "");
   }
 
   function compileShader(gl, type, src) {
@@ -367,7 +395,7 @@
         [cx + half, 0, cz - half],
         [cx - half, 0, cz - half],
         0, 1, 0,
-        hasDown ? 5 : 3
+        hasDown ? 6 : 3
       );
 
       // Ceiling (y = WALL_H)
@@ -442,6 +470,10 @@
       this.gl = null;
       this.prog = null;
       this.atlas = null;
+      this.baseAtlasCanvas = null;
+      this.atlasCanvas = null;
+      this.imageCache = new Map();
+      this.lastThemeKey = null;
       this.vbo = null;
       this.vertCount = 0;
       this.rafId = null;
@@ -478,7 +510,12 @@
       this.canvas = canvas;
       this.gl = gl;
       this.prog = prog;
-      this.atlas = buildProceduralAtlas(gl);
+      this.baseAtlasCanvas = buildProceduralAtlasCanvas();
+      this.atlasCanvas = document.createElement("canvas");
+      this.atlasCanvas.width = this.baseAtlasCanvas.width;
+      this.atlasCanvas.height = this.baseAtlasCanvas.height;
+      this.atlasCanvas.getContext("2d").drawImage(this.baseAtlasCanvas, 0, 0);
+      this.atlas = createAtlasTexture(gl, this.atlasCanvas);
       this.vbo = gl.createBuffer();
 
       this.loc = {
@@ -504,9 +541,60 @@
       return true;
     }
 
+    syncThemeTextures(theme) {
+      const t = theme || {};
+      const urls = [
+        normalizeTexUrl(t.wall),
+        normalizeTexUrl(t.door),
+        normalizeTexUrl(t.secretDoor),
+        normalizeTexUrl(t.floor),
+        normalizeTexUrl(t.ceiling),
+        normalizeTexUrl(t.stairsUp),
+        normalizeTexUrl(t.stairsDown)
+      ];
+      const key = urls.join("|");
+      if (key === this.lastThemeKey) return;
+      this.lastThemeKey = key;
+
+      const redrawAndUpload = () => {
+        if (!this.gl || !this.atlasCanvas || !this.baseAtlasCanvas) return;
+        const ctx = this.atlasCanvas.getContext("2d");
+        ctx.drawImage(this.baseAtlasCanvas, 0, 0);
+        for (let i = 0; i < ATLAS_SLOTS; i++) {
+          const u = urls[i];
+          if (!u) continue;
+          const entry = this.imageCache.get(u);
+          if (entry && entry.loaded && entry.img) {
+            ctx.drawImage(entry.img, i * SLOT_SIZE, 0, SLOT_SIZE, SLOT_SIZE);
+          }
+        }
+        const gl = this.gl;
+        gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.atlasCanvas);
+      };
+
+      redrawAndUpload();
+
+      for (let i = 0; i < ATLAS_SLOTS; i++) {
+        const u = urls[i];
+        if (!u || this.imageCache.has(u)) continue;
+        const entry = { loaded: false, img: new Image() };
+        this.imageCache.set(u, entry);
+        entry.img.onload = () => {
+          entry.loaded = true;
+          if (this.lastThemeKey === key) redrawAndUpload();
+        };
+        entry.img.onerror = () => {
+          entry.loaded = false;
+        };
+        entry.img.src = u;
+      }
+    }
+
     updateFrame(canvas, mazeView, flashText) {
       if (!this.init(canvas) || !mazeView || !mazeView.position) return false;
       this.mazeView = mazeView;
+      this.syncThemeTextures(mazeView.theme);
 
       const pos = mazeView.position;
       const target = {

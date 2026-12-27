@@ -93,6 +93,8 @@ scenarios/<シナリオ名>/
 ├── pictures/              # [任意] PictureID 規約による独自画像・独自 AA
 │   ├── 1332.png           #   GUI用画像 (.png / .webp / .jpg / .jpeg)
 │   └── 1332.txt           #   CUI用AA   (.txt / UTF-8)
+├── textures/              # [任意] 2D/3D迷宮用テクスチャ（テーマ名フォルダに置くだけ）
+│   └── <テーマ名>/         #   wall / floor / ceiling / door / secret_door / stairs_up / stairs_down
 └── audio/                 # [任意] イベント用などの独自音源 (.ogg / .mp3 / .wav)
 ```
 
@@ -292,8 +294,20 @@ scenarios/<シナリオ名>/
 - 主な条件 `when`: `"Otherwise"`, `PartyHasItem`, `FormulaCheckParty`, `FormulaCheckLeader`, `And`, `Or`
   - **`FormulaCheckParty` / `FormulaCheckLeader` の式は 0〜100 の確率（%）として評価**されます。確定条件は `"(evf.1 >= 1) * 100"` のように記述してください。
 
-#### 4.7 `assets.json`
-街背景や迷宮テーマ（フォグ色・壁テクスチャ等）を上書きしたい場合のみ配置します。
+#### 4.7 迷宮テクスチャ規約 & `assets.json`
+
+2D GUI と 3D GUI（WebGL）の迷宮テクスチャは、敵画像・音楽と同じ **配置規約** により、`mazes/*.json` に `"theme": "<テーマ名>"` を指定して画像ファイルを置くだけで自動的に差し替わります（**同じ 1 セットの画像が 2D / 3D の両方に反映されます**）。
+
+- **スロットファイル名**（拡張子は `.png` / `.webp` / `.jpg` / `.jpeg`、正方形テクスチャ推奨）:
+  - `wall`（壁）、`floor`（床）、`ceiling`（天井）、`door`（扉）、`secret_door`（ロミルワ時の隠し扉）、`stairs_up`（上り階段）、`stairs_down`（下り階段）
+- **自動解決の優先順位**:
+  1. `assets.json` の `dungeonThemes.<テーマ名>` での明示パス指定
+  2. `scenarios/<name>/textures/<テーマ名>/<スロット>.(png|webp|jpg|jpeg)`（`.hizpack` 同梱可）
+  3. `scenarios/<name>/textures/default/<スロット>.(png|webp|jpg|jpeg)`（シナリオ内全階層共通の既定）
+  4. `res/textures/<テーマ名>/...` → `res/textures/default/...`（エンジン標準 RTP）
+  5. いずれも無ければ内蔵のプロシージャル石壁・木扉描画へ自動フォールバック
+
+フォグ色や明示パス・街背景を上書きしたい場合のみ `assets.json` を配置します：
 
 ```json
 {
@@ -303,10 +317,6 @@ scenarios/<シナリオ名>/
   },
   "dungeonThemes": {
     "crypt_stone": {
-      "wall": "textures/crypt_wall.png",
-      "floor": "textures/crypt_floor.png",
-      "ceiling": "textures/crypt_ceil.png",
-      "door": "textures/crypt_door.png",
       "fogColor": "#10131a",
       "fogNear": 1.5,
       "fogFar": 6.0

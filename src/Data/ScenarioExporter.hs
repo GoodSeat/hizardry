@@ -702,13 +702,16 @@ encodeAssetManifest am = Aeson.object
       ]
   , "dungeonThemes" .= Aeson.object
       [ Key.fromString k .= Aeson.object
-          [ "wall"     .= dtWall dt
-          , "floor"    .= dtFloor dt
-          , "ceiling"  .= dtCeiling dt
-          , "door"     .= dtDoor dt
-          , "fogColor" .= dtFogColor dt
-          , "fogNear"  .= dtFogNear dt
-          , "fogFar"   .= dtFogFar dt
+          [ "wall"       .= dtWall dt
+          , "floor"      .= dtFloor dt
+          , "ceiling"    .= dtCeiling dt
+          , "door"       .= dtDoor dt
+          , "secretDoor" .= dtSecretDoor dt
+          , "stairsUp"   .= dtStairsUp dt
+          , "stairsDown" .= dtStairsDown dt
+          , "fogColor"   .= dtFogColor dt
+          , "fogNear"    .= dtFogNear dt
+          , "fogFar"     .= dtFogFar dt
           ]
       | (k, dt) <- Map.toAscList (amDungeonThemes am)
       ]

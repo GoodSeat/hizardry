@@ -10,6 +10,7 @@ module UI.Bridge
   , parseClientInput
   , resolvePlaceBackground
   , resolvePictureImageUrl
+  , resolveThemeTextureUrl
   , primaryPictureId
   ) where
 
@@ -45,9 +46,11 @@ import Data.Manifest
   , VisualAssetId(..)
   , defaultAssetManifest
   , defaultAudioManifest
+  , emptyDungeonTheme
   , resolveAudioBgm
   , resolveAudioSe
   , resolveDungeonTheme
+  , resolveDungeonThemeName
   , resolveVisualAsset
   )
 import Data.Maze
@@ -497,7 +500,6 @@ serializeUiFrame cfg sess = do
       opt    = worldOption w
       activeUI    = resolveUIMode    caps (bsClientUIs sess)    (preferredUI opt)
       activeInput = resolveInputMode caps (bsClientInputs sess) (preferredInput opt)
-      mazeJ       = buildMazeViewJson s w am ev
       mEventPic   = case ev of
         General d        -> picture d
         ShowStatus _ _ d -> picture d
@@ -512,6 +514,7 @@ serializeUiFrame cfg sess = do
               ]
             Nothing -> JNull
         _ -> JNull
+  mazeJ <- buildMazeViewJson mStore (bcScenarioPath cfg) s w am ev
   bgAsset0 <- case resolvePlaceBackground am (place w) of
     Nothing -> return Nothing
     Just p  -> Just <$> resolveAssetUrl mStore (bcScenarioPath cfg) p
@@ -758,8 +761,66 @@ noticeTag Down  = "Down"
 noticeTag Dark  = "Dark"
 noticeTag Stone = "Stone"
 
-buildMazeViewJson :: Scenario -> World -> AssetManifest -> Event -> JValue
-buildMazeViewJson s w am ev =
+-- | Resolve a dungeon theme texture slot by Convention over Configuration:
+--   1. Explicit non-empty path from assets.json (if present in pack or RTP)
+--   2. Scenario pack: `textures/<themeName>/<slot>.(png|webp|jpg|jpeg)`
+--   3. Scenario pack: `textures/default/<slot>.(png|webp|jpg|jpeg)`
+--   4. Engine RTP:    `res/textures/<themeName>/<slot>.(png|webp|jpg|jpeg)`
+--   5. Engine RTP:    `res/textures/default/<slot>.(png|webp|jpg|jpeg)`
+--   6. Nothing (frontend falls back cleanly to built-in procedural renderer)
+resolveThemeTextureUrl :: Maybe PackStore
+                       -> Maybe FilePath
+                       -> String
+                       -> String
+                       -> FilePath
+                       -> IO (Maybe String)
+resolveThemeTextureUrl mStore mScPath themeName slot explicitPath =
+  if not (null explicitPath)
+    then do
+      url <- resolveAssetUrl mStore mScPath explicitPath
+      exists <- assetUrlExists mStore explicitPath
+      if exists then return (Just url) else searchConvention
+    else searchConvention
+  where
+    themeSearchList =
+      if null themeName || themeName == "default"
+        then ["default"]
+        else [themeName, "default"]
+    searchConvention = do
+      fromPack <- findInPackStore mStore mScPath
+        [ "textures/" ++ th ++ "/" ++ slot ++ ext
+        | th <- themeSearchList, ext <- imageExts
+        ]
+      case fromPack of
+        Just url -> return (Just url)
+        Nothing  -> findFirstExisting
+          [ "res/textures/" ++ th ++ "/" ++ slot ++ ext
+          | th <- themeSearchList, ext <- imageExts
+          ]
+    assetUrlExists mSt fp =
+      let norm = normalizeRelPath fp
+      in if "http://" `isPrefixOf` fp || "https://" `isPrefixOf` fp
+           then return True
+           else if "res/" `isPrefixOf` norm
+             then doesFileExist norm
+             else case mSt of
+               Just st -> do
+                 listed <- packListFiles st ""
+                 return (norm `elem` listed)
+               Nothing -> doesFileExist norm
+
+findInPackStore :: Maybe PackStore -> Maybe FilePath -> [FilePath] -> IO (Maybe String)
+findInPackStore Nothing      _       _          = return Nothing
+findInPackStore (Just store) mScPath candidates = do
+  listed <- packListFiles store "textures/"
+  let lowerMap = Map.fromList [(map toLower f, f) | f <- listed]
+      hit = find (`Map.member` lowerMap) (map (map toLower) candidates)
+  return $ case hit >>= (`Map.lookup` lowerMap) of
+    Just realRel -> Just (packRelToUrl store mScPath realRel)
+    Nothing      -> Nothing
+
+buildMazeViewJson :: Maybe PackStore -> Maybe FilePath -> Scenario -> World -> AssetManifest -> Event -> IO JValue
+buildMazeViewJson mStore mScPath s w am ev =
   let mPos = case place w of
         InMaze p              -> Just p
         InBattle p _          -> Just p
@@ -772,7 +833,7 @@ buildMazeViewJson s w am ev =
   in case (mPos, mTargetZ) of
     (Just pos, Just fz) ->
       case runGameState s w (mazes s fz) of
-        (Right (Just (floorName, mBounds, mz)), _) ->
+        (Right (Just (floorName, mBounds, mz)), _) -> do
           let onLight    = partyLight w > 0
               superLight = partyLight' w > 0
               maxDepth   = if onLight || superLight then 3 else 1
@@ -815,8 +876,9 @@ buildMazeViewJson s w am ev =
                 | gy <- [cy0 - mapRadius .. cy0 + mapRadius]
                 , gx <- [cx0 - mapRadius .. cx0 + mapRadius]
                 ]
+              themeName = resolveDungeonThemeName am defaultAssetManifest fz
               theme = fromMaybe
-                (DungeonTheme "" "" "" "" "#0b0d13" 1.2 5.5)
+                (emptyDungeonTheme "#0b0d13" 1.2 5.5)
                 (resolveDungeonTheme am defaultAssetManifest fz)
               boundsJ = case mBounds of
                 Nothing -> JNull
@@ -826,9 +888,16 @@ buildMazeViewJson s w am ev =
                   , "width"   .= jIntVal bw
                   , "height"  .= jIntVal bh
                   ]
-              inDark = Dark `elem` noticesInView mz pos 0 0 && not superLight
+              inDark  = Dark  `elem` noticesInView mz pos 0 0 && not superLight
               inStone = Stone `elem` noticesInView mz pos 0 0
-          in JObj
+          uWall   <- resolveThemeTextureUrl mStore mScPath themeName "wall"        (dtWall theme)
+          uFloor  <- resolveThemeTextureUrl mStore mScPath themeName "floor"       (dtFloor theme)
+          uCeil   <- resolveThemeTextureUrl mStore mScPath themeName "ceiling"     (dtCeiling theme)
+          uDoor   <- resolveThemeTextureUrl mStore mScPath themeName "door"        (dtDoor theme)
+          uSecret <- resolveThemeTextureUrl mStore mScPath themeName "secret_door" (dtSecretDoor theme)
+          uStUp   <- resolveThemeTextureUrl mStore mScPath themeName "stairs_up"   (dtStairsUp theme)
+          uStDn   <- resolveThemeTextureUrl mStore mScPath themeName "stairs_down" (dtStairsDown theme)
+          return $ JObj
             [ "floorName"   .= JStr floorName
             , "z"           .= jIntVal fz
             , "isInfinite"  .= JBool (mBounds == Nothing)
@@ -845,16 +914,20 @@ buildMazeViewJson s w am ev =
             , "inStone"     .= JBool inStone
             , "maxDepth"    .= jIntVal maxDepth
             , "theme"       .= JObj
-                [ "wall"     .= JStr (dtWall theme)
-                , "floor"    .= JStr (dtFloor theme)
-                , "ceiling"  .= JStr (dtCeiling theme)
-                , "door"     .= JStr (dtDoor theme)
-                , "fogColor" .= JStr (dtFogColor theme)
-                , "fogNear"  .= JFloat (dtFogNear theme)
-                , "fogFar"   .= JFloat (dtFogFar theme)
+                [ "name"       .= JStr themeName
+                , "wall"       .= JStr (fromMaybe "" uWall)
+                , "floor"      .= JStr (fromMaybe "" uFloor)
+                , "ceiling"    .= JStr (fromMaybe "" uCeil)
+                , "door"       .= JStr (fromMaybe "" uDoor)
+                , "secretDoor" .= JStr (fromMaybe "" uSecret)
+                , "stairsUp"   .= JStr (fromMaybe "" uStUp)
+                , "stairsDown" .= JStr (fromMaybe "" uStDn)
+                , "fogColor"   .= JStr (dtFogColor theme)
+                , "fogNear"    .= JFloat (dtFogNear theme)
+                , "fogFar"     .= JFloat (dtFogFar theme)
                 ]
             , "relativeView" .= JArr relCells
             , "localCells"   .= JArr localCells
             ]
-        _ -> JNull
-    _ -> JNull
+        _ -> return JNull
+    _ -> return JNull

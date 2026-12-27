@@ -19,6 +19,7 @@ import UI.Bridge
   , parseClientInput
   , resolvePictureImageUrl
   , resolvePlaceBackground
+  , resolveThemeTextureUrl
   , serializeUiFrame
   , stepBridgeInput
   )
@@ -128,6 +129,32 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
     f0 <- serializeUiFrame sc1Cfg s0Pref
     (jLookup "resolved" f0 >>= jLookupStr "activeUI") `shouldBe` Just "gui3d"
     (jLookup "resolved" f0 >>= jLookupBool "cuiOnly") `shouldBe` Just False
+
+  it "resolves dungeon textures by convention: scenario theme -> scenario default -> RTP theme -> RTP default" $ do
+    -- Engine RTP theme-specific wall (res/textures/boundless_memory/wall.png)
+    b6Wall <- resolveThemeTextureUrl Nothing Nothing "boundless_memory" "wall" ""
+    b6Wall `shouldBe` Just "res/textures/boundless_memory/wall.png"
+
+    -- Unknown theme falls back to Engine RTP default (res/textures/default/wall.png)
+    defWall <- resolveThemeTextureUrl Nothing Nothing "ashen_mausoleum" "wall" ""
+    defWall `shouldBe` Just "res/textures/default/wall.png"
+
+    -- Unprovided optional slot (secret_door) cleanly returns Nothing (procedural fallback)
+    noSec <- resolveThemeTextureUrl Nothing Nothing "ashen_mausoleum" "secret_door" ""
+    noSec `shouldBe` Nothing
+
+    -- Encrypted scenario pack overrides Engine RTP via /api/pack-asset/
+    let fakeTexPack = PackStore
+          { packRootName    = "tex.hizpack"
+          , packIsEncrypted = True
+          , packReadFile    = \_ -> return (Left "unused")
+          , packListFiles   = \_ -> return ["textures/ashen_mausoleum/wall.png", "textures/default/door.jpg"]
+          }
+    scWall <- resolveThemeTextureUrl (Just fakeTexPack) (Just "tex.hizpack") "ashen_mausoleum" "wall" ""
+    scWall `shouldBe` Just "/api/pack-asset/textures/ashen_mausoleum/wall.png"
+    -- Floor theme falls back to scenario-wide textures/default/door.jpg before Engine RTP!
+    scDoor <- resolveThemeTextureUrl (Just fakeTexPack) (Just "tex.hizpack") "ashen_mausoleum" "door" ""
+    scDoor `shouldBe` Just "/api/pack-asset/textures/default/door.jpg"
   where
     foldM _ a []     = return a
     foldM f a (x:xs) = f a x >>= \a' -> foldM f a' xs

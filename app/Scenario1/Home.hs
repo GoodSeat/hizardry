@@ -394,13 +394,13 @@ bgmOf (op, otitle) np typeBGM =
 scenario1AssetManifest :: AssetManifest
 scenario1AssetManifest = defaultAssetManifest
   { amDungeonThemes = Map.fromList
-      [ ("ashen_mausoleum",       DungeonTheme "" "" "" "" "#0e0f14" 1.4 5.8)
-      , ("clockwork_archive",     DungeonTheme "" "" "" "" "#15120d" 1.5 6.0)
-      , ("silent_bazaar_canals",  DungeonTheme "" "" "" "" "#0b141a" 1.4 6.2)
-      , ("inverted_belfry",       DungeonTheme "" "" "" "" "#140e1d" 1.3 5.8)
-      , ("forgotten_battlefield", DungeonTheme "" "" "" "" "#1c1010" 1.4 6.0)
-      , ("boundless_memory",      DungeonTheme "" "" "" "" "#dde5ef" 1.2 7.5)
-      , ("astral_sanctum",        DungeonTheme "" "" "" "" "#0d1124" 1.6 7.0)
+      [ ("ashen_mausoleum",       emptyDungeonTheme "#0e0f14" 1.4 5.8)
+      , ("clockwork_archive",     emptyDungeonTheme "#15120d" 1.5 6.0)
+      , ("silent_bazaar_canals",  emptyDungeonTheme "#0b141a" 1.4 6.2)
+      , ("inverted_belfry",       emptyDungeonTheme "#140e1d" 1.3 5.8)
+      , ("forgotten_battlefield", emptyDungeonTheme "#1c1010" 1.4 6.0)
+      , ("boundless_memory",      emptyDungeonTheme "#dde5ef" 1.2 7.5)
+      , ("astral_sanctum",        emptyDungeonTheme "#0d1124" 1.6 7.0)
       ]
   , amFloorThemes = Map.fromList
       [ (0, "ashen_mausoleum")
