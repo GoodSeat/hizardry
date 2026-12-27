@@ -494,7 +494,9 @@
       this.toCam = null;
       this.animStart = 0;
       this.animDuration = 180;
-      this.bumpUntil = 0;
+      this.shakeFx = 0;
+      this.shakeFy = 0;
+      this.stairsSy = 0;
       this.fadeStart = 0;
       this.lastGridKey = null;
     }
@@ -602,10 +604,17 @@
       }
     }
 
-    updateFrame(canvas, mazeView, flashText) {
+    updateFrame(canvas, mazeView, effects = null) {
       if (!this.init(canvas) || !mazeView || !mazeView.position) return false;
       this.mazeView = mazeView;
       this.syncThemeTextures(mazeView.theme);
+
+      const fOff = (effects && Array.isArray(effects.frame)) ? effects.frame : [0, 0];
+      const sOff = (effects && Array.isArray(effects.scene)) ? effects.scene : [0, 0];
+      this.shakeFx = Number(fOff[0]) || 0;
+      this.shakeFy = Number(fOff[1]) || 0;
+      const isStairs = (this.shakeFx === 0 && this.shakeFy === 0 && (Number(sOff[1]) || 0) !== 0);
+      this.stairsSy = isStairs ? (Number(sOff[1]) || 0) : 0;
 
       const pos = mazeView.position;
       const target = {
@@ -628,22 +637,18 @@
         const sameFloor = this.toCam.gz === target.gz;
         const dist = Math.abs(this.toCam.gx - target.gx) + Math.abs(this.toCam.gy - target.gy);
         if (!sameFloor || dist > 2) {
-          // Floor change or teleport: snap cleanly with short fade-in
+          // Floor change or teleport: snap cleanly; during stairs scroll-in skip black fade so slide is crisp
           this.fromCam = { ...target };
           this.toCam = { ...target };
           this.animStart = now;
-          this.fadeStart = now;
+          this.fadeStart = isStairs ? (now - 1000) : now;
         } else if (this.toCam.gx !== target.gx || this.toCam.gy !== target.gy || this.toCam.yaw !== target.yaw) {
-          // Use unshifted cell-center baseX/baseZ so CAM_BACK is NEVER subtracted twice!
-          this.fromCam = { x: cur.baseX, z: cur.baseZ, yaw: cur.yaw, gx: this.toCam.gx, gy: this.toCam.gy, gz: this.toCam.gz };
+          // Use unshifted cell-center baseX/baseZ/baseYaw so CAM_BACK & shake are NEVER baked in!
+          this.fromCam = { x: cur.baseX, z: cur.baseZ, yaw: cur.baseYaw, gx: this.toCam.gx, gy: this.toCam.gy, gz: this.toCam.gz };
           this.toCam = { ...target };
           this.animStart = now;
           this.animDuration = 180;
         }
-      }
-
-      if (flashText && (flashText.includes("Ouch") || flashText.includes("いてっ"))) {
-        this.bumpUntil = now + 220;
       }
 
       // Rebuild VBO when position/floor/cells change
@@ -658,23 +663,28 @@
     }
 
     sampleCamera(now) {
-      if (!this.toCam) return { x: 0, y: EYE_Y, z: 0, baseX: 0, baseZ: 0, yaw: 0, pitch: 0 };
+      if (!this.toCam) return { x: 0, y: EYE_Y, z: 0, baseX: 0, baseZ: 0, baseYaw: 0, yaw: 0, pitch: 0 };
       const rawT = Math.min(1, Math.max(0, (now - this.animStart) / Math.max(1, this.animDuration)));
       // Cubic ease-out
       const t = 1 - Math.pow(1 - rawT, 3);
       const baseX = this.fromCam.x + (this.toCam.x - this.fromCam.x) * t;
       const baseZ = this.fromCam.z + (this.toCam.z - this.fromCam.z) * t;
-      const yaw = this.fromCam.yaw + shortestAngleDelta(this.fromCam.yaw, this.toCam.yaw) * t;
+      const baseYaw = this.fromCam.yaw + shortestAngleDelta(this.fromCam.yaw, this.toCam.yaw) * t;
 
       const moved = (this.fromCam.x !== this.toCam.x || this.fromCam.z !== this.toCam.z);
       const bob = moved && rawT < 1 ? Math.sin(rawT * Math.PI) * 0.055 : 0;
 
+      // Crisp 1:1 synced wall-bump / hit recoil (ends immediately when engine clears frameTrans ~80ms!)
+      let yaw = baseYaw;
       let pitch = 0;
       let bumpBack = 0;
-      if (now < this.bumpUntil) {
-        const bt = (this.bumpUntil - now) / 220;
-        bumpBack = Math.sin(bt * Math.PI) * 0.14;
-        pitch = Math.sin(bt * Math.PI * 2) * 0.035;
+      if (this.shakeFx !== 0 || this.shakeFy !== 0) {
+        bumpBack = 0.045;
+        yaw += this.shakeFx * 0.012;
+        pitch += this.shakeFy * 0.014;
+      } else if (this.stairsSy !== 0) {
+        // Subtle vertical pitch tilt during stairs climb/descent
+        pitch = Math.max(-0.12, Math.min(0.12, (this.stairsSy / 20) * 0.12));
       }
 
       const fwdX = -Math.sin(yaw);
@@ -686,6 +696,7 @@
         z: baseZ - fwdZ * back,
         baseX,
         baseZ,
+        baseYaw,
         yaw,
         pitch
       };
@@ -794,8 +805,8 @@
         return false;
       }
     },
-    updateFrame(canvas, mazeView, flashText) {
-      return instance.updateFrame(canvas, mazeView, flashText);
+    updateFrame(canvas, mazeView, effects) {
+      return instance.updateFrame(canvas, mazeView, effects);
     },
     stop() {
       instance.stop();

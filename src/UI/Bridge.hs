@@ -12,6 +12,7 @@ module UI.Bridge
   , resolvePictureImageUrl
   , resolveThemeTextureUrl
   , primaryPictureId
+  , probeFilterOffset
   ) where
 
 import PreludeL
@@ -35,7 +36,7 @@ import System.IO
   )
 import System.Random (randomIO)
 
-import Control.CUI (Craphic)
+import Control.CUI (Craphic(..), Dot(..), Filter)
 import Data.Characters as Chara
 import qualified Data.Enemies as Enemy
 import Data.Manifest
@@ -564,12 +565,28 @@ serializeUiFrame cfg sess = do
     , "visual"           .= JObj
         [ "backgroundPath" .= jMaybe JStr bgAsset0
         , "enemyVisuals"   .= enemyVisJ
+        , "effects"        .= JObj
+            [ "frame" .= let (fx, fy) = probeFilterOffset (frameTrans w) in JArr [jIntVal fx, jIntVal fy]
+            , "enemy" .= let (ex, ey) = probeFilterOffset (enemyTrans w) in JArr [jIntVal ex, jIntVal ey]
+            , "scene" .= let (sx, sy) = probeFilterOffset (sceneTrans w) in JArr [jIntVal sx, jIntVal sy]
+            ]
         ]
     , "audio"            .= JObj
         [ "bgm" .= bgmJ
         , "se"  .= seJ
         ]
     ]
+
+-- | Extract the (dx, dy) translation offset of a CUI Filter (frameTrans / enemyTrans / sceneTrans)
+--   by probing where origin (0, 0) lands. Enables GUI 2D/3D to mirror CUI shake & stairs animations 1:1.
+probeFilterOffset :: Filter -> (Int, Int)
+probeFilterOffset f =
+  let probe   = Craphic $ \p -> if p == (0, 0) then Draw 'X' else Blank
+      shifted = f probe
+      candidates = (0, 0)
+                 : [ (dx, dy) | dx <- [-4..4], dy <- [-4..4], (dx, dy) /= (0, 0) ]
+                ++ [ (0, dy)  | dy <- [-24..24], abs dy > 4 ]
+  in fromMaybe (0, 0) $ find (\pt -> at shifted pt /= Blank) candidates
 
 renderPicAscii :: (Maybe PictureInf -> Craphic) -> Maybe PictureInf -> Maybe String
 renderPicAscii _     Nothing = Nothing

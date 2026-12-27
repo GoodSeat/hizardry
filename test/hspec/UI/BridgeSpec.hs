@@ -5,6 +5,7 @@ import Control.Exception (bracket_)
 import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile)
 import Test.Hspec
 
+import Control.CUI (translate)
 import qualified Data.Map as Map
 import Data.Manifest (emptyAssetManifest, defaultAudioManifest)
 import Data.PlayEvent (Input(..))
@@ -22,6 +23,7 @@ import UI.Bridge
   , BridgeSession(..)
   , initBridgeSession
   , parseClientInput
+  , probeFilterOffset
   , resolvePictureImageUrl
   , resolvePlaceBackground
   , resolveThemeTextureUrl
@@ -183,6 +185,12 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
     jLookupStr "battleCommand" cj `shouldBe` Just "戦う"
     jLookupStr "statusText" cj `shouldBe` Just "毒"
     jLookupArr "statusErrors" cj `shouldBe` Just [JStr "戦う", JStr "Poison 1"]
+
+  it "probes CUI Filter offsets for frame/enemy shake and stairs vertical transitions" $ do
+    probeFilterOffset id `shouldBe` (0, 0)
+    probeFilterOffset (translate (0, 1) . translate (-1, 0)) `shouldBe` (-1, 1)
+    probeFilterOffset (translate (0, 20)) `shouldBe` (0, 20)
+    probeFilterOffset (translate (0, -20)) `shouldBe` (0, -20)
   where
     foldM _ a []     = return a
     foldM f a (x:xs) = f a x >>= \a' -> foldM f a' xs

@@ -19,7 +19,8 @@
     currentScenarioPath: null,
     scenarios: [],
     inFlight: false,
-    pendingSkip: false
+    pendingSkip: false,
+    lastSceneY: 0
   };
 
   // DOM References
@@ -46,6 +47,8 @@
 
   const elPlaceLabel = $("placeLabel");
   const elFloorLabel = $("floorLabel");
+  const elViewportPanel = document.querySelector(".viewport-panel");
+  const elStageFrame = document.querySelector(".stage-frame");
   const elBgImage = $("bgImage");
   const elMazeCanvas = $("mazeCanvas");
   const elMaze3dCanvas = $("maze3dCanvas");
@@ -272,6 +275,7 @@
 
     if (useCui) {
       if (window.HizardryMaze3D) window.HizardryMaze3D.stop();
+      resetVisualEffects();
       renderCuiView(frame, cuiOnly, opts, disp);
     } else {
       renderGui2dView(frame, place, world, wopt, ev, disp, opts, use3d);
@@ -290,7 +294,7 @@
       elWaitIndicator.classList.remove("hidden");
       state.waitTimer = setTimeout(() => {
         sendGameInput("CLOCK", false);
-      }, Math.max(40, ms));
+      }, Math.max(20, ms));
     } else {
       // Typewriter already finished -> discard any pendingSkip so the completed message stays readable!
       state.pendingSkip = false;
@@ -371,11 +375,12 @@
     }
 
     const inDungeonPlace = ["InMaze", "InBattle", "FindTreasureChest", "Camping"].includes(pName);
+    const effects = (frame.visual && frame.visual.effects) || null;
 
     // 1. Viewport Background vs 3D WebGL / Classic 2D Perspective Maze
     if (inDungeonPlace && frame.mazeView) {
       elBgImage.classList.add("hidden");
-      if (use3d && window.HizardryMaze3D && window.HizardryMaze3D.updateFrame(elMaze3dCanvas, frame.mazeView, disp.flashBox || "")) {
+      if (use3d && window.HizardryMaze3D && window.HizardryMaze3D.updateFrame(elMaze3dCanvas, frame.mazeView, effects)) {
         elMazeCanvas.classList.add("hidden");
         elMaze3dCanvas.classList.remove("hidden");
         const mv = frame.mazeView;
@@ -463,6 +468,9 @@
       elFlashBanner.classList.add("hidden");
     }
 
+    // 4b. Visual Effects synced 1:1 with CUI engine (frame shake, enemy hit shake, stairs up/down scroll)
+    applyVisualEffects(effects, pName, use3d && inDungeonPlace && Boolean(frame.mazeView));
+
     // 5. Status Sheet Overlay (ShowStatus)
     if (ev.type === "ShowStatus" && frame.statusScreen && frame.statusScreen.character) {
       renderStatusOverlay(frame.statusScreen, disp.commandBox || null);
@@ -545,6 +553,81 @@
         ? "キー直押し / クリック"
         : "↑↓+Enter / クリック / キー";
     }
+  }
+
+  function resetVisualEffects() {
+    if (elViewportPanel) elViewportPanel.style.transform = "";
+    if (elStageFrame) elStageFrame.classList.remove("hit-flash");
+    if (elBattleLayer) {
+      elBattleLayer.style.transform = "";
+      elBattleLayer.classList.remove("enemy-hit");
+    }
+    for (const cvs of [elMazeCanvas, elMaze3dCanvas]) {
+      if (cvs) {
+        cvs.style.transition = "";
+        cvs.style.transform = "";
+      }
+    }
+    state.lastSceneY = 0;
+  }
+
+  function applyVisualEffects(effects, placeName, active3d) {
+    const fOff = (effects && Array.isArray(effects.frame)) ? effects.frame : [0, 0];
+    const eOff = (effects && Array.isArray(effects.enemy)) ? effects.enemy : [0, 0];
+    const sOff = (effects && Array.isArray(effects.scene)) ? effects.scene : [0, 0];
+
+    const fx = Number(fOff[0]) || 0;
+    const fy = Number(fOff[1]) || 0;
+    const ex = Number(eOff[0]) || 0;
+    const ey = Number(eOff[1]) || 0;
+    const sy = Number(sOff[1]) || 0;
+
+    // 1. Frame shake (wall hit / party damage in battle)
+    if (elViewportPanel) {
+      elViewportPanel.style.transform = (fx || fy)
+        ? `translate(${fx * 7}px, ${fy * 7}px)`
+        : "";
+    }
+    if (elStageFrame) {
+      elStageFrame.classList.toggle("hit-flash", placeName === "InBattle" && (fx !== 0 || fy !== 0));
+    }
+
+    // 2. Enemy hit shake + brief flash (when party attack/spell lands)
+    if (elBattleLayer) {
+      const hitEnemy = (ex !== 0 || ey !== 0);
+      elBattleLayer.style.transform = hitEnemy
+        ? `translate(${ex * 10}px, ${ey * 10}px)`
+        : "";
+      elBattleLayer.classList.toggle("enemy-hit", hitEnemy);
+    }
+
+    // 3. Stairs Up / Down vertical transition (sceneTrans without frame shake)
+    const activeCanvas = active3d ? elMaze3dCanvas : elMazeCanvas;
+    const otherCanvas = active3d ? elMazeCanvas : elMaze3dCanvas;
+    if (otherCanvas) {
+      otherCanvas.style.transition = "";
+      otherCanvas.style.transform = "";
+    }
+
+    const stairsY = (fx === 0 && fy === 0) ? sy : 0;
+    if (activeCanvas) {
+      if (stairsY !== 0 || state.lastSceneY !== 0) {
+        const pxY = Math.round((stairsY / 20) * 400);
+        const jumpedFloor = Math.abs(stairsY - state.lastSceneY) > 15;
+        if (jumpedFloor) {
+          activeCanvas.style.transition = "none";
+          activeCanvas.style.transform = `translateY(${pxY}px)`;
+          void activeCanvas.offsetHeight;
+        } else {
+          activeCanvas.style.transition = "transform 55ms linear";
+          activeCanvas.style.transform = stairsY === 0 ? "" : `translateY(${pxY}px)`;
+        }
+      } else {
+        activeCanvas.style.transition = "";
+        activeCanvas.style.transform = "";
+      }
+    }
+    state.lastSceneY = stairsY;
   }
 
   function makeMenuButton(opt, idx) {

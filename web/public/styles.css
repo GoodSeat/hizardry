@@ -214,6 +214,20 @@ html, body {
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.7);
 }
 
+.stage-frame.hit-flash {
+  border-color: #541216;
+  box-shadow: 0 0 0 1px rgba(72, 10, 14, 0.45), inset 0 0 46px rgba(64, 6, 10, 0.58);
+}
+
+.stage-frame.hit-flash::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 52%, rgba(56, 5, 8, 0.44) 100%);
+  pointer-events: none;
+  z-index: 20;
+}
+
 .scene-bg {
   position: absolute;
   inset: 0;
@@ -285,6 +299,11 @@ html, body {
   object-fit: contain;
   background: transparent;
   filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.92)) drop-shadow(0 0 5px rgba(0, 0, 0, 0.7));
+}
+
+.battle-layer.enemy-hit .enemy-sprite-img,
+.battle-layer.enemy-hit .enemy-sprite-ascii {
+  filter: sepia(0.32) saturate(1.45) hue-rotate(-36deg) brightness(0.72) contrast(1.04) drop-shadow(0 8px 16px rgba(0, 0, 0, 0.92));
 }
 
 .enemy-sprite-ascii {
