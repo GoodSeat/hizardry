@@ -8,6 +8,7 @@ import Control.Monad.State (modify)
 import Data.IORef (newIORef, readIORef, modifyIORef')
 import Data.List (isInfixOf)
 import qualified Data.Map as Map
+import qualified Data.IntMap.Strict as IntMap
 import System.Random (mkStdGen)
 
 import Engine.GameAuto
@@ -60,7 +61,7 @@ mkWorld lang = World
   , sceneTrans      = id
   , enemyTrans      = id
   , frameTrans      = id
-  , eventFlags      = repeat 0
+  , eventFlags      = IntMap.empty
   , debugMode       = False
   , debugMessage    = []
   , globalTime      = 10

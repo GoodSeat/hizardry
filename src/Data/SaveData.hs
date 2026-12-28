@@ -23,6 +23,7 @@ import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as LBS
 import Data.List (find)
 import qualified Data.Map as Map
+import qualified Data.IntMap.Strict as IntMap
 import Data.Maybe (fromMaybe)
 import qualified Data.Set as Set
 import qualified Data.Text as T
@@ -234,7 +235,7 @@ parseWorldObj ctx = Aeson.withObject "World" $ \o -> do
   shopVal   <- o .:? "shopItems"
   shopMap   <- maybe (pure Map.empty) parseShopItems shopVal
   flagsVal  <- o .:? "eventFlags"
-  flags     <- maybe (pure (repeat 0)) parseSparseEventFlags flagsVal
+  flags     <- maybe (pure IntMap.empty) parseSparseEventFlags flagsVal
   icVal     <- o .:? "itemCompendium"
   icMap     <- maybe (pure Map.empty) parseItemCompendium icVal
   ecVal     <- o .:? "enemyCompendium"
@@ -637,24 +638,21 @@ parseAlignment "N" = pure Character.N
 parseAlignment "E" = pure Character.E
 parseAlignment s   = fail ("Invalid alignment: " ++ s)
 
-encodeSparseEventFlags :: [Int] -> Aeson.Value
+encodeSparseEventFlags :: IntMap.IntMap Int -> Aeson.Value
 encodeSparseEventFlags fs =
   Aeson.Object $ KM.fromList
     [ (Key.fromString (show idx), Aeson.toJSON val)
-    | (idx, val) <- zip ([0..] :: [Int]) (take 100000 fs)
+    | (idx, val) <- IntMap.toAscList fs
     , val /= 0
     ]
 
-parseSparseEventFlags :: Aeson.Value -> AesonT.Parser [Int]
+parseSparseEventFlags :: Aeson.Value -> AesonT.Parser (IntMap.IntMap Int)
 parseSparseEventFlags = Aeson.withObject "EventFlags" $ \km -> do
   pairs <- forM (KM.toList km) $ \(k, v) -> do
     idx <- maybe (fail ("Non-integer eventFlag key: " ++ Key.toString k)) pure (readMaybe (Key.toString k))
     val <- Aeson.parseJSON v
     pure (idx :: Int, val :: Int)
-  let m = Map.fromList pairs
-  case Map.lookupMax m of
-    Nothing        -> pure (repeat 0)
-    Just (maxI, _) -> pure ([Map.findWithDefault 0 i m | i <- [0..maxI]] ++ repeat 0)
+  pure $ IntMap.fromList [ (idx, val) | (idx, val) <- pairs, val /= 0 ]
 
 parseShopItems :: Aeson.Value -> AesonT.Parser (Map.Map ItemID Int)
 parseShopItems = Aeson.withObject "ShopItems" $ \km -> do

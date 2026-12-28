@@ -4,6 +4,7 @@ where
 import PreludeL
 import System.Random (StdGen, mkStdGen, randomIO)
 import qualified Data.Map as Map
+import qualified Data.IntMap.Strict as IntMap
 import System.IO.Error (tryIOError)
 import Text.Read (readMaybe)
 import Data.List (isPrefixOf, isSuffixOf, dropWhileEnd, groupBy)
@@ -47,13 +48,36 @@ data World = World {
     , sceneTrans      :: Filter
     , enemyTrans      :: Filter
     , frameTrans      :: Filter
-    , eventFlags      :: [Int] -- ^ global flag for event.
+    , eventFlags      :: !(IntMap.IntMap Int) -- ^ sparse global event flags (unset = 0).
 
     , debugMode       :: !Bool
     , debugMessage    :: ![String]
 
     , backUpSlotInfo  :: ![String]
 } -- deriving (Show)
+
+maxDebugMessages :: Int
+maxDebugMessages = 200
+
+appendDebugMessage :: String -> World -> World
+appendDebugMessage msg w =
+    w { debugMessage = take maxDebugMessages (msg : debugMessage w) }
+
+getEventFlag :: Int -> World -> Int
+getEventFlag idx w = IntMap.findWithDefault 0 idx (eventFlags w)
+
+setEventFlag :: Int -> Int -> World -> World
+setEventFlag idx val w =
+    let flags' = if val == 0
+                   then IntMap.delete idx (eventFlags w)
+                   else IntMap.insert idx val (eventFlags w)
+    in w { eventFlags = flags' }
+
+eventFlagsFromList :: [Int] -> IntMap.IntMap Int
+eventFlagsFromList fs = IntMap.fromList [ (i, v) | (i, v) <- zip [0..] fs, v /= 0 ]
+
+eventFlagsToList :: Int -> IntMap.IntMap Int -> [Int]
+eventFlagsToList n m = [ IntMap.findWithDefault 0 i m | i <- [0 .. n - 1] ]
 
 data InitWorld = InitWorld {
       initGuideOn         :: !Bool   -- ^ visible guidw window in maze.
@@ -107,7 +131,7 @@ initWorld i seed debugMode = World {
     , sceneTrans      = id
     , enemyTrans      = id
     , frameTrans      = id
-    , eventFlags      = repeat 0
+    , eventFlags      = IntMap.empty
 
     , debugMode       = debugMode
     , debugMessage    = []
@@ -236,7 +260,7 @@ saveWorld w path = do
       , show $ globalTime      w
 
       , "### eventFlags ###"
-      , show $ take 100000 (eventFlags w)
+      , show $ eventFlagsToList 100000 (eventFlags w)
 
       , "### debugMode ###"
       , show $ debugMode       w
@@ -275,7 +299,7 @@ buildWorld ls = do
     pShop        <- readSection sections "shopItems"
     pChars       <- readSection sections "allCharacters"
     gTime        <- readSection sections "globalTime"
-    pFlags       <- readSection sections "eventFlags"
+    pFlags       <- readSection sections "eventFlags" :: Either String [Int]
     pDebug       <- readSection sections "debugMode"
     pItemComp    <- readSectionDefault sections "itemCompendium"  Map.empty
     pEnemyComp   <- readSectionDefault sections "enemyCompendium" Map.empty
@@ -299,7 +323,7 @@ buildWorld ls = do
         globalTime      = gTime,
         itemCompendium  = pItemComp,
         enemyCompendium = pEnemyComp,
-        eventFlags      = pFlags,
+        eventFlags      = eventFlagsFromList pFlags,
         debugMode       = pDebug,
         sceneTrans      = id,
         enemyTrans      = id,

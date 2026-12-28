@@ -5,6 +5,7 @@ import PreludeL
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.ByteString.Lazy.Char8 as LBS8
 import qualified Data.Map as Map
+import qualified Data.IntMap.Strict as IntMap
 import qualified Data.Set as Set
 import System.Directory (doesFileExist, removeFile)
 import Test.Hspec
@@ -101,14 +102,12 @@ sampleWorld jb =
         , initAllCharacters   = Map.fromList [(CharacterID 1, ch)]
         }
       w0 = initWorld iw 42 False
-      setFlag idx val fs = take idx fs ++ [val] ++ drop (idx + 1) fs
-      flags' = setFlag 1 2 . setFlag 15 1 . setFlag 500 7 $ eventFlags w0
-  in w0
+      wFlags = setEventFlag 1 2 . setEventFlag 15 1 . setEventFlag 500 7 $ w0
+  in wFlags
     { visitHitory     = Map.fromList [((0, 0, 0), True), ((1, 2, 0), True)]
     , globalTime      = 999
     , itemCompendium  = Map.fromList [(ItemID 13, (True, 3)), (ItemID 52, (False, 1))]
     , enemyCompendium = Map.fromList [(EnemyID 201, (True, 2, 1))]
-    , eventFlags      = flags'
     }
 
 spec :: Spec
@@ -136,11 +135,11 @@ spec = describe "Data.SaveData (JSON save format & backward compatibility)" $ do
         globalTime w1 `shouldBe` 999
         itemCompendium w1 `shouldBe` Map.fromList [(ItemID 13, (True, 3)), (ItemID 52, (False, 1))]
         enemyCompendium w1 `shouldBe` Map.fromList [(EnemyID 201, (True, 2, 1))]
-        eventFlags w1 !! 0 `shouldBe` 0
-        eventFlags w1 !! 1 `shouldBe` 2
-        eventFlags w1 !! 15 `shouldBe` 1
-        eventFlags w1 !! 500 `shouldBe` 7
-        eventFlags w1 !! 9999 `shouldBe` 0
+        getEventFlag 0 w1 `shouldBe` 0
+        getEventFlag 1 w1 `shouldBe` 2
+        getEventFlag 15 w1 `shouldBe` 1
+        getEventFlag 500 w1 `shouldBe` 7
+        getEventFlag 9999 w1 `shouldBe` 0
         Map.lookup (CharacterID 1) (allCharacters w1) `shouldBe` Map.lookup (CharacterID 1) (allCharacters w0)
 
   it "resolves Character Race/Job dynamically from current Scenario master data" $ do
@@ -234,4 +233,16 @@ spec = describe "Data.SaveData (JSON save format & backward compatibility)" $ do
       Right (w1, loadedSeed) -> do
         loadedSeed `shouldBe` savedSeed
         party w1 `shouldBe` [CharacterID 1]
-        eventFlags w1 !! 15 `shouldBe` 1
+        getEventFlag 15 w1 `shouldBe` 1
+
+  it "keeps eventFlags sparse in IntMap (including large indices and clearing to 0) and caps debugMessage" $ do
+    let w0 = sampleWorld (sampleJob [1000])
+        w1 = setEventFlag 15 0 (setEventFlag 250000 9 w0)
+    getEventFlag 250000 w1 `shouldBe` 9
+    getEventFlag 15 w1 `shouldBe` 0
+    IntMap.member 15 (eventFlags w1) `shouldBe` False
+    getEventFlag 1 w1 `shouldBe` 2
+    -- debugMessage is bounded at maxDebugMessages with newest entry first
+    let wLogged = foldl (\acc i -> appendDebugMessage ("msg-" ++ show i) acc) w0 [1 .. (maxDebugMessages + 50)]
+    length (debugMessage wLogged) `shouldBe` maxDebugMessages
+    head (debugMessage wLogged) `shouldBe` ("msg-" ++ show (maxDebugMessages + 50))

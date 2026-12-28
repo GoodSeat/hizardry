@@ -4,6 +4,7 @@ module Engine.InBattleSpec (spec) where
 import Prelude
 import Test.Hspec
 import qualified Data.Map as Map
+import qualified Data.IntMap.Strict as IntMap
 import Data.Maybe (fromJust)
 import Data.String (IsString(..))
 import System.Random (mkStdGen)
@@ -137,7 +138,7 @@ mkBattleWorld members = World
   , sceneTrans      = id
   , enemyTrans      = id
   , frameTrans      = id
-  , eventFlags      = repeat 0
+  , eventFlags      = IntMap.empty
   , debugMode       = False
   , debugMessage    = []
   , globalTime      = 0

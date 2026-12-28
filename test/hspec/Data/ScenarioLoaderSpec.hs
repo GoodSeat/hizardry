@@ -71,7 +71,7 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
             (Right (Just (_, Just _, mz0)), _) -> faceOf (mz0 (1, 1)) N `shouldBe` Wall
             _ -> expectationFailure "Unexpected B1F maze before flag"
 
-          let wFlag1 = w0 { eventFlags = 0 : 1 : repeat 0 }
+          let wFlag1 = setEventFlag 1 1 w0
           case runGameState s wFlag1 (mazes s 0) of
             (Right (Just (_, Just _, mz1)), _) -> do
               faceOf (mz1 (1, 1)) N `shouldBe` Door
@@ -151,7 +151,7 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
             (Right (Just (_, Just ((-10, -2), (28, 22)), mz0)), _) ->
               faceOf (mz0 (14, 15)) N `shouldBe` Wall
             _ -> expectationFailure "Unexpected B1F maze"
-          let wGareth = w0 { eventFlags = 0 : 1 : repeat 0 }
+          let wGareth = setEventFlag 1 1 w0
           case runGameState s wGareth (mazes s 0) of
             (Right (Just (_, _, mz1)), _) -> do
               faceOf (mz1 (14, 15)) N `shouldBe` Door
@@ -211,13 +211,13 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
                              else go (n + 1) w1 (nxt (Key " "))
           let (evNorm, wNorm0, _) = stepUntilMsg s (withPartyItem 227 w0) inCastle
           evMsg evNorm `shouldContain` "夜明けの証"
-          (eventFlags wNorm0 !! 40) `shouldBe` 1
+          getEventFlag 40 wNorm0 `shouldBe` 1
           let wNorm = finishEnding s (withPartyItem 227 w0) inCastle
           Chara.titles (allCharacters wNorm Map.! CharacterID 1) `shouldBe` ["夜明けの守護者"]
           -- With Astral Chime (228) even after evf.40=1: triggers True Ending, sets evf.40 = 2, bestows title
           let (evTrue, wTrue0, _) = stepUntilMsg s (withPartyItem 228 wNorm) inCastle
           evMsg evTrue `shouldContain` "星鐘の響き"
-          (eventFlags wTrue0 !! 40) `shouldBe` 2
+          getEventFlag 40 wTrue0 `shouldBe` 2
           let wTrue = finishEnding s (withPartyItem 228 wNorm) inCastle
           Chara.titles (allCharacters wTrue Map.! CharacterID 1) `shouldBe` ["夜明けの守護者", "星鐘の解放者"]
           -- Subsequent castle entry with evf.40=2: does NOT re-trigger ending

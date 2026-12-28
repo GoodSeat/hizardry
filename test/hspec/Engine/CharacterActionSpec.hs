@@ -7,6 +7,7 @@ import Control.Monad.Reader (runReader)
 import Control.Monad.State (runStateT)
 import Control.Monad.Except (runExceptT)
 import qualified Data.Map as Map
+import qualified Data.IntMap.Strict as IntMap
 import Data.Maybe (fromJust)
 import Data.String (IsString(..))
 import System.Random (mkStdGen)
@@ -174,7 +175,7 @@ initialWorld = World {
     , sceneTrans      = id
     , enemyTrans      = id
     , frameTrans      = id
-    , eventFlags      = []
+    , eventFlags      = IntMap.empty
     , debugMode       = False, debugMessage = []
     , globalTime      = 0
     , itemCompendium  = Map.empty

@@ -54,7 +54,7 @@ world :: GameState World
 world = get
 
 evFlag :: Int -> GameState Int
-evFlag n = (!!n) . eventFlags <$> world
+evFlag n = getEventFlag n <$> world
 
 option :: GameState ScenarioOption
 option = asks scenarioOption
@@ -68,7 +68,7 @@ err = throwError
 msgDebug :: String -> GameState ()
 msgDebug t = do
     w <- world
-    when (debugMode w) $ put w { debugMessage = t : debugMessage w }
+    when (debugMode w) $ put (appendDebugMessage t w)
 
 parse'D :: String -> String -> (Formula -> GameMachine) -> GameMachine
 parse'D s help next = GameAuto $ do
@@ -701,7 +701,6 @@ addBaseToMap m = do
   w   <- world
   let psIds = party w
       n     = length psIds
-      efs   = eventFlags w
       fl    = case place w of
                 InMaze p              -> z p + 1
                 InBattle p _          -> z p + 1
@@ -714,7 +713,7 @@ addBaseToMap m = do
       aliveEnemies = filter (\e -> Enemy.hp e > 0) ess
       aliveEnemyLv = sum [lvOf e | e <- aliveEnemies]
       demoralized  = if alivePartyLv > aliveEnemyLv then 1 else 0
-  return $ foldl (\acc i -> Data.Map.insert ("evf." ++ show i) (efs !! i) acc)
+  return $ foldl (\acc i -> Data.Map.insert ("evf." ++ show i) (getEventFlag i w) acc)
            ( insert "partySize"   n
            . insert "enemyCount"  (length aliveEnemies)
            . insert "floor"       fl

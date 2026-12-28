@@ -20,6 +20,7 @@ import Data.IORef (newIORef, readIORef, writeIORef)
 import Data.List (dropWhileEnd, find)
 import Data.Maybe (fromMaybe)
 import qualified Data.Map as Map
+import qualified Data.IntMap.Strict as IntMap
 
 import Control.CUI (Craphic (..), Dot (..), Size, fromSGR, len)
 import Data.Characters as Chara
@@ -380,7 +381,7 @@ serializeWorld s w =
         ]
       nonZeroFlags =
         [ JObj ["index" .= jIntVal idx, "value" .= jIntVal val]
-        | (idx, val) <- zip [0..] (take 1000 (eventFlags w))
+        | (idx, val) <- IntMap.toAscList (eventFlags w)
         , val /= 0
         ]
       visited = [JObj ["x" .= jIntVal vx, "y" .= jIntVal vy, "z" .= jIntVal vz]

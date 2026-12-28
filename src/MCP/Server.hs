@@ -368,7 +368,7 @@ stepToNextState allowSkip sess0 g0 prevEv = go 0 sess0 g0 prevEv [] []
             then
               let evSummary = serializeEvent eu
                   snaps' = if isSaveLoad then snaps else (eu, wn) : snaps
-                  sessLogged = sess' { sessWorld = wn { debugMessage = "Clock(auto)" : debugMessage wn } }
+                  sessLogged = sess' { sessWorld = appendDebugMessage "Clock(auto)" wn }
               in go (steps + 1) sessLogged (nextFn Clock) eu (evSummary : acc) snaps'
             else
               return (sess', reverse acc, reverse snaps)
@@ -379,7 +379,7 @@ applyGameInput sess inp =
     then return (sess, [], [])
     else
       let w0 = sessWorld sess
-          w1 = w0 { debugMessage = show inp : debugMessage w0 }
+          w1 = appendDebugMessage (show inp) w0
           sess1 = sess { sessWorld = w1, sessInputLog = sessInputLog sess ++ [inp] }
           nextG = sessNextFn sess inp
       in stepToNextState True sess1 nextG (sessCurrentEvent sess)
@@ -1022,7 +1022,7 @@ dispatchTool stRef name args = case name of
             then return (cur, reverse acc)
             else do
               let w0 = sessWorld cur
-                  w1 = w0 { debugMessage = "Clock" : debugMessage w0 }
+                  w1 = appendDebugMessage "Clock" w0
                   cur1 = cur { sessWorld = w1, sessInputLog = sessInputLog cur ++ [Clock] }
               (cur', _, _) <- stepToNextState False cur1 (sessNextFn cur Clock) (sessCurrentEvent cur)
               go (n - 1) cur' (serializeEvent (sessCurrentEvent cur') : acc)
@@ -1291,9 +1291,7 @@ dispatchTool stRef name args = case name of
           then return (toolErr "Flag index must be >= 0.")
           else
             let w = sessWorld sess
-                flags = eventFlags w
-                flags' = take idx flags ++ [val] ++ drop (idx + 1) flags
-                w' = w { eventFlags = flags' }
+                w' = setEventFlag idx val w
             in do
               updateSession stRef (sess { sessWorld = w' })
               return (toolOk (JObj ["index" .= jIntVal idx, "value" .= jIntVal val]))

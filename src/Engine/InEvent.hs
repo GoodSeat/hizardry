@@ -308,10 +308,9 @@ doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle dismissBa
         updateCharacterWith cid (Chara.removeTitle tEn . Chara.removeTitle tJp)
 
     doEvent' (Ev.ChangeEventFlag idx f) next = GameAuto $ do
-        efs <- eventFlags <$> world
         map <- formulaMapP
         n   <- evalWith map f
-        modify $ \w -> w { eventFlags = take idx efs ++ [n] ++ drop (idx + 1) efs }
+        modify (setEventFlag idx n)
         run $ next isHidden
 
     doEvent' (Ev.ChangeLeader pos) next = next isHidden --MEMO:this event has no mean in this timing.

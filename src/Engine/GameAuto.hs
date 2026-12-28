@@ -293,7 +293,7 @@ runGameEWithRec initRec ei render cmd updateBackupList saving loading s = runGam
             render eu wn
 
             i <- cmd itype
-            let w'' = wn { debugMessage = show i : debugMessage wn }
+            let w'' = appendDebugMessage (show i) wn
             runGame' needUpdateBackupList mRec' eu w'' (next' i)
 
 loadGame :: [Input]
@@ -370,11 +370,11 @@ stepGameRecover s w g mRec = case stepGameEither s w g of
     in case mRec of
          Just rec ->
            let restore = GameAuto $ return (recEvent rec, recNext rec)
-               wBack   = (recWorld rec) { debugMessage = ("[Error] " ++ msg) : debugMessage (recWorld rec) }
+               wBack   = appendDebugMessage ("[Error] " ++ msg) (recWorld rec)
            in (message errMsg, wBack, const restore, True)
          Nothing ->
            let fallback = scenarioHome s
-               wBack    = w { debugMessage = ("[Error] " ++ msg) : debugMessage w }
+               wBack    = appendDebugMessage ("[Error] " ++ msg) w
            in (message errMsg, wBack, const fallback, True)
 
 stepGame :: Scenario
