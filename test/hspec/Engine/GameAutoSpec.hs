@@ -179,3 +179,18 @@ spec = describe "Engine.GameAuto runtime error recovery" $ do
       rendered !! 3 `shouldBe` "Battle Menu"
       -- World rolled back to pre-animation globalTime = 10
       globalTime wFinal `shouldBe` 10
+
+  describe "GameAuto Functor and Applicative instances" $ do
+    it "maps outputs across transitions via Functor and zips step-by-step via Applicative" $ do
+      let counter :: Int -> GameAuto Int Int
+          counter n = GameAuto $ return (n, \delta -> counter (n + delta))
+          stepA :: World -> GameAuto Int a -> [Int] -> [a]
+          stepA _ _ [] = []
+          stepA w g (x:xs) = case runGameState testScenario w (run g) of
+            (Right (o, nxt), w') -> o : stepA w' (nxt x) xs
+            (Left err, _)        -> error err
+          w0 = mkWorld ENG
+          doubled = fmap (* 2) (counter 1)
+          summed  = (+) <$> counter 10 <*> pure 5
+      stepA w0 doubled [1, 2, 3] `shouldBe` [2, 4, 8]
+      stepA w0 summed  [1, 2, 3] `shouldBe` [15, 16, 18]

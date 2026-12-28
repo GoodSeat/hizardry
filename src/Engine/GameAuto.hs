@@ -218,7 +218,11 @@ type GameState o = ExceptT String (StateT World (Reader Scenario)) o
 runGameState :: Scenario -> World -> GameState a -> (Either String a, World)
 runGameState s w g = runReader (runStateT (runExceptT g) w) s
 
--- | Automaton used in Game.
+-- | Automaton used in Game (effectful Moore machine over 'GameState').
+--   Intentionally provides 'Functor' and 'Applicative' only; state-machine
+--   sequencing uses explicit continuation passing (@next :: GameMachine@)
+--   because a naive @(>>=)@ over effectful Moore machines violates the
+--   monad laws.
 newtype GameAuto i o = GameAuto { run :: GameState (o, i -> GameAuto i o) }
 
 instance Functor (GameAuto i) where
@@ -232,13 +236,6 @@ instance Applicative (GameAuto i) where
         (f, next_f) <- sf
         (x, next_x) <- sx
         return (f x, \i -> next_f i <*> next_x i)
-
-instance Monad (GameAuto i) where
-    (GameAuto m) >>= k = GameAuto $ do
-        (a, m') <- m
-        let (GameAuto next_m) = k a
-        (b, _) <- next_m
-        return (b, \i -> m' i >>= k)
       
 -- | GameMachine by Automaton.
 type GameMachine = GameAuto Input Event
