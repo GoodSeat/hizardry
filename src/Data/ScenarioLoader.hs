@@ -246,11 +246,11 @@ varsBaseChara = Set.fromList
 
 varsActor :: Set.Set String
 varsActor = Set.fromList
-  ["lv", "hp", "maxhp", "ac", "str", "iq", "pie", "vit", "agi", "luc"]
+  ["lv", "hp", "maxhp", "ac", "str", "iq", "pie", "vit", "agi", "luk"]
 
 varsChara :: Set.Set String
 varsChara = Set.union varsBaseChara $ Set.fromList
-  ["ac", "str", "iq", "pie", "vit", "agi", "luc"]
+  ["ac", "str", "iq", "pie", "vit", "agi", "luk"]
 
 varsSO :: Set.Set String
 varsSO = Set.union varsChara (Set.map ("o." ++) varsChara)
@@ -302,7 +302,7 @@ validateSpellEffectAndTarget ctx tgt eff places evDB = concat
       Spell.ChangeParam ad _ _ ->
         concatMap (\(nm, f) -> checkFormulaVars (ctx ++ " ChangeParam." ++ nm) (`Set.member` varsSO) f)
           [ ("str", adStrength ad), ("iq", adIq ad), ("pie", adPiety ad)
-          , ("vit", adVitality ad), ("agi", adAgility ad), ("luc", adLuck ad), ("ac", adAC ad)
+          , ("vit", adVitality ad), ("agi", adAgility ad), ("luk", adLuck ad), ("ac", adAC ad)
           ]
       Spell.AddStatusError entries ->
         [ ctx ++ " uses AddStatusError effect with non-opponent target " ++ show tgt | not (isOpponentTarget tgt) ]

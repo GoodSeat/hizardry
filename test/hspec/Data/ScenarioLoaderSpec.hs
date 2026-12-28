@@ -247,21 +247,27 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
           Map.size (enemies (loadedScenario ls)) `shouldBe` 115
 
   describe "Enhanced Scenario Validator (formulas, spell constraints, all ID refs)" $ do
-    it "detects unknown variables (e.g. luk vs luc) and out-of-range evf in ScenarioFormulas" $ do
+    it "accepts unified 'luk' variable and detects unknown variables (e.g. 'luc') and out-of-range evf in ScenarioFormulas" $ do
       res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/mini_crypt"
       case res of
         Left err -> expectationFailure err
         Right ls -> do
           let s0 = loadedScenario ls
               iw = loadedInitWorld ls
-              sBad = s0
+              sGood = s0
                 { scenarioFormulas = (scenarioFormulas s0)
                     { invokeTrapDisarmProb = parse' "max(5, 70 - agi * 2 - luk)"
+                    }
+                }
+          validateScenarioData sGood iw `shouldBe` []
+          let sBad = s0
+                { scenarioFormulas = (scenarioFormulas s0)
+                    { invokeTrapDisarmProb = parse' "max(5, 70 - agi * 2 - luc)"
                     , fleeSucceedProb = parse' "evf.100 * 10"
                     }
                 }
               ws = validateScenarioData sBad iw
-          ws `shouldSatisfy` any ("luk" `isInfixOf`)
+          ws `shouldSatisfy` any ("luc" `isInfixOf`)
           ws `shouldSatisfy` any ("evf.100" `isInfixOf`)
 
     it "detects invalid spell level, effect x target mismatches, InCamp incompatibility, and missing event ref" $ do

@@ -628,7 +628,7 @@ toParamChange s o ad = do
     pie <- evalWith m (adPiety    ad)
     vit <- evalWith m (adVitality ad)
     agi <- evalWith m (adAgility  ad)
-    luc <- evalWith m (adLuck     ad)
+    luk <- evalWith m (adLuck     ad)
     ac  <- evalWith m (adAC       ad)
     return $ ParamChange {
         deltaParam = Parameter {
@@ -637,7 +637,7 @@ toParamChange s o ad = do
         , piety    = pie 
         , vitality = vit 
         , agility  = agi 
-        , luck     = luc 
+        , luck     = luk 
         }
         , deltaAC = ac
         , effectName = adName ad
@@ -664,14 +664,14 @@ addParamToMap prefix s m = do
     pie <- piety    <$> paramOf s
     vit <- vitality <$> paramOf s
     agi <- agility  <$> paramOf s
-    luc <- luck     <$> paramOf s
+    luk <- luck     <$> paramOf s
     return $ insert (prefix ++ "ac" ) ac
            . insert (prefix ++ "str") str
            . insert (prefix ++ "iq" ) iq
            . insert (prefix ++ "pie") pie
            . insert (prefix ++ "vit") vit
            . insert (prefix ++ "agi") agi
-           . insert (prefix ++ "luc") luc
+           . insert (prefix ++ "luk") luk
            $ m
 
 addParamToMapBase :: String -> TargetSO -> Map String Int -> GameState (Map String Int)

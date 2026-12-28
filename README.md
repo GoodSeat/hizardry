@@ -3,7 +3,7 @@
 # hizardry
 
 Haskell 製のクラシック・ダンジョン RPG エンジン（Wizardry ライク）です。  
-CUI（端末アスキーアート）・2D GUI（クラシック2Dパース）・**3D GUI（WebGL 滑らか移動・回転）** の3モードに対応し、コンパイル不要で外部シナリオ（平文ディレクトリ / 暗号化 `.hizpack` アーカイブ）を読み込んで遊べます。
+CUI（端末アスキーアート）・2D GUI（クラシック2Dパース）・**3D GUI（WebGL 滑らか移動・回転）** の3モードに対応し、コンパイル不要で外部シナリオ（平文ディレクトリ / 難読化 `.hizpack` アーカイブ）を読み込んで遊べます。
 
 ---
 
@@ -11,7 +11,7 @@ CUI（端末アスキーアート）・2D GUI（クラシック2Dパース）・
 
 - **マルチ UI・マルチ入力**: CUI 端末版・2D GUI 版・WebGL 3D GUI 版を共通の Haskell ゲームコア（`GameAuto Input Event`）で駆動。キー直押し・カーソル選択（矢印＋Enter）・マウスクリックに対応。
 - **外部シナリオ対応（コンパイル不要）**: JSON ファイル群で種族・職業・呪文・アイテム・敵・迷宮（有限マップ＋動的フラグ変化＋無限プロシージャル階層）・イベントを宣言的に定義可能。
-- **ネタバレ防止の暗号化配布 (`.hizpack`)**: シナリオ定義と画像・音声・AA 素材を 1 ファイルの暗号化アーカイブ（改ざん検知 MAC 付き）にまとめてそのまま起動可能。
+- **ネタバレ防止のパック配布 (`.hizpack`)**: シナリオ定義と画像・音声・AA 素材を 1 ファイルの軽量難読化アーカイブ（破損・鍵違い検知チェックサム付き）にまとめてそのまま起動可能。※暗号学的な強秘匿ではなく、通常のテキスト閲覧等によるネタバレ防止を目的とした軽量難読化フォーマットです。
 - **1-ID 共通の素材配置規約**: `pic: 1332` と 1 か所指定するだけで、CUI では AA（`.txt` / 組み込みAA）、GUI では画像ファイル（`.png` / `.jpg` / `.webp`）へ自動切替。
 - **後方互換性のある JSON セーブ**: 種族・職業・アイテム・呪文を ID 参照で保存し、スキーマバージョン管理・疎なフラグ保存・アトミック書き込みに対応。
 - **MCP サーバー内蔵 (`hizardry-mcp`)**: AI エージェントによる自動テストプレイ・バランス検証・シナリオ制作支援に対応。
@@ -30,10 +30,10 @@ chcp 65001 | stack test
 ### CUI 版の起動
 
 ```powershell
-# 内蔵シナリオ1（『忘却の星鐘』）を起動
+# 既定シナリオ（scenarios/echoes_of_the_endless『忘却の星鐘』）を起動
 stack exec -- hizardry-exe
 
-# 外部シナリオ（平文ディレクトリ または .hizpack）を起動
+# 任意のシナリオ（平文ディレクトリ または .hizpack）を起動
 stack exec -- hizardry-exe -- --scenario scenarios/mini_crypt
 stack exec -- hizardry-exe -- --scenario my_scenario.hizpack
 ```
@@ -50,7 +50,7 @@ node web/server.js
 オプション：
 - `--port 8780`: 待ち受けポート指定
 - `--scenario scenarios/mini_crypt`: 起動時の既定シナリオ指定
-- `--key <secret>`: 独自鍵で暗号化された `.hizpack` を開く場合
+- `--key <secret>`: 独自キーでパック化された `.hizpack` を開く場合
 
 ### シナリオ制作・配布用 CLI コマンド
 
@@ -58,10 +58,10 @@ node web/server.js
 # シナリオ定義の整合性チェック（ID参照漏れ等の警告表示）
 stack exec -- hizardry-exe -- --validate scenarios/mini_crypt
 
-# ネタバレ防止の暗号化 .hizpack アーカイブを生成（JSON・AA・画像・音声を一括梱包）
+# ネタバレ防止の難読化 .hizpack アーカイブを生成（JSON・AA・画像・音声を一括梱包）
 stack exec -- hizardry-exe -- --pack scenarios/mini_crypt mini_crypt.hizpack
 
-# 任意の暗号鍵を指定してパック化する場合
+# 任意の独自キーを指定してパック化する場合
 stack exec -- hizardry-exe -- --pack scenarios/mini_crypt mini_crypt.hizpack my-custom-key
 ```
 
@@ -110,7 +110,7 @@ scenarios/<シナリオ名>/
 
 #### 自動解決の優先順位
 
-- **GUI モード（2D / 将来3D）**:
+- **GUI モード（2D / 3D）**:
   1. `scenarios/<name>/pictures/<id>.(png|webp|jpg|jpeg)`（`.hizpack` 内同梱も可）
   2. `res/pictures/<id>.(png|webp|jpg|jpeg)`（エンジン標準素材 RTP）
   3. 上記が無ければ **CUI 用 AA に自動フォールバック**
@@ -180,6 +180,9 @@ scenarios/<シナリオ名>/
     "fleeSucceedProb": "min(85, max(15, 40 + (partyLvSum - enemyLvSum) * 2))",
     "changeAlignmentProb": "15"
   },
+  "innPlans": [
+    { "key": "a", "name": { "en": "The Stables", "jp": "馬小屋" }, "healPerWeek": 0, "costPerWeek": 0, "daysPerTick": 1 }
+  ],
   "shopItems": { "1": 10, "2": 5 },
   "initialParty": [],
   "initialTavernMembers": [1, 2, 3],
@@ -188,14 +191,15 @@ scenarios/<シナリオ名>/
 ```
 
 - **Capability Negotiation**: `capabilities.uiModes` に `["cui"]` のみ指定すると、CUI 専用ギミック（AA 合成など）を持つシナリオとして GUI 側でも自動的に CUI ビューへロックされます。
+- **`formulas` / `innPlans`**: 上記4式に加え、寺院蘇生確率・祈祷料（`templeResurrectDeadProb`, `templeResurrectAshProb`, `templeFeeDead`, `templeFeeAsh`, `templeFeeStoned`, `templeFeeParalysis`）、先制・隠れる・イニシアチブ・STR 補正（`partySurpriseProb`, `enemySurpriseProb`, `hideSucceedProb`, `initiativeFormula`, `strHitBonus`, `strDamageBonus`）、宿屋プラン（`innPlans`）をすべて任意で上書きできます（省略時は原作準拠の既定値が使われます）。
 
 #### 4.2 `races.json` / `jobs.json`
 - **`races.json`**: `id`, `name` (`{ "en": "...", "jp": "..." }`), `baseParam` (`str/iq/pie/vit/agi/luk`), `maxParam`, `resistError`（状態異常耐性マップ）, `vsEffectLabels`
 - **`jobs.json`**: `id`, `name`, `shortName`, `alignments` (`["G","N","E"]`), `needParam`, `hpFormula`, `mpFormula`（`mage`/`priest` 各 7 段階の式）, `learningSpells`（レベル別習得呪文ID）, `expTable`, `attackCountFormula`, `hitBonusFormula`, `acBonusFormula`, `inspectTrapFormula`, `disarmTrapFormula`, `identifyItemFormula`, `battleCommands`
 
 #### 4.3 `spells.json` / `items.json`
-- **`spells.json`**: `id`, `name`, `kind` (`"M"` or `"P"`), `lv` (`1..7`), `target` (`"EnemySingle"`, `"EnemyGroup"`, `"EnemyAll"`, `"FriendSingle"`, `"FriendAll"`, `"Party"`, `"Self"` 等), `effect`（`Damage`, `Heal`, `AddStatusError`, `CureStatusError`, `ChangeAC`, `Light`, `Dumapic`, `Teleport`, `AsEvent` 等）, `enableIn` (`["InCamp","InBattle"]`), `attrLabels`, `information`
-- **`items.json`**: `id`, `name`, `nameUndetermined`, `itemType` (`"Equip"` / `"Tool"`), `equipPart` (`"Weapon"`, `"Armor"`, `"Shield"`, `"Helm"`, `"Glove"`, `"Accessory"`), `equipJobs`, `equipAlignments`, `cursed`, `valueInShop`, `damageFormula`, `attackCount`, `ac`, `hitBonus`, `useEffect` (`EqSpell` / `Happens`), `specialEffect`, `description`, `picture` (`PictureID` または `PictureInf`)
+- **`spells.json`**: `id`, `name`, `kind` (`"M"` or `"P"`), `lv` (`1..7`), `target` (`"OpponentSingle"`, `"OpponentGroup"`, `"OpponentAll"`, `"AllyOwn"`, `"AllySingle"`, `"AllyGroup"`, `"AllyAll"`, `"Party"`), `effect`（`kind`: `"Damage"`, `"Cure"`, `"Resurrection"`, `"ChangeParam"`, `"AddStatusError"`, `"AddLight"`, `"CheckLocation"`, `"MoveLocation"`, `"IdentifyTrap"`, `"Event"`）, `enableIn` (`["InCamp","InCastle","InBattle"]`), `attrLabels`, `information`
+- **`items.json`**: `id`, `name`, `nameUndetermined`, `itemType` (`"Equip"` / `"Misc"`), `equip`（`part`: `"Weapon"`, `"Armor"`, `"Shield"`, `"Helm"`, `"Gauntlet"`, `"Accessory"` 等）, `enableToEquip`, `enableToUse`, `attributes`（`"Cursed"`, `"CantDrop"` 等）, `valueInShop`, `itemLv`, `usingEffect` / `spEffect`（`kind`: `"EqSpell"` / `"Happens"`）, `description`, `picture` (`PictureID` または `PictureInf`)
 
 #### 4.4 `enemies.json`
 ```json
@@ -341,7 +345,6 @@ powershell -ExecutionPolicy Bypass -File tools/import-torio-pictures.ps1
 
 - セーブデータは `savedata/` 配下に **JSON 形式（`schemaVersion: 1`）** でアトミック保存（`.tmp` 書き出し → リネーム）されます。
 - キャラクターの種族・職業・アイテム・呪文は ID のみ保存し、ロード時にシナリオの最新定義から解決するため、シナリオ修正後も既存セーブを読み込めます。
-- 旧形式のテキストセーブ（`### randomGen ###`）も自動でフォールバック読み込み可能です。
 
 ---
 
@@ -385,7 +388,7 @@ MCP 経由で AI が操作している画面・入力ログ・戦闘メッセー
 |---|---|---|
 | **シナリオ制作・管理** | `list_scenarios` | 利用可能なシナリオ一覧（`scenarios/` 配下のディレクトリ・`.hizpack`）を取得 |
 | | `validate_scenario` | 指定シナリオをディスクから読み込み、構文エラーや ID 参照漏れ（warnings）を即時検証 |
-| | `pack_scenario` | 平文シナリオディレクトリ（JSON・AA・画像・テクスチャ・音声）を暗号化 `.hizpack` へ一括梱包 |
+| | `pack_scenario` | 平文シナリオディレクトリ（JSON・AA・画像・テクスチャ・音声）を難読化 `.hizpack` へ一括梱包 |
 | **セッション・入力** | `start_game` | ゲームをメモリ上で開始／再開（`scenarioPath`, `key` 指定で**ホットリロード・動的切替**、`seed`, `language`, `debugMode`, `autoSkipWait`, `logWaitMode`, `loadFile` 指定可） |
 | | `send_input` | 1キーまたはテキスト入力を送信（`ESC`, `ENTER`, `SPACE`, `CLOCK` 特殊名対応） |
 | | `send_inputs` | 入力列を一括送信して最終画面と中間イベント要約を取得 |
@@ -408,7 +411,7 @@ MCP 経由で AI が操作している画面・入力ログ・戦闘メッセー
 
 ## お好みの AI を使ったシナリオ作成手順（Wizツクール・ワークフロー）
 
-コンパイル不要で、AI と会話しながらオリジナルシナリオの設計・実装・テストプレイ・暗号化配布まで完結できます。
+コンパイル不要で、AI と会話しながらオリジナルシナリオの設計・実装・テストプレイ・`.hizpack` 配布まで完結できます。
 
 ### Step 1: テンプレートをコピーして自分のシナリオフォルダを作る
 
@@ -452,7 +455,7 @@ stack exec -- hizardry-exe -- --validate scenarios/my_dungeon
 
 `node web/server.js` を起動して `http://127.0.0.1:8780/` の「シナリオ切替」から `my_dungeon` を選び、3D GUI / 2D GUI / CUI のすべてで動作を確認できます。
 
-### Step 6: ネタバレ防止の `.hizpack` に暗号化して配布する
+### Step 6: ネタバレ防止の `.hizpack` にパック化して配布する
 
 MCP ツール `pack_scenario(sourceDir: "scenarios/my_dungeon", outputPath: "scenarios/my_dungeon.hizpack")`、または以下の CLI コマンドで書き出します：
 
@@ -460,5 +463,5 @@ MCP ツール `pack_scenario(sourceDir: "scenarios/my_dungeon", outputPath: "sce
 stack exec -- hizardry-exe -- --pack scenarios/my_dungeon my_dungeon.hizpack
 ```
 
-JSON・AA・画像・迷宮テクスチャ・音声がすべて 1 ファイルの暗号化アーカイブ（改ざん検知付き）にまとまります。配布先のプレイヤーは `scenarios/` に `my_dungeon.hizpack` を置くだけで、ネタバレを覗かれることなくそのまま遊べます。
+JSON・AA・画像・迷宮テクスチャ・音声がすべて 1 ファイルの軽量難読化アーカイブ（破損・鍵違い検知チェックサム付き）にまとまります。配布先のプレイヤーは `scenarios/` に `my_dungeon.hizpack` を置くだけで、通常のテキスト閲覧によるネタバレを避けつつそのまま遊べます（暗号学的な強秘匿ではなく、カジュアルなネタバレ防止を目的としています）。
 

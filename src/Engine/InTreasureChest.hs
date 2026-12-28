@@ -218,7 +218,7 @@ effectTrap i Enemy.GasBomb = do
     forM_ ps $ \i -> do
       c   <- characterByID i
       m   <- formulaMapC c
-      hit <- happens =<< evalWith m (parse' "100*(20-luc)/20")
+      hit <- happens =<< evalWith m (parse' "100*(20-luk)/20")
       when hit $ updateCharacterWith i (addPoison 1)
     return (EnJp "Ooops!! Gas Bomb!!" "おおっと！！ ガス爆弾だ！！", Nothing, True)
 effectTrap i Enemy.CrossbowBolt = do
