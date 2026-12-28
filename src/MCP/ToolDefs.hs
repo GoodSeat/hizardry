@@ -1,0 +1,208 @@
+module MCP.ToolDefs
+  ( toolDefinitions
+  ) where
+
+import PreludeL
+import MCP.Json
+
+-- ==========================================================================
+-- Tool Definitions
+-- ==========================================================================
+
+prop :: String -> String -> String -> (String, JValue)
+prop name typ desc = name .= JObj ["type" .= JStr typ, "description" .= JStr desc]
+
+toolDef :: String -> String -> [(String, JValue)] -> [String] -> JValue
+toolDef name desc props req = JObj
+  [ "name"        .= JStr name
+  , "description" .= JStr desc
+  , "inputSchema" .= JObj
+      [ "type"       .= JStr "object"
+      , "properties" .= JObj props
+      , "required"   .= jStrList req
+      ]
+  ]
+
+toolDefinitions :: JValue
+toolDefinitions = JArr
+  [ toolDef "list_scenarios"
+      "List available scenarios (plain directories and encrypted .hizpack archives under scenarios/, defaulting to scenarios/echoes_of_the_endless)."
+      []
+      []
+  , toolDef "validate_scenario"
+      "Load and validate an external scenario pack (plain directory or .hizpack) from disk, reporting any parse errors or broken ID references."
+      [ prop "path" "string" "Path to scenario directory (e.g. 'scenarios/my_dungeon') or .hizpack file."
+      , prop "key"  "string" "Optional encryption key for custom-keyed .hizpack files."
+      ]
+      ["path"]
+  , toolDef "pack_scenario"
+      "Package a plain external scenario directory (JSON, ASCII art, images, textures, audio) into a spoiler-free encrypted .hizpack archive."
+      [ prop "sourceDir"  "string" "Source scenario directory (e.g. 'scenarios/my_dungeon')."
+      , prop "outputPath" "string" "Destination .hizpack file path (e.g. 'scenarios/my_dungeon.hizpack')."
+      , prop "key"        "string" "Optional custom encryption key (defaults to engine standard pack key)."
+      ]
+      ["sourceDir", "outputPath"]
+  , toolDef "start_game"
+      "Start or restart a Hizardry game session in memory, hot-reloading the scenario pack from disk without restarting MCP."
+      [ prop "scenarioPath" "string"  "Optional path to scenario dir or .hizpack (hot-reloads from disk!). Omit or pass '' / 'builtin' for default scenario (scenarios/echoes_of_the_endless)."
+      , prop "key"          "string"  "Optional encryption key when loading a custom-keyed .hizpack."
+      , prop "seed"         "integer" "Optional RNG seed for deterministic playtesting."
+      , prop "language"     "string"  "UI language: 'JPN' or 'ENG'."
+      , prop "debugMode"    "boolean" "Enable debugMode (default true)."
+      , prop "autoSkipWait" "boolean" "Automatically advance WaitClock events until player input is needed (default true)."
+      , prop "logWaitMode"  "string"  "Live viewer WaitClock logging mode: 'messages' (default, deduplicated completed messages), 'all' (every frame including typewriter), or 'off'."
+      , prop "loadFile"     "string"  "Optional save file path to load as initial world state."
+      ]
+      []
+  , toolDef "send_input"
+      "Send a single key or text input to the active game session and return the updated screen and event."
+      [ prop "input" "string"  "Key or text to send. Special names: 'ESC', 'ENTER', 'SPACE', 'CLOCK'."
+      , prop "raw"   "boolean" "If true, send the exact string as Key without special-name translation."
+      ]
+      ["input"]
+  , toolDef "send_inputs"
+      "Send a sequence of inputs in order (useful for fast navigation or batch testing) and return the final screen plus event summaries."
+      [ "inputs" .= JObj
+          [ "type" .= JStr "array"
+          , "items" .= JObj ["type" .= JStr "string"]
+          , "description" .= JStr "Sequence of inputs (same format as send_input)."
+          ]
+      , prop "raw" "boolean" "If true, treat each entry as a literal Key string."
+      ]
+      ["inputs"]
+  , toolDef "advance_clock"
+      "Send Clock events explicitly to step through timed messages or animations."
+      [ prop "steps" "integer" "Number of Clock ticks to advance (default 1, max 200)."
+      ]
+      []
+  , toolDef "get_screen"
+      "Render the current game screen as plain UTF-8 text (no ANSI codes) alongside structured Event metadata."
+      []
+      []
+  , toolDef "get_state"
+      "Return structured JSON of the full World state: place, party stats/items/spells, battle enemies, flags, shop stock, options."
+      []
+      []
+  , toolDef "get_maze_info"
+      "Inspect a maze floor: ASCII map, dimensions, event tiles, encounter tiles, and room battle tiles."
+      [ prop "z" "integer" "Floor index (0 = B1F, 1 = B2F, ...). Defaults to current floor or 0."
+      ]
+      []
+  , toolDef "inspect_database"
+      "Inspect immutable scenario definitions for balance analysis and tuning."
+      [ prop "category" "string"  "One of: summary, formulas, enemies, items, spells, jobs, races."
+      , prop "id"       "integer" "Optional numeric ID to fetch a single enemy, item, or spell."
+      ]
+      ["category"]
+  , toolDef "save_snapshot"
+      "Save the current in-memory session (including automaton continuation and RNG state) under a name for rollback or A/B testing."
+      [ prop "name" "string" "Snapshot name."
+      ]
+      ["name"]
+  , toolDef "load_snapshot"
+      "Restore a previously saved in-memory snapshot."
+      [ prop "name" "string" "Snapshot name."
+      ]
+      ["name"]
+  , toolDef "list_snapshots"
+      "List all saved in-memory snapshot names."
+      []
+      []
+  , toolDef "save_to_file"
+      "Write the current World state to a standard Hizardry save file."
+      [ prop "path" "string" "Destination file path."
+      ]
+      ["path"]
+  , toolDef "load_from_file"
+      "Load a World state from a standard Hizardry save file and restart at Castle or Edge of Town."
+      [ prop "path" "string" "Source file path."
+      ]
+      ["path"]
+  , toolDef "get_input_log"
+      "Return the recorded input sequence for the current session for bug reproduction or regression testing."
+      []
+      []
+  , toolDef "replay_inputs"
+      "Restart a new game with a given seed and replay an input list to reproduce a state or test a scenario change."
+      [ prop "seed"         "integer" "RNG seed for the replay."
+      , prop "language"     "string"  "Optional UI language: 'JPN' or 'ENG'."
+      , prop "debugMode"    "boolean" "Optional debugMode flag."
+      , "inputs" .= JObj
+          [ "type" .= JStr "array"
+          , "items" .= JObj ["type" .= JStr "string"]
+          , "description" .= JStr "Input sequence to replay."
+          ]
+      ]
+      ["seed", "inputs"]
+  , toolDef "teleport"
+      "Jump directly to Castle, Edge of Town, or a maze coordinate with synchronized automaton state (for testing/tuning)."
+      [ prop "destination" "string"  "Optional: 'castle', 'edge_of_town', or 'maze' (default 'maze' if x/y/z given)."
+      , prop "x"           "integer" "Maze X coordinate."
+      , prop "y"           "integer" "Maze Y coordinate."
+      , prop "z"           "integer" "Maze floor index (0 = B1F)."
+      , prop "direction"   "string"  "Facing direction: 'N', 'E', 'S', or 'W' (default 'N')."
+      ]
+      []
+  , toolDef "start_battle"
+      "Force an encounter with a specific EnemyID (useful for combat balance testing and drop verification)."
+      [ prop "enemyId"      "integer" "Enemy ID to encounter."
+      , prop "isRoomBattle" "boolean" "Whether this counts as a room battle (default false)."
+      ]
+      ["enemyId"]
+  , toolDef "update_character"
+      "Directly modify a character's stats, HP, MP, gold, exp, level, status errors, or full heal (for testing/tuning)."
+      [ prop "characterId"     "integer" "Target CharacterID."
+      , prop "hp"              "integer" "Set HP."
+      , prop "maxhp"           "integer" "Set MaxHP."
+      , prop "gold"            "integer" "Set gold."
+      , prop "exp"             "integer" "Set experience points."
+      , prop "lv"              "integer" "Set level."
+      , prop "age"             "integer" "Set age."
+      , prop "fullHeal"        "boolean" "If true, restore HP to MaxHP, MP to MaxMP, and clear status errors."
+      , prop "clearStatus"     "boolean" "If true, clear all status errors."
+      , prop "str"             "integer" "Set strength."
+      , prop "iq"              "integer" "Set I.Q."
+      , prop "pie"             "integer" "Set piety."
+      , prop "vit"             "integer" "Set vitality."
+      , prop "agi"             "integer" "Set agility."
+      , prop "luk"             "integer" "Set luck."
+      ]
+      ["characterId"]
+  , toolDef "give_item"
+      "Give an item to a character (respecting or checking the 10-item limit)."
+      [ prop "characterId" "integer" "Target CharacterID."
+      , prop "itemId"      "integer" "ItemID to grant."
+      , prop "identified"  "boolean" "Whether the item is identified (default true)."
+      ]
+      ["characterId", "itemId"]
+  , toolDef "remove_item"
+      "Remove an item from a character by 0-based inventory index."
+      [ prop "characterId" "integer" "Target CharacterID."
+      , prop "index"       "integer" "0-based inventory index."
+      ]
+      ["characterId", "index"]
+  , toolDef "set_event_flag"
+      "Set a global scenario event flag value by index."
+      [ prop "index" "integer" "Flag index (>= 0)."
+      , prop "value" "integer" "New integer value."
+      ]
+      ["index", "value"]
+  , toolDef "set_option"
+      "Adjust WorldOption / debug flags on the active session."
+      [ prop "language"         "string"  "'JPN' or 'ENG'."
+      , prop "minimapType"      "string"  "'Disable', 'Normal', or 'AlwaysN'."
+      , prop "hpHealType"       "string"  "'Classic', 'CureWhenInn', or 'CureWhenReturnCastle'."
+      , prop "ignoreAlignment"  "boolean" "Allow mixing Good and Evil in party."
+      , prop "waitTimeInBattle" "integer" "Battle message wait time in ms (0 = wait for key)."
+      , prop "debugMode"        "boolean" "Toggle debugMode."
+      , prop "autoSkipWait"     "boolean" "Toggle automatic WaitClock skipping in MCP."
+      , prop "logWaitMode"      "string"  "Live viewer WaitClock logging mode: 'messages', 'all', or 'off'."
+      ]
+      []
+  , toolDef "set_random_seed"
+      "Replace the current World's RNG seed for controlled probability testing."
+      [ prop "seed" "integer" "New integer RNG seed."
+      ]
+      ["seed"]
+  ]
+
