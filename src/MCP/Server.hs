@@ -32,20 +32,31 @@ import qualified Data.Enemies as Enemy
 import qualified Data.Items as Item
 import Data.Maze (Position (..))
 import qualified Data.Maze as Maze
+import Data.Manifest (AssetManifest, emptyAssetManifest)
 import Data.PlayEvent
 import Data.Primitive
 import Data.SaveData (saveWorldJson, loadWorldJson)
 import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath, resolveScenarioPic)
-import Data.ScenarioPack (defaultPackKey, packDirectoryToHizpack)
+import Data.ScenarioPack (PackStore, defaultPackKey, packDirectoryToHizpack)
 import Data.World
 import Engine.GameAuto (GameMachine, Scenario (..), nextInputType, stepGame)
 import qualified Engine.GameAuto as GA
 import Engine.InCastle (inCastle)
 import Engine.InEdgeOfTown (inEdgeOfTown)
 import Engine.InMaze (encountEnemy, enterWithoutEncount)
+import Engine.Utils (acOf)
 import MCP.Json
 import MCP.LiveLog
 import MCP.Serialize
+import UI.Bridge
+  ( buildMazeViewJson
+  , probeFilterOffset
+  , renderPicAscii
+  , resolveAssetUrl
+  , resolvePictureImageUrl
+  , resolvePlaceBackground
+  , serializeEnemyVisuals
+  )
 
 -- ==========================================================================
 -- Configuration & Session State
@@ -62,19 +73,21 @@ data McpConfig = McpConfig
   }
 
 data GameSession = GameSession
-  { sessScenario     :: !Scenario
-  , sessScenarioPath :: !(Maybe FilePath)
-  , sessPicOf        :: !(Maybe PictureInf -> Craphic)
-  , sessWorld        :: !World
-  , sessMachine      :: !GameMachine
-  , sessLastEvent    :: !Event
-  , sessCurrentEvent :: !Event
-  , sessNextFn       :: !(Input -> GameMachine)
-  , sessAutoSkipWait :: !Bool
-  , sessLogWaitMode  :: !String -- ^ "off" | "messages" | "all"
-  , sessInputLog     :: ![Input]
-  , sessExited       :: !Bool
-  , sessVirtualSlots :: !(Map.Map Int World)
+  { sessScenario      :: !Scenario
+  , sessScenarioPath  :: !(Maybe FilePath)
+  , sessAssetManifest :: !AssetManifest
+  , sessPackStore     :: !(Maybe PackStore)
+  , sessPicOf         :: !(Maybe PictureInf -> Craphic)
+  , sessWorld         :: !World
+  , sessMachine       :: !GameMachine
+  , sessLastEvent     :: !Event
+  , sessCurrentEvent  :: !Event
+  , sessNextFn        :: !(Input -> GameMachine)
+  , sessAutoSkipWait  :: !Bool
+  , sessLogWaitMode   :: !String -- ^ "off" | "messages" | "all"
+  , sessInputLog      :: ![Input]
+  , sessExited        :: !Bool
+  , sessVirtualSlots  :: !(Map.Map Int World)
   }
 
 data ServerState = ServerState
@@ -228,7 +241,7 @@ initNewSession cfg mScPath packKey mSeed mLang dbg autoSkip waitMode mLoadPath =
   eLoaded <- case mScPath of
     Nothing -> do
       (s, iw) <- cfgInitScenario cfg
-      return $ Right (s, iw, maybe mempty (cfgFallbackPic cfg))
+      return $ Right (s, iw, emptyAssetManifest, Nothing, maybe mempty (cfgFallbackPic cfg))
     Just scPath -> do
       res <- loadScenarioFromPath inCastle packKey scPath
       return $ case res of
@@ -236,11 +249,13 @@ initNewSession cfg mScPath packKey mSeed mLang dbg autoSkip waitMode mLoadPath =
         Right ls -> Right
           ( loadedScenario ls
           , loadedInitWorld ls
+          , loadedAssetManifest ls
+          , Just (loadedPackStore ls)
           , resolveScenarioPic (loadedPictureAAs ls) (cfgFallbackPic cfg)
           )
   case eLoaded of
     Left err -> return (Left err)
-    Right (s, iw, picFn) -> do
+    Right (s, iw, am, mStore, picFn) -> do
       seed <- maybe randomIO return mSeed
       let wBase = initWorld iw seed dbg
           wOpt0 = worldOption wBase
@@ -260,19 +275,21 @@ initNewSession cfg mScPath packKey mSeed mLang dbg autoSkip waitMode mLoadPath =
         Right wInit -> do
           let startMachine = if place wInit == InEdgeOfTown then inEdgeOfTown else inCastle
               sess0 = GameSession
-                { sessScenario     = s
-                , sessScenarioPath = mScPath
-                , sessPicOf        = picFn
-                , sessWorld        = wInit
-                , sessMachine      = startMachine
-                , sessLastEvent    = None
-                , sessCurrentEvent = None
-                , sessNextFn       = const startMachine
-                , sessAutoSkipWait = autoSkip
-                , sessLogWaitMode  = normalizeWaitMode waitMode
-                , sessInputLog     = []
-                , sessExited       = False
-                , sessVirtualSlots = Map.empty
+                { sessScenario      = s
+                , sessScenarioPath  = mScPath
+                , sessAssetManifest = am
+                , sessPackStore     = mStore
+                , sessPicOf         = picFn
+                , sessWorld         = wInit
+                , sessMachine       = startMachine
+                , sessLastEvent     = None
+                , sessCurrentEvent  = None
+                , sessNextFn        = const startMachine
+                , sessAutoSkipWait  = autoSkip
+                , sessLogWaitMode   = normalizeWaitMode waitMode
+                , sessInputLog      = []
+                , sessExited        = False
+                , sessVirtualSlots  = Map.empty
                 }
           (sess1, _, _) <- stepToNextState True sess0 startMachine None
           return (Right sess1)
@@ -401,10 +418,11 @@ emitWaitSnapshots stRef _ sess inputLabel snaps = do
         _          -> dedupWaitSnaps snaps
   st <- readIORef stRef
   forM_ selected $ \(ev, w) -> do
-    screenTxt <- renderEventText (sessScenario sess) (sessPicOf sess) ev w
+    (screenTxt, screenSgr) <- renderEventTextAndStyle (sessScenario sess) (sessPicOf sess) ev w
     let evJson = serializeEvent ev
         note   = fromMaybe "" (waitSnapText ev)
-    emitLiveFrame (stLiveLog st) (makeLiveFrameWith sess w ("WAIT:" ++ inputLabel) screenTxt evJson note True)
+    frameJ <- makeLiveFrameWith sess ev w ("WAIT:" ++ inputLabel) screenTxt screenSgr evJson note True
+    emitLiveFrame (stLiveLog st) frameJ
 
 waitSnapText :: Event -> Maybe String
 waitSnapText ev = case ev of
@@ -438,15 +456,18 @@ dedupWaitSnaps = go []
 buildAndLogFrame :: IORef ServerState -> McpConfig -> GameSession -> String -> [JValue] -> [(Event, World)] -> String -> IO JValue
 buildAndLogFrame stRef cfg sess inputLabel intermediates snaps fallbackNote = do
   emitWaitSnapshots stRef cfg sess inputLabel snaps
-  screenTxt <- renderEventText (sessScenario sess) (sessPicOf sess) (sessCurrentEvent sess) (sessWorld sess)
+  let ev = sessCurrentEvent sess
+      w  = sessWorld sess
+  (screenTxt, screenSgr) <- renderEventTextAndStyle (sessScenario sess) (sessPicOf sess) ev w
   st <- readIORef stRef
-  let evJson = serializeEvent (sessCurrentEvent sess)
+  let evJson = serializeEvent ev
       note   = pickNote intermediates fallbackNote
-  emitLiveFrame (stLiveLog st) (makeLiveFrameWith sess (sessWorld sess) inputLabel screenTxt evJson note False)
+  frameJ <- makeLiveFrameWith sess ev w inputLabel screenTxt screenSgr evJson note False
+  emitLiveFrame (stLiveLog st) frameJ
   return $ JObj
     [ "screen"             .= JStr screenTxt
     , "event"              .= evJson
-    , "place"              .= serializePlace (place (sessWorld sess))
+    , "place"              .= serializePlace (place w)
     , "scenarioName"       .= JStr (scenarioName (sessScenario sess))
     , "scenarioPath"       .= jMaybe JStr (sessScenarioPath sess)
     , "exited"             .= JBool (sessExited sess)
@@ -457,11 +478,14 @@ buildAndLogFrame stRef cfg sess inputLabel intermediates snaps fallbackNote = do
 logLiveOnly :: IORef ServerState -> McpConfig -> GameSession -> String -> [JValue] -> [(Event, World)] -> String -> IO ()
 logLiveOnly stRef cfg sess inputLabel intermediates snaps fallbackNote = do
   emitWaitSnapshots stRef cfg sess inputLabel snaps
-  screenTxt <- renderEventText (sessScenario sess) (sessPicOf sess) (sessCurrentEvent sess) (sessWorld sess)
+  let ev = sessCurrentEvent sess
+      w  = sessWorld sess
+  (screenTxt, screenSgr) <- renderEventTextAndStyle (sessScenario sess) (sessPicOf sess) ev w
   st <- readIORef stRef
-  let evJson = serializeEvent (sessCurrentEvent sess)
+  let evJson = serializeEvent ev
       note   = pickNote intermediates fallbackNote
-  emitLiveFrame (stLiveLog st) (makeLiveFrameWith sess (sessWorld sess) inputLabel screenTxt evJson note False)
+  frameJ <- makeLiveFrameWith sess ev w inputLabel screenTxt screenSgr evJson note False
+  emitLiveFrame (stLiveLog st) frameJ
 
 pickNote :: [JValue] -> String -> String
 pickNote evs fallback =
@@ -485,9 +509,14 @@ pickNote evs fallback =
       | last acc == m           = acc
       | otherwise               = acc ++ [m]
 
-makeLiveFrameWith :: GameSession -> World -> String -> String -> JValue -> String -> Bool -> JValue
-makeLiveFrameWith sess w inputLabel screenTxt evJson note isWait =
-  let pName = case place w of
+makeLiveFrameWith :: GameSession -> Event -> World -> String -> String -> String -> JValue -> String -> Bool -> IO JValue
+makeLiveFrameWith sess ev w inputLabel screenTxt screenSgr evJson note isWait = do
+  let s      = sessScenario sess
+      am     = sessAssetManifest sess
+      mStore = sessPackStore sess
+      mScP   = sessScenarioPath sess
+      picFn  = sessPicOf sess
+      pName = case place w of
         InCastle               -> "InCastle"
         Gilgamesh'sTavern      -> "Gilgamesh'sTavern"
         Adventure'sInn         -> "Adventure'sInn"
@@ -509,16 +538,28 @@ makeLiveFrameWith sess w inputLabel screenTxt evJson note isWait =
         _                     -> Nothing
       posStr = maybe "" (\p -> show (x p) ++ "," ++ show (y p) ++ "," ++ show (z p) ++ " " ++ show (direction p)) mPos
       partyArr =
-        [ JObj
-            [ "id"     .= jIntVal (characterId cid)
-            , "name"   .= JStr (Chara.name c)
-            , "job"    .= JStr (jobID (Chara.job c))
-            , "lv"     .= jIntVal (Chara.lv c)
-            , "hp"     .= jIntVal (Chara.hp c)
-            , "maxhp"  .= jIntVal (Chara.maxhp c)
-            , "gold"   .= jIntVal (Chara.gold c)
-            , "exp"    .= jIntVal (Chara.exp c)
-            , "status" .= JStr (unwords (map (\se -> case se of Command cmd -> cmd; _ -> show se) (Chara.statusErrors c)))
+        [ let acVal = case GA.runGameState s w (acOf (Left c)) of
+                (Right v, _) -> v
+                _            -> 99
+              mBattleCmd = case [cmd | Command cmd <- Chara.statusErrors c] of
+                (cmd:_) -> Just cmd
+                []      -> Nothing
+              realErrs = filter (not . (`areSameStatusError` Command "")) (Chara.statusErrors c)
+              stTxt    = langText w (EnJp (toStatusTextEN realErrs) (toStatusText realErrs))
+          in JObj
+            [ "id"            .= jIntVal (characterId cid)
+            , "name"          .= JStr (Chara.name c)
+            , "job"           .= JStr (jobID (Chara.job c))
+            , "alignment"     .= JStr (show (Chara.alignment c))
+            , "lv"            .= jIntVal (Chara.lv c)
+            , "ac"            .= jIntVal acVal
+            , "hp"            .= jIntVal (Chara.hp c)
+            , "maxhp"         .= jIntVal (Chara.maxhp c)
+            , "gold"          .= jIntVal (Chara.gold c)
+            , "exp"           .= jIntVal (Chara.exp c)
+            , "status"        .= JStr (unwords (map (\se -> case se of Command cmd -> cmd; _ -> show se) (Chara.statusErrors c)))
+            , "statusText"    .= JStr stTxt
+            , "battleCommand" .= jMaybe JStr mBattleCmd
             ]
         | cid <- party w
         , Just c <- [Map.lookup cid (allCharacters w)]
@@ -534,9 +575,48 @@ makeLiveFrameWith sess w inputLabel screenTxt evJson note isWait =
           | (lineNo, es) <- zip [1 :: Int ..] ess
           ]
         _ -> []
-  in JObj
+      mEventPic = case ev of
+        General d        -> picture d
+        ShowStatus _ _ d -> picture d
+        _                -> Nothing
+      picAscii = renderPicAscii picFn mEventPic
+      statusJ  = case ev of
+        ShowStatus cid his _ ->
+          case Map.lookup cid (allCharacters w) of
+            Just c  -> JObj
+              [ "character"      .= serializeCharacter s w cid c
+              , "highlightItems" .= jMaybe (JArr . map (JStr . itemPosToText)) his
+              ]
+            Nothing -> JNull
+        _ -> JNull
+  mazeJ <- buildMazeViewJson mStore mScP s w am ev
+  bgAsset <- case resolvePlaceBackground am (place w) of
+    Nothing -> return Nothing
+    Just p  -> Just <$> resolveAssetUrl mStore mScP p
+  picImagePath <- case mEventPic of
+    Nothing  -> return Nothing
+    Just pi0 -> resolvePictureImageUrl mStore mScP pi0
+  enemyVisJ <- serializeEnemyVisuals picFn mStore mScP am w (place w)
+  let guiJ = JObj
+        [ "mazeView"         .= mazeJ
+        , "backgroundPath"   .= jMaybe JStr bgAsset
+        , "pictureImagePath" .= jMaybe JStr picImagePath
+        , "pictureAscii"     .= jMaybe JStr picAscii
+        , "enemyVisuals"     .= enemyVisJ
+        , "effects"          .= JObj
+            [ "frame" .= let (fx, fy) = probeFilterOffset (frameTrans w) in JArr [jIntVal fx, jIntVal fy]
+            , "enemy" .= let (ex, ey) = probeFilterOffset (enemyTrans w) in JArr [jIntVal ex, jIntVal ey]
+            , "scene" .= let (sx, sy) = probeFilterOffset (sceneTrans w) in JArr [jIntVal sx, jIntVal sy]
+            ]
+        , "minimapType"      .= JStr (show (minimapType (worldOption w)))
+        , "language"         .= JStr (show (language (worldOption w)))
+        , "event"            .= evJson
+        , "statusScreen"     .= statusJ
+        ]
+  return $ JObj
     [ "input"      .= JStr inputLabel
     , "screen"     .= JStr screenTxt
+    , "screenSgr"  .= JStr screenSgr
     , "place"      .= JStr pName
     , "pos"        .= JStr posStr
     , "time"       .= jIntVal (globalTime w)
@@ -547,6 +627,7 @@ makeLiveFrameWith sess w inputLabel screenTxt evJson note isWait =
     , "isWait"     .= JBool isWait
     , "party"      .= JArr partyArr
     , "enemies"    .= JArr enemyArr
+    , "gui"        .= guiJ
     ]
 
 withSession :: IORef ServerState -> (McpConfig -> GameSession -> IO JValue) -> IO JValue

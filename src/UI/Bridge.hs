@@ -10,7 +10,10 @@ module UI.Bridge
   , parseClientInput
   , resolvePlaceBackground
   , resolvePictureImageUrl
+  , resolveAssetUrl
   , resolveThemeTextureUrl
+  , serializeEnemyVisuals
+  , renderPicAscii
   , primaryPictureId
   , probeFilterOffset
   ) where
