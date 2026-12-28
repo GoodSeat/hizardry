@@ -17,8 +17,6 @@ import qualified Data.Characters as Character
 import qualified Data.Enemies as Enemy
 import qualified Data.Spells as Spell
 
-import Control.CUI (Filter)
-
 
 data World = World {
       randomGen       :: StdGen
@@ -45,9 +43,6 @@ data World = World {
     , itemCompendium  :: !(Map.Map ItemID (Bool, Int))       -- ^ (identified, obtained count)
     , enemyCompendium :: !(Map.Map EnemyID (Bool, Int, Int)) -- ^ (determined, encountered count, defeated count)
 
-    , sceneTrans      :: Filter
-    , enemyTrans      :: Filter
-    , frameTrans      :: Filter
     , eventFlags      :: !(IntMap.IntMap Int) -- ^ sparse global event flags (unset = 0).
 
     , debugMode       :: !Bool
@@ -128,9 +123,6 @@ initWorld i seed debugMode = World {
                         ) Map.empty (concatMap Character.items (Map.elems (initAllCharacters i)))
     , enemyCompendium = Map.empty
 
-    , sceneTrans      = id
-    , enemyTrans      = id
-    , frameTrans      = id
     , eventFlags      = IntMap.empty
 
     , debugMode       = debugMode
@@ -199,11 +191,7 @@ defaultWorldOption = WorldOption {
 type Seed = Int
 
 -- | Explicit saving world.
---   belows contents are not save target.
---     * sceneTrans (always restore as "id")
---     * enemyTrans (always restore as "id")
---     * frameTrans (always restore as "id")
---   and when classic mode, belows contents also not target.
+--   when classic mode, belows contents are not save target.
 --     * party        (always [])
 --     * place        (always InCastle)
 --     * roomBattled  (always [])
@@ -325,9 +313,6 @@ buildWorld ls = do
         enemyCompendium = pEnemyComp,
         eventFlags      = eventFlagsFromList pFlags,
         debugMode       = pDebug,
-        sceneTrans      = id,
-        enemyTrans      = id,
-        frameTrans      = id,
         debugMessage    = [],
         backUpSlotInfo  = []  -- MEMO:this is auto created in playing.
     }, rGenInt)

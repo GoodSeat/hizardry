@@ -173,9 +173,6 @@ initialWorld = World {
     , inTavernMember  = []
     , inMazeMember    = []
     , shopItems       = Map.empty
-    , sceneTrans      = id
-    , enemyTrans      = id
-    , frameTrans      = id
     , eventFlags      = IntMap.empty
     , debugMode       = False, debugMessage = []
     , globalTime      = 0

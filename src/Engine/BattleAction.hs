@@ -35,8 +35,6 @@ import qualified Data.Spells as Spell
 import qualified Data.Items as Item
 import qualified Data.Maze as Maze
 
-import Control.CUI (translate)
-
 type ActionOfCharacter = CharacterID  -- ^ id of actor.
                       -> EnemyLine    -- ^ number that means target.
                       -> GameMachine  -- ^ next game auto.
@@ -607,22 +605,11 @@ toEffect :: Bool -> String -> GameMachine -> GameMachine
 toEffect fromEnemy msg next = GameAuto $ do
     msgBlink <- messageBlink
     msgF     <- messageF
-    let d1  = modify $ \w -> if fromEnemy then w { frameTrans = frameTrans w . translate ( 0,  1)
-                                                 , sceneTrans = sceneTrans w . translate ( 0,  1) }
-                                          else w { enemyTrans = enemyTrans w . translate ( 0,  1) }
-        d2  = modify $ \w -> if fromEnemy then w { frameTrans = frameTrans w . translate (-1,  0)
-                                                 , sceneTrans = sceneTrans w . translate (-1,  0) }
-                                          else w { enemyTrans = enemyTrans w . translate (-1,  0) }
-        d3  = modify $ \w -> if fromEnemy then w { frameTrans = frameTrans w . translate ( 2, -1)
-                                                 , sceneTrans = sceneTrans w . translate ( 2, -1) }
-                                          else w { enemyTrans = enemyTrans w . translate ( 2, -1) }
-        d4  = modify $ \w -> if fromEnemy then w { frameTrans = id 
-                                                 , sceneTrans = id }
-                                          else w { enemyTrans = id }
-        e0  =             select (withSE se $ head $ msgBlink [msg]) [(Clock, e1), (AnyKey, with [d4] next)]
-        e1  = with [d1] $ select (messageTime (-40) msg Nothing)     [(Clock, e2), (AnyKey, with [d4] next)]
-        e2  = with [d2] $ select (messageTime (-30) msg Nothing)     [(Clock, e3), (AnyKey, with [d4] next)]
-        e3  = with [d3] $ select (messageTime (-40) msg Nothing)     [(Clock, e4), (AnyKey, with [d4] next)]
-        e4  = with [d4] $ events [msgF msg] next
+    let mkEff = if fromEnemy then frameShakeEffect else enemyHitEffect
+        e0  = select (withSE se $ head $ msgBlink [msg])                            [(Clock, e1), (AnyKey, next)]
+        e1  = select (withVisualEffect (mkEff ( 0, 1)) $ messageTime (-40) msg Nothing) [(Clock, e2), (AnyKey, next)]
+        e2  = select (withVisualEffect (mkEff (-1, 1)) $ messageTime (-30) msg Nothing) [(Clock, e3), (AnyKey, next)]
+        e3  = select (withVisualEffect (mkEff ( 1, 0)) $ messageTime (-40) msg Nothing) [(Clock, e4), (AnyKey, next)]
+        e4  = events [msgF msg] next
         se  = if fromEnemy then FightHitToP else FightHitToE
     run e0

@@ -468,7 +468,13 @@ dropChar n (c:cs)
    | otherwise    = dropChar (n - 2) cs
 
 isHalfChar :: Char -> Bool
---isHalfChar c = 0xff61 <= n && n <= 0xff9f -- utf8
-isHalfChar c = n <= 0xdf -- cp932
+isHalfChar c = n <= 0x7f
+            || n == 0x00a5 -- ¥ (JIS X 0201 0x5C)
+            || n == 0x203e -- ‾ (JIS X 0201 0x7E)
+            || (0xff61 <= n && n <= 0xff9f) -- half-width katakana
   where n = ord c
+
+-- | Visual column width of a string (half-width = 1, full-width = 2).
+strWidth :: String -> Int
+strWidth s = length s + length (filter (not . isHalfChar) s)
 

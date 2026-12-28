@@ -5,10 +5,9 @@ import Control.Exception (bracket_)
 import System.Directory (createDirectoryIfMissing, doesDirectoryExist, doesFileExist, removeDirectoryRecursive, removeFile)
 import Test.Hspec
 
-import Control.CUI (translate)
 import qualified Data.Map as Map
 import Data.Manifest (emptyAssetManifest, defaultAudioManifest)
-import Data.PlayEvent (Input(..))
+import Data.PlayEvent (Input(..), noVisualEffect, frameShakeEffect, enemyHitEffect, stairsEffect)
 import Data.Primitive (PictureID(..), PictureInf(..), StatusError(..))
 import Data.SaveSlot (GameStartMode(..))
 import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath)
@@ -16,7 +15,7 @@ import Data.ScenarioPack (PackStore(..), defaultPackKey)
 import Data.World (InputMode(..), Language(..), UIMode(..), Place(..), World(..), WorldOption(..))
 import qualified Data.Characters as Chara
 import Engine.InCastle (inCastle)
-import MCP.Json (JValue(..), jLookup, jLookupArr, jLookupBool, jLookupInt, jLookupStr)
+import MCP.Json (JValue(..), jIntVal, jLookup, jLookupArr, jLookupBool, jLookupInt, jLookupStr)
 import MCP.Serialize (serializeCharacter)
 import UI.Bridge
   ( BridgeConfig(..)
@@ -26,11 +25,11 @@ import UI.Bridge
   , initBridgeSession
   , initBridgeSessionWithMode
   , parseClientInput
-  , probeFilterOffset
   , resolvePictureImageUrl
   , resolvePlaceBackground
   , resolveThemeTextureUrl
   , serializeUiFrame
+  , serializeVisualEffect
   , stepBridgeInput
   )
 
@@ -189,11 +188,23 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
     jLookupStr "statusText" cj `shouldBe` Just "毒"
     jLookupArr "statusErrors" cj `shouldBe` Just [JStr "戦う", JStr "Poison 1"]
 
-  it "probes CUI Filter offsets for frame/enemy shake and stairs vertical transitions" $ do
-    probeFilterOffset id `shouldBe` (0, 0)
-    probeFilterOffset (translate (0, 1) . translate (-1, 0)) `shouldBe` (-1, 1)
-    probeFilterOffset (translate (0, 20)) `shouldBe` (0, 20)
-    probeFilterOffset (translate (0, -20)) `shouldBe` (0, -20)
+  it "serializes structured VisualEffects (frame shake, enemy hit, stairs) without CUI Filter probing" $ do
+    let jNone  = serializeVisualEffect noVisualEffect
+        jShake = serializeVisualEffect (frameShakeEffect (-1, 1))
+        jHit   = serializeVisualEffect (enemyHitEffect (1, 0))
+        jUp    = serializeVisualEffect (stairsEffect True 20)
+        jDown  = serializeVisualEffect (stairsEffect False (-20))
+    jLookupStr "kind"  jNone  `shouldBe` Just "none"
+    jLookupArr "frame" jNone  `shouldBe` Just [jIntVal 0, jIntVal 0]
+    jLookupStr "kind"  jShake `shouldBe` Just "frame_shake"
+    jLookupArr "frame" jShake `shouldBe` Just [jIntVal (-1), jIntVal 1]
+    jLookupArr "scene" jShake `shouldBe` Just [jIntVal (-1), jIntVal 1]
+    jLookupStr "kind"  jHit   `shouldBe` Just "enemy_hit"
+    jLookupArr "enemy" jHit   `shouldBe` Just [jIntVal 1, jIntVal 0]
+    jLookupStr "kind"  jUp    `shouldBe` Just "stairs_up"
+    jLookupArr "scene" jUp    `shouldBe` Just [jIntVal 0, jIntVal 20]
+    jLookupStr "kind"  jDown  `shouldBe` Just "stairs_down"
+    jLookupArr "scene" jDown  `shouldBe` Just [jIntVal 0, jIntVal (-20)]
 
   it "unifies AutoSave slot 0 and per-scenario rtsd_<Scenario>.iks for exact Resume and Load" $ do
     let tmpSaveDir = "savedata_bridge_rtsd_test"

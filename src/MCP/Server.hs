@@ -50,12 +50,12 @@ import MCP.LiveLog
 import MCP.Serialize
 import UI.Bridge
   ( buildMazeViewJson
-  , probeFilterOffset
   , renderPicAscii
   , resolveAssetUrl
   , resolvePictureImageUrl
   , resolvePlaceBackground
   , serializeEnemyVisuals
+  , serializeVisualEffect
   )
 
 -- ==========================================================================
@@ -610,11 +610,7 @@ makeLiveFrameWith sess ev w inputLabel screenTxt screenSgr evJson note isWait = 
         , "pictureImagePath" .= jMaybe JStr picImagePath
         , "pictureAscii"     .= jMaybe JStr picAscii
         , "enemyVisuals"     .= enemyVisJ
-        , "effects"          .= JObj
-            [ "frame" .= let (fx, fy) = probeFilterOffset (frameTrans w) in JArr [jIntVal fx, jIntVal fy]
-            , "enemy" .= let (ex, ey) = probeFilterOffset (enemyTrans w) in JArr [jIntVal ex, jIntVal ey]
-            , "scene" .= let (sx, sy) = probeFilterOffset (sceneTrans w) in JArr [jIntVal sx, jIntVal sy]
-            ]
+        , "effects"          .= serializeVisualEffect (eventVisualEffect ev)
         , "minimapType"      .= JStr (show (minimapType (worldOption w)))
         , "language"         .= JStr (show (language (worldOption w)))
         , "event"            .= evJson
