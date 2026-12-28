@@ -153,12 +153,12 @@ html, body {
 .conn-wait { color: var(--hp-warn); }
 .conn-err  { color: var(--hp-crit); }
 
-/* Main 2D Workspace */
+/* Main 2D/3D Workspace */
 .workspace {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(480px, 1.45fr) minmax(320px, 1fr);
+  grid-template-columns: minmax(520px, 1.75fr) minmax(320px, 1fr);
   gap: 10px;
 }
 
@@ -196,6 +196,7 @@ html, body {
   position: relative;
   flex: 1;
   min-height: 0;
+  container-type: size;
   background: #06070b;
   display: flex;
   align-items: center;
@@ -204,14 +205,11 @@ html, body {
   padding: 6px;
 }
 
-/* Exact 640x400 fixed-aspect scene frame so 3D/2D maze, town BG, NPCs, and enemies share 1:1 coordinates */
+/* Aspect-locked 16:10 Scene Frame: auto-maximizes to fit viewport-stage without ever breaking proportions */
 .stage-frame {
   position: relative;
-  width: 640px;
-  height: 400px;
-  max-width: 100%;
-  max-height: 100%;
-  aspect-ratio: 16 / 10;
+  width: min(calc(100cqw - 12px), calc((100cqh - 12px) * 1.6));
+  height: min(calc(100cqh - 12px), calc((100cqw - 12px) / 1.6));
   background: #040509;
   border: 1px solid #262c3f;
   border-radius: 4px;
@@ -277,13 +275,28 @@ html, body {
   pointer-events: none;
 }
 
+/* Subtle dungeon dimming veil during maze events/messages (sits below NPC/enemy z-index 8) */
+.maze-focus-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  background: radial-gradient(ellipse at center, rgba(4, 6, 14, 0.24) 22%, rgba(2, 4, 10, 0.56) 100%);
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+.maze-focus-veil.active {
+  opacity: 1;
+}
+
 .battle-layer {
   position: absolute;
   inset: 0;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 6px 12px 10px;
+  padding: 1.5% 2% 2.5%;
   background: transparent;
   pointer-events: none;
   z-index: 8;
@@ -294,13 +307,13 @@ html, body {
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  max-width: 72%;
-  max-height: 76%;
+  width: 100%;
+  height: 100%;
 }
 
 .enemy-sprite-img {
-  max-width: 245px;
-  max-height: 225px;
+  max-width: 39%;
+  max-height: 56%;
   object-fit: contain;
   background: transparent;
   filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.92)) drop-shadow(0 0 5px rgba(0, 0, 0, 0.7));
@@ -324,15 +337,15 @@ html, body {
   border-radius: 6px;
 }
 
-/* CUI-proportioned Fixed-Width Enemy Roster Box (shows all 1..4 groups + healthy count) */
+/* CUI-proportioned Enemy Roster Box (scales cleanly inside 16:10 stage, shows all 1..4 groups + healthy count) */
 .enemy-roster-box {
   position: absolute;
-  top: 26px;
+  top: 6%;
   left: 50%;
   transform: translateX(-50%);
-  width: 536px;
+  width: 84%;
   max-width: calc(100% - 24px);
-  min-height: 92px;
+  min-height: 23%;
   padding: 7px 14px;
   border-radius: 5px;
   background: rgba(8, 10, 18, 0.86);
@@ -387,10 +400,10 @@ html, body {
 .pic-img {
   position: absolute;
   left: 50%;
-  bottom: 4px;
+  bottom: 1%;
   transform: translateX(-50%);
-  max-width: 240px;
-  max-height: 235px;
+  max-width: 38%;
+  max-height: 59%;
   object-fit: contain;
   background: transparent;
   border: none;
@@ -806,6 +819,37 @@ html, body {
 .message-box {
   flex: 1;
   min-height: 90px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.message-box.msg-attention {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px rgba(230, 194, 120, 0.35), 0 0 18px rgba(230, 194, 120, 0.18);
+  animation: msgPulse 2.2s ease-in-out infinite;
+}
+
+.message-box.msg-flash {
+  animation: msgArriveFlash 0.42s ease-out, msgPulse 2.2s ease-in-out 0.42s infinite;
+}
+
+@keyframes msgArriveFlash {
+  0% {
+    border-color: #fff2c6;
+    box-shadow: 0 0 0 2px rgba(255, 232, 168, 0.72), inset 0 0 28px rgba(230, 194, 120, 0.28);
+  }
+  100% {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 1px rgba(230, 194, 120, 0.35), 0 0 18px rgba(230, 194, 120, 0.18);
+  }
+}
+
+@keyframes msgPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 1px rgba(230, 194, 120, 0.28), 0 0 12px rgba(230, 194, 120, 0.12);
+  }
+  50% {
+    box-shadow: 0 0 0 1px rgba(230, 194, 120, 0.58), 0 0 20px rgba(230, 194, 120, 0.26);
+  }
 }
 
 .message-content {
@@ -1095,7 +1139,7 @@ html, body {
 }
 
 .party-row {
-  height: 26px;
+  height: 24px;
   background: var(--bg-panel-alt);
   border: 1px solid #252c40;
   border-radius: 4px;

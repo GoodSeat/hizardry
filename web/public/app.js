@@ -26,7 +26,8 @@
     titleInfo: null,
     titleOptions: [],
     titleCursor: 0,
-    titleConfirmMode: null
+    titleConfirmMode: null,
+    lastMazeMessage: ""
   };
 
   // DOM References
@@ -60,6 +61,7 @@
   const elMazeCanvas = $("mazeCanvas");
   const elMaze3dCanvas = $("maze3dCanvas");
   const elHud3dBadges = $("hud3dBadges");
+  const elMazeFocusVeil = $("mazeFocusVeil");
   const elBattleLayer = $("battleLayer");
   const elEnemyRosterBox = $("enemyRosterBox");
   const elPicImg = $("picImgOverlay");
@@ -83,7 +85,7 @@
 
   const elMinimapCanvas = $("minimapCanvas");
   const elCompassBadge = $("compassBadge");
-  const elWaitIndicator = $("waitIndicator");
+  const elMessageBox = $("messageBox");
   const elMessageContent = $("messageContent");
   const elCommandRaw = $("commandRawText");
   const elMenuList = $("menuList");
@@ -123,7 +125,6 @@
       clearTimeout(state.waitTimer);
       state.waitTimer = null;
     }
-    elWaitIndicator.classList.add("hidden");
   }
 
   function isFreeMazeFrame(frame) {
@@ -201,6 +202,9 @@
     elMenuList.classList.remove("menu-list-grid");
     elEnemyRosterBox.classList.add("hidden");
     elBattleLayer.classList.add("hidden");
+    if (elMazeFocusVeil) elMazeFocusVeil.classList.remove("active");
+    if (elMessageBox) elMessageBox.classList.remove("msg-attention", "msg-flash");
+    state.lastMazeMessage = "";
     elCommandRaw.classList.add("hidden");
     elPhraseForm.classList.add("hidden");
     elConfirmBar.classList.add("hidden");
@@ -494,7 +498,6 @@
       }
       state.pendingSkip = null;
       const ms = Math.abs(itype.ms || 0);
-      elWaitIndicator.classList.remove("hidden");
       state.waitTimer = setTimeout(() => {
         sendGameInput("CLOCK", false);
       }, Math.max(20, ms));
@@ -761,6 +764,30 @@
     const needConfirm = !isPhrase && opts.length === 0 && !showNav && itype.kind === "single_key";
     elConfirmBar.classList.toggle("hidden", !needConfirm);
 
+    // Maze event/message attention cue:
+    // - Dim ONLY the dungeon background layer (veil z-index: 5, leaving NPC/Enemy sprites at z-index: 8 full brightness!)
+    // - Highlight & flash the right-hand Message Box border cleanly (no flickering header text badge)
+    const mazeEventActive = (pName === "InMaze") && ev.type !== "ShowMap" && Boolean(disp.messageBox || isPhrase || opts.length > 0);
+    if (elMazeFocusVeil) {
+      elMazeFocusVeil.classList.toggle("active", mazeEventActive);
+    }
+    if (elMessageBox) {
+      if (mazeEventActive) {
+        const curMsg = (disp.messageBox || "").trim();
+        const isNewMsg = Boolean(curMsg) && (state.lastMazeMessage === "" || !curMsg.startsWith(state.lastMazeMessage));
+        elMessageBox.classList.add("msg-attention");
+        if (isNewMsg) {
+          elMessageBox.classList.remove("msg-flash");
+          void elMessageBox.offsetWidth;
+          elMessageBox.classList.add("msg-flash");
+        }
+        state.lastMazeMessage = curMsg;
+      } else {
+        elMessageBox.classList.remove("msg-attention", "msg-flash");
+        state.lastMazeMessage = "";
+      }
+    }
+
     if (showNav) {
       elInputHint.textContent = isEng ? "Arrows / WASD / Click" : "矢印 / WASD / クリック";
     } else {
@@ -772,6 +799,9 @@
 
   function resetVisualEffects() {
     if (elViewportPanel) elViewportPanel.style.transform = "";
+    if (elMazeFocusVeil) elMazeFocusVeil.classList.remove("active");
+    if (elMessageBox) elMessageBox.classList.remove("msg-attention", "msg-flash");
+    state.lastMazeMessage = "";
     if (elStageFrame) {
       elStageFrame.style.transform = "";
       elStageFrame.classList.remove("hit-flash");
@@ -828,15 +858,15 @@
     const stairsY = (fx === 0 && fy === 0) ? sy : 0;
     if (activeCanvas) {
       if (stairsY !== 0 || state.lastSceneY !== 0) {
-        const pxY = Math.round((stairsY / 20) * 400);
+        const pctY = (stairsY / 20) * 100;
         const jumpedFloor = Math.abs(stairsY - state.lastSceneY) > 15;
         if (jumpedFloor) {
           activeCanvas.style.transition = "none";
-          activeCanvas.style.transform = `translateY(${pxY}px)`;
+          activeCanvas.style.transform = `translateY(${pctY}%)`;
           void activeCanvas.offsetHeight;
         } else {
           activeCanvas.style.transition = "transform 55ms linear";
-          activeCanvas.style.transform = stairsY === 0 ? "" : `translateY(${pxY}px)`;
+          activeCanvas.style.transform = stairsY === 0 ? "" : `translateY(${pctY}%)`;
         }
       } else {
         activeCanvas.style.transition = "";
