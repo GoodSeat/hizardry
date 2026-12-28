@@ -213,10 +213,10 @@ encodeScenarioMeta is iw =
         , "enemyCompendium" .= enableEnemyCompendium opt
         ]
     , "formulas"            .= Aeson.object
-        [ "invokeTrapInspectProb" .= invokeTrapInspectProb fms
-        , "invokeTrapDisarmProb"  .= invokeTrapDisarmProb fms
-        , "fleeSucceedProb"       .= fleeSucceedProb fms
-        , "changeAlignmentProb"   .= changeAlignmentProb fms
+        [ "invokeTrapInspectProb" .= show (invokeTrapInspectProb fms)
+        , "invokeTrapDisarmProb"  .= show (invokeTrapDisarmProb fms)
+        , "fleeSucceedProb"       .= show (fleeSucceedProb fms)
+        , "changeAlignmentProb"   .= show (changeAlignmentProb fms)
         ]
     , "shopItems"            .= shopObj
     , "initialParty"         .= map characterId (initParty iw)

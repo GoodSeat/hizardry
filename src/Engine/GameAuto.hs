@@ -15,6 +15,7 @@ import qualified Data.Map as Map
 import qualified Data.SaveData as SaveData
 
 import Data.Primitive
+import Data.Formula (Formula, parse')
 import Data.PlayEvent
 import Data.World
 import Data.Maze
@@ -153,17 +154,17 @@ initScenario i home = Scenario {
 }
 
 data ScenarioFormulas = ScenarioFormulas {
-      invokeTrapInspectProb :: !String -- ^ probality when invoke trap when failed inspect trap(%).
-    , invokeTrapDisarmProb  :: !String -- ^ probality when invoke trap when failed disarm trap(%).
-    , fleeSucceedProb       :: !String -- ^ probality succeed to flee(%).
-    , changeAlignmentProb   :: !String -- ^ probality change alignment when encount friendly enemy(%).
+      invokeTrapInspectProb :: !Formula -- ^ probability when invoke trap when failed inspect trap(%).
+    , invokeTrapDisarmProb  :: !Formula -- ^ probability when invoke trap when failed disarm trap(%).
+    , fleeSucceedProb       :: !Formula -- ^ probability succeed to flee(%).
+    , changeAlignmentProb   :: !Formula -- ^ probability change alignment when encount friendly enemy(%).
     }
-defaultFormulas ::ScenarioFormulas
+defaultFormulas :: ScenarioFormulas
 defaultFormulas = ScenarioFormulas {
-      invokeTrapInspectProb = "100*(19-agi)/20"
-    , invokeTrapDisarmProb  = "100*(20-agi)/20"
-    , fleeSucceedProb       = "max(10,55-floor*3+max(0,20-partySize*5)+demoralized*20)"
-    , changeAlignmentProb   = "5"
+      invokeTrapInspectProb = parse' "100*(19-agi)/20"
+    , invokeTrapDisarmProb  = parse' "100*(20-agi)/20"
+    , fleeSucceedProb       = parse' "max(10,55-floor*3+max(0,20-partySize*5)+demoralized*20)"
+    , changeAlignmentProb   = parse' "5"
     }
 
 -- ==========================================================================

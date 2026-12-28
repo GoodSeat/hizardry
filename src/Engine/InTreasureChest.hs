@@ -63,7 +63,7 @@ inspectTreasureChestBy i ps con = GameAuto $ do
     c <- characterInPartyAt i
     m <- formulaMapC c
     successed  <- happens =<< evalWith m (Chara.inspectTrapAbility $ Chara.job c)
-    invokeTrap <- happens =<< evalWith m . parse' =<< asks (invokeTrapInspectProb . scenarioFormulas)
+    invokeTrap <- happens =<< evalWith m =<< asks (invokeTrapInspectProb . scenarioFormulas)
     trap'      <- randomIn [Enemy.NoTrap .. Enemy.Alarm]
     let afterInspect = actionForTreasureChest con $ i:ps
     msgTrue  <- inspectMessage (trap con)
@@ -172,7 +172,7 @@ tryDisarm con t i afterNotDisarm = GameAuto $ do
         cands     = addHiragana t
         matchTrap = not (null t) && any (`elem` aliases) cands
     sucessDisarming <- happens =<< evalWith m (Chara.disarmTrapAbility $ Chara.job c)
-    invokeTrap      <- happens =<< evalWith m . parse' =<< asks (invokeTrapDisarmProb . scenarioFormulas)
+    invokeTrap      <- happens =<< evalWith m =<< asks (invokeTrapDisarmProb . scenarioFormulas)
     if not matchTrap 
     -- 罠が一致しない場合はトラップ作動
     then run $ invokingTrap con i

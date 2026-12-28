@@ -16,7 +16,7 @@ import Engine.CharacterAction (inputSpell, useItem, checkItem, castDamageSpell, 
 import Engine.InTreasureChest (actionForTreasureChest, TreasureCondition (TreasureCondition), getTreasures)
 import Data.World
 import Data.Primitive
-import Data.Formula (parse', Formula)
+import Data.Formula (Formula)
 import qualified Data.Characters as Chara
 import qualified Data.Enemies as Enemy
 import qualified Data.Spells as Spell
@@ -162,7 +162,7 @@ mayChangeAlignmentTo align = do
   forM_ cids $ \cid -> do
     c <- characterByID cid
     m <- formulaMapC c
-    change <- happens =<< evalWith m . parse' =<< asks (changeAlignmentProb . scenarioFormulas)
+    change <- happens =<< evalWith m =<< asks (changeAlignmentProb . scenarioFormulas)
     when (Chara.alignment c /= Chara.N && change) $ updateCharacter cid (c { Chara.alignment = align })
 
 specialBGM :: [[Enemy.Instance]] -> (Event -> Event)
@@ -302,7 +302,7 @@ tryRun c con surprised = GameAuto $ do
     m    <- formulaMapP
     let canFlee = all (Enemy.enableRun . Enemy.define) es
     suc <- if surprised == Just PartySurprise then return True
-           else happens =<< evalWith m . parse' =<< asks (fleeSucceedProb . scenarioFormulas)
+           else happens =<< evalWith m =<< asks (fleeSucceedProb . scenarioFormulas)
     bm      <- switchL (EnJp (Chara.name c ++ " flees.") (Chara.name c ++ " たちは逃げ出した。"))
     failMsg <- switchL (EnJp "\n\nBut failed!!" "\n\nしかし逃げ切れなかった！")
     if suc && canFlee then run $ events [msgF bm] (afterRun con)

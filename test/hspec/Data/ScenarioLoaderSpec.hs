@@ -241,7 +241,7 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
           Map.size (enemies (loadedScenario ls)) `shouldBe` 115
 
   describe "Enhanced Scenario Validator (formulas, spell constraints, all ID refs)" $ do
-    it "detects formula syntax errors, unknown variables (e.g. luk vs luc), and out-of-range evf" $ do
+    it "detects unknown variables (e.g. luk vs luc) and out-of-range evf in ScenarioFormulas" $ do
       res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/mini_crypt"
       case res of
         Left err -> expectationFailure err
@@ -250,14 +250,12 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
               iw = loadedInitWorld ls
               sBad = s0
                 { scenarioFormulas = (scenarioFormulas s0)
-                    { invokeTrapDisarmProb = "max(5, 70 - agi * 2 - luk)"
-                    , invokeTrapInspectProb = "10 +"
-                    , fleeSucceedProb = "evf.100 * 10"
+                    { invokeTrapDisarmProb = parse' "max(5, 70 - agi * 2 - luk)"
+                    , fleeSucceedProb = parse' "evf.100 * 10"
                     }
                 }
               ws = validateScenarioData sBad iw
           ws `shouldSatisfy` any ("luk" `isInfixOf`)
-          ws `shouldSatisfy` any ("syntax error" `isInfixOf`)
           ws `shouldSatisfy` any ("evf.100" `isInfixOf`)
 
     it "detects invalid spell level, effect x target mismatches, InCamp incompatibility, and missing event ref" $ do
@@ -357,6 +355,18 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
       case badRes of
         Left err -> err `shouldContain` "Invalid formula"
         Right _  -> expectationFailure "Expected Left for malformed formula"
+
+      -- 1b) Malformed ScenarioFormulas in scenario.json is rejected at load time (pre-parsed)
+      let badScenarioFormulaStore = baseStore
+            { packReadFile = \p ->
+                if normalizeRelPath p == "scenario.json"
+                  then return (Right (BS8.pack "{\"id\":\"BadF\",\"formulas\":{\"invokeTrapInspectProb\":\"10 +\"}}"))
+                  else packReadFile baseStore p
+            }
+      badSfRes <- loadScenarioFromStore inCastle badScenarioFormulaStore
+      case badSfRes of
+        Left err -> err `shouldContain` "Invalid formula"
+        Right _  -> expectationFailure "Expected Left for malformed ScenarioFormulas"
 
       -- 2) Maze encounter referencing missing EnemyID produces a validation warning
       let badMazeStore = baseStore

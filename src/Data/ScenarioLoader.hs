@@ -267,11 +267,6 @@ checkFormulaVars ctx isValid f =
   , not (isValid v)
   ]
 
-checkFormulaStr :: String -> (String -> Bool) -> String -> [String]
-checkFormulaStr ctx isValid raw = case parseStrict raw of
-  Left err -> [ctx ++ " has formula syntax error in \"" ++ raw ++ "\": " ++ show err]
-  Right f  -> checkFormulaVars ctx isValid f
-
 isOpponentTarget :: Spell.TargetType -> Bool
 isOpponentTarget Spell.OpponentSingle = True
 isOpponentTarget Spell.OpponentGroup  = True
@@ -315,13 +310,13 @@ validateSpellEffectAndTarget ctx tgt eff places evDB = concat
 
 validateScenarioData :: Scenario -> InitWorld -> [String]
 validateScenarioData s iw = concat
-  [ -- 1. ScenarioFormulas syntax and variable validation
+  [ -- 1. ScenarioFormulas variable validation (already parsed as Formula at load time)
     let sf = scenarioFormulas s
     in concat
-         [ checkFormulaStr "ScenarioFormulas.invokeTrapInspectProb" (`Set.member` varsChara) (invokeTrapInspectProb sf)
-         , checkFormulaStr "ScenarioFormulas.invokeTrapDisarmProb"  (`Set.member` varsChara) (invokeTrapDisarmProb sf)
-         , checkFormulaStr "ScenarioFormulas.fleeSucceedProb"       isPartyVar               (fleeSucceedProb sf)
-         , checkFormulaStr "ScenarioFormulas.changeAlignmentProb"   (`Set.member` varsChara) (changeAlignmentProb sf)
+         [ checkFormulaVars "ScenarioFormulas.invokeTrapInspectProb" (`Set.member` varsChara) (invokeTrapInspectProb sf)
+         , checkFormulaVars "ScenarioFormulas.invokeTrapDisarmProb"  (`Set.member` varsChara) (invokeTrapDisarmProb sf)
+         , checkFormulaVars "ScenarioFormulas.fleeSucceedProb"       isPartyVar               (fleeSucceedProb sf)
+         , checkFormulaVars "ScenarioFormulas.changeAlignmentProb"   (`Set.member` varsChara) (changeAlignmentProb sf)
          ]
 
   , -- 2. Races formula validation
@@ -745,10 +740,10 @@ parseScenarioOpt caps = Aeson.withObject "ScenarioOptions" $ \o -> do
 parseFormulas :: Aeson.Value -> AesonT.Parser ScenarioFormulas
 parseFormulas = Aeson.withObject "Formulas" $ \o ->
   ScenarioFormulas
-    <$> (o .:? "invokeTrapInspectProb" .!= invokeTrapInspectProb defaultFormulas)
-    <*> (o .:? "invokeTrapDisarmProb"  .!= invokeTrapDisarmProb  defaultFormulas)
-    <*> (o .:? "fleeSucceedProb"       .!= fleeSucceedProb       defaultFormulas)
-    <*> (o .:? "changeAlignmentProb"   .!= changeAlignmentProb   defaultFormulas)
+    <$> (o .:? "invokeTrapInspectProb" >>= maybe (pure (invokeTrapInspectProb defaultFormulas)) parseFormulaP)
+    <*> (o .:? "invokeTrapDisarmProb"  >>= maybe (pure (invokeTrapDisarmProb  defaultFormulas)) parseFormulaP)
+    <*> (o .:? "fleeSucceedProb"       >>= maybe (pure (fleeSucceedProb       defaultFormulas)) parseFormulaP)
+    <*> (o .:? "changeAlignmentProb"   >>= maybe (pure (changeAlignmentProb   defaultFormulas)) parseFormulaP)
 
 parseShopMap :: Aeson.Value -> AesonT.Parser (Map.Map ItemID Int)
 parseShopMap = Aeson.withObject "ShopItems" $ \km -> do

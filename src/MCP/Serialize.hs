@@ -544,10 +544,10 @@ serializeDatabase s w category mId = case category of
 
 serializeFormulas :: ScenarioFormulas -> JValue
 serializeFormulas f = JObj
-  [ "invokeTrapInspectProb" .= JStr (invokeTrapInspectProb f)
-  , "invokeTrapDisarmProb"  .= JStr (invokeTrapDisarmProb f)
-  , "fleeSucceedProb"       .= JStr (fleeSucceedProb f)
-  , "changeAlignmentProb"   .= JStr (changeAlignmentProb f)
+  [ "invokeTrapInspectProb" .= JStr (show (invokeTrapInspectProb f))
+  , "invokeTrapDisarmProb"  .= JStr (show (invokeTrapDisarmProb f))
+  , "fleeSucceedProb"       .= JStr (show (fleeSucceedProb f))
+  , "changeAlignmentProb"   .= JStr (show (changeAlignmentProb f))
   ]
 
 serializeEnemyDef :: World -> EnemyID -> Enemy.Define -> JValue
