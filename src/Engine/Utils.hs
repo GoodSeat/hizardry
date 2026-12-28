@@ -505,11 +505,13 @@ updateEnemy :: Enemy.Instance -- ^ target enemy.
             -> (Enemy.Instance -> Enemy.Instance) -> GameState ()
 updateEnemy e f = do
     l' <- findEnemyLine e
-    let l  = Data.Maybe.fromMaybe undefined l'
-    p  <- place <$> world
-    (pos, ess) <- case p of InBattle pos ess -> return (pos, ess)
-                            _                -> err "invalid updateEnemy."
-    movePlace $ InBattle pos (updateEnemyLine l e ess f)
+    case l' of
+      Nothing -> err $ "updateEnemy: target enemy not found in battle (noID=" ++ show (Enemy.noID e) ++ ")"
+      Just l  -> do
+        p <- place <$> world
+        (pos, ess) <- case p of InBattle pos ess -> return (pos, ess)
+                                _                -> err "invalid updateEnemy."
+        movePlace $ InBattle pos (updateEnemyLine l e ess f)
   where
     updateEnemyLine :: Int
                     -> Enemy.Instance
@@ -526,7 +528,7 @@ updateEnemy e f = do
     updateEnemyInstance (e1:es) e f
         | e1 == e   = f e : es
         | otherwise = e1 : updateEnemyInstance es e f
-    updateEnemyInstance [] _ _ = undefined
+    updateEnemyInstance [] _ _ = []
 
 
 -- =================================================================================

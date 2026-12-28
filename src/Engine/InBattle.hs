@@ -447,7 +447,7 @@ findTreasureChest con = GameAuto $ do
     run $ actionForTreasureChest (TreasureCondition (afterWin con) (dropGold con) (dropItems con) trap whenAlarm) []
 
 findTreasures :: Condition -> GameMachine
-findTreasures con = getTreasures $ TreasureCondition (afterWin con) (dropGold con) (dropItems con) undefined undefined
+findTreasures con = getTreasures $ TreasureCondition (afterWin con) (dropGold con) (dropItems con) Enemy.DropDirectly (const (afterWin con))
 
 
 
@@ -515,7 +515,7 @@ act escape (ByEnemies l e a) next = GameAuto $ do
               breathHdr <- switchL (EnJp (en ++ " breathes!\n") (en ++ " はブレスを吐いた！\n"))
               let acc (_, t, d, _) = let msg = breathHdr ++ t
                                      in if d then toEffect True msg else events [msgF msg] 
-              run $ foldr acc (with (fst4 <$> ts) next) ((undefined, "", False, False) : ts)
+              run $ foldr acc (with (fst4 <$> ts) next) ((return (), "", False, False) : ts)
 
           Enemy.CallBakup f      -> do
               ess <- lastEnemies

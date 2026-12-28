@@ -64,8 +64,8 @@ cuiRenderWithCursor rm picOf s _ None w = cuiRender rm picOf s (wait 0 Nothing) 
 cuiRenderWithCursor rm _ s _ (ShowMap m trans z mark) w = rm (debugMode w) (mapView m (place w) z trans mark (visitHitory w) $ mazeInfZ z s w)
 cuiRenderWithCursor rm _ _ _ (SaveGame _ _) w = rm (debugMode w) (flashMsgBox $ choiceLang w $ EnJp "  ** NOW SAVING ... **  " "  ** セーブ中 ... **  ")
 cuiRenderWithCursor rm _ _ _ (LoadGame _  ) w = rm (debugMode w) (flashMsgBox $ choiceLang w $ EnJp "  ** NOW LOADING... **  " "  ** ロード中 ... **  ")
-cuiRenderWithCursor rm _ _ _ Exit w = undefined
-cuiRenderWithCursor rm _ _ _ (Resume _) w = undefined
+cuiRenderWithCursor _  _ _ _ Exit       _ = return ()
+cuiRenderWithCursor rm _ _ _ (Resume _) w = rm (debugMode w) mempty
 
 applyCursor :: Maybe MenuOption -> String -> String
 applyCursor Nothing    txt = txt
@@ -424,7 +424,7 @@ statusView s w msg altContent his itemDefOf c = foldl1 (<>) (fmap toText (zip [1
                     | identified && not (c `Character.canEquip` itemDefOf id) = "#" : me is eqs
                     | otherwise                                               = " " : me is eqs
                 me _ [] = repeat " "
-                me [] _ = undefined
+                me [] _ = repeat " "
 
 
 replaceText :: String -> String -> Either Int Int -> [String] -> [String]

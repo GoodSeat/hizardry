@@ -344,19 +344,20 @@ buy cid next idItem = GameAuto $ do
                             "あなたには使えないものですが、それでも買いますか ?\n\n^Y)はい  ^N)いいえ")
       txt6 <- switchL (EnJp "Don't worry about it - mistakes happen to everyone."
                             "間違いは誰にでもありますよ。")
-      let map   = shopItems w
-          pair  = Map.lookup idItem map
-          n'    = case pair of Nothing -> undefined
-                               Just n  -> n - 1
-          map'  = if n' == 0 then Map.delete idItem map
-                             else Map.insert idItem n' map
-          msg   = if n' == 0 then txt3 else txt4
-          is'   = is ++ [ItemInf idItem True]
-          restG = g - v
-      if not canTreat then
-        run $ select (Resume (changeFlash txt5)) [ (Key "y", doBuy msg restG is' map')
-                                                 , (Key "n", events [toMsg txt6] next)]
-      else run $ doBuy msg restG is' map'
+      let map = shopItems w
+      case Map.lookup idItem map of
+        Nothing -> err $ "buy: item not found in shop stock: " ++ show idItem
+        Just n  -> do
+          let n'    = n - 1
+              map'  = if n' == 0 then Map.delete idItem map
+                                 else Map.insert idItem n' map
+              msg   = if n' == 0 then txt3 else txt4
+              is'   = is ++ [ItemInf idItem True]
+              restG = g - v
+          if not canTreat then
+            run $ select (Resume (changeFlash txt5)) [ (Key "y", doBuy msg restG is' map')
+                                                     , (Key "n", events [toMsg txt6] next)]
+          else run $ doBuy msg restG is' map'
   where
     toMsg m = Resume (changeFlashTime m (-1500))
 

@@ -209,7 +209,7 @@ invokingTrap con i = GameAuto $ do
 
 effectTrap :: CharacterID -> Enemy.Trap -> GameState (LanguageSet String, Maybe EnemyID, Bool)
 effectTrap _ Enemy.NoTrap = return (EnJp "No traps were set." "罠は仕掛けられていなかった。", Nothing, True)
-effectTrap _ Enemy.DropDirectly = undefined
+effectTrap _ Enemy.DropDirectly = err "effectTrap: DropDirectly should not invoke a trap"
 effectTrap i Enemy.PoisonNeedle = do
     updateCharacterWith i (addPoison 1)
     return (EnJp "Ooops!! Poison Needle!!" "おおっと！！ 毒針だ！！", Nothing, True)

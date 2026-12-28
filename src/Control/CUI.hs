@@ -231,13 +231,13 @@ fromTextsSGR blank s cs = Craphic $ \(c, r) -> at (lineOf s r) (lineOf cs r) c
   where
     lineOf tl r = if length tl < r || r < 1 then [] else tl !! (r - 1)
     at txt sgrs c = case dotAt (==blank) txt c of
-                      Blank  -> Blank
-                      NoDraw -> NoDraw
-                      Draw t -> case dotAt (==blank) sgrs c of
-                                  Draw s -> case toSGR s of Just ss -> DrawSGR t ss
-                                                            Nothing -> Draw t
-                                  _      -> Draw t
-                      _      -> undefined
+                      Blank       -> Blank
+                      NoDraw      -> NoDraw
+                      Draw t      -> case dotAt (==blank) sgrs c of
+                                       Draw s -> case toSGR s of Just ss -> DrawSGR t ss
+                                                                 Nothing -> Draw t
+                                       _      -> Draw t
+                      DrawSGR t s -> DrawSGR t s
 
 -- | Dot from text at specified index.
 dotAt :: (Char -> Bool) -- ^ judge method that chara is blank.

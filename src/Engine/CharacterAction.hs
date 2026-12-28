@@ -315,8 +315,8 @@ useItem msgForTargeting next c i cancel = GameAuto $ do
       Just (Item.EqSpell ids, _) -> do
          sdef' <- spellByID ids
          case sdef' of
-           Just sdef -> run $ selectSpellTarget sdef undefined False (next i) msgForTargeting cancel
-           Nothing   -> error "invalid spellId in useItem"
+           Just sdef -> run $ selectSpellTarget sdef c False (next i) msgForTargeting cancel
+           Nothing   -> err $ "invalid spellId in useItem: " ++ show ids
 
 
 selectDropItem :: (String -> Event)
@@ -686,7 +686,7 @@ spellInCampNoCost def src dst next = GameAuto $ do
         showResult efs = let msgs = snd4 <$> efs
                          in if null msgs then txtDone else intercalate "\n" msgs
     case Spell.effect def of
-      Spell.Damage _  -> undefined
+      Spell.Damage _  -> run $ events [Resume $ changeMessage txt1] next
       Spell.Cure f ss -> do
         efs <- castCureSpell f ss (Left c) (Left tgt)
         run $ with (fst4 <$> efs) (events [Resume $ changeMessage (showResult efs)] next)
@@ -717,7 +717,7 @@ spellInCampNoCost def src dst next = GameAuto $ do
       Spell.MoveLocation t -> case t of
           Spell.OnlyCoord -> run $ inputMove      (0, 0, 0) (moveTo next) $ events [Resume $ changeMessage txtDone] next
           Spell.ViewMap   -> run $ showMapForMove (0, 0, 0) (moveTo next) $ events [Resume $ changeMessage txtDone] next
-      Spell.IdentifyTrap _ -> undefined
+      Spell.IdentifyTrap _ -> run $ events [Resume $ changeMessage txt1] next
 
 moveTo :: GameMachine -> (Int, Int, Int) -> GameMachine
 moveTo next (x', y', z') = GameAuto $ do
@@ -853,7 +853,7 @@ castCureSpell f ss (Right src) (Right is) = do
         let msg = n' ++ (if hpOf dst /= hpOf dst' then txt1 else txt2)
         return [(updateEnemy dst (const dst'), msg, False, False)]
     return $ concat ts
-castCureSpell _ _ _ _ = undefined
+castCureSpell _ _ _ _ = err "castCureSpell: mismatched source/target sides"
 
 
 castResurrectionSpell :: Formula -> [(StatusError, Formula)] -> CastAction
@@ -883,7 +883,7 @@ castResurrectionSpell hpF sesF (Left src) (Left is) = do
             return [(return (), n' ++ txt4, False, False)]
     let res = concat ts
     return $ if null res && length is > 1 then [(return (), txt2, False, False)] else res
-castResurrectionSpell _ _ _ _ = undefined
+castResurrectionSpell _ _ _ _ = err "castResurrectionSpell: mismatched source/target sides"
 
 
 castAddStatusErrorSpell :: [(StatusError, Formula, LanguageSet String)] -> CastAction
