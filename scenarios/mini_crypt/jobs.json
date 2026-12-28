@@ -27,7 +27,7 @@
     "hpFormula": "(lv)d8",
     "mpMage": ["0","0","0","0","0","0","0"],
     "mpPriest": ["min(9,max(1,lv*2-mlv*4+pie/6+1d3))","0","0","0","0","0","0"],
-    "learningSpells": [{ "formula": "max(1,lv*2-4+1d(pie/5))", "spells": [111, 112] }]
+    "learningSpells": [{ "formula": "max(1,lv*2-4+1d(max(1,pie/5)))", "spells": [111, 112] }]
   },
   {
     "id": "Mage",
@@ -42,6 +42,6 @@
     "hpFormula": "(lv)d4",
     "mpMage": ["min(9,max(1,lv*2-mlv*4+iq/6+1d3))","0","0","0","0","0","0"],
     "mpPriest": ["0","0","0","0","0","0","0"],
-    "learningSpells": [{ "formula": "max(1,lv*2-4+1d(iq/5))", "spells": [11, 14] }]
+    "learningSpells": [{ "formula": "max(1,lv*2-4+1d(max(1,iq/5)))", "spells": [11, 14] }]
   }
 ]

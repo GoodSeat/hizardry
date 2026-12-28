@@ -47,13 +47,13 @@ mage = Chara.Job {
     , Chara.mpFormula            = ( read "min(9,max(1,lv*2-mlv*4+iq/6+1d3))"
                                    : replicate 6 (read "min(9,lv*2-mlv*4+iq/6+1d3)")
                                    , replicate 7 (read "0"))
-    , Chara.learningSpells       = [(read "max(1,lv*2-4+1d(iq/5))", SpellID <$> [11, 12, 13, 14])
-                                   ,(read "lv*2- 8+1d(iq/5)"      , SpellID <$> [21, 22])
-                                   ,(read "lv*2-12+1d(iq/5)"      , SpellID <$> [31, 32])
-                                   ,(read "lv*2-16+1d(iq/5)"      , SpellID <$> [41, 42, 43])
-                                   ,(read "lv*2-20+1d(iq/5)"      , SpellID <$> [51, 52, 53])
-                                   ,(read "lv*2-24+1d(iq/5)"      , SpellID <$> [61, 62, 63, 64])
-                                   ,(read "lv*2-28+1d(iq/5)"      , SpellID <$> [71, 72, 73])
+    , Chara.learningSpells       = [(read "max(1,lv*2-4+1d(max(1,iq/5)))", SpellID <$> [11, 12, 13, 14])
+                                   ,(read "lv*2- 8+1d(max(1,iq/5))"      , SpellID <$> [21, 22])
+                                   ,(read "lv*2-12+1d(max(1,iq/5))"      , SpellID <$> [31, 32])
+                                   ,(read "lv*2-16+1d(max(1,iq/5))"      , SpellID <$> [41, 42, 43])
+                                   ,(read "lv*2-20+1d(max(1,iq/5))"      , SpellID <$> [51, 52, 53])
+                                   ,(read "lv*2-24+1d(max(1,iq/5))"      , SpellID <$> [61, 62, 63, 64])
+                                   ,(read "lv*2-28+1d(max(1,iq/5))"      , SpellID <$> [71, 72, 73])
                                    ]
 }
 
@@ -75,13 +75,13 @@ priest = Chara.Job {
     , Chara.mpFormula            = ( replicate 7 (read "0")
                                    , read "min(9,max(1,lv*2-mlv*4+pie/6+1d3))"
                                    : replicate 6 (read "min(9,lv*2-mlv*4+pie/6+1d3)"))
-    , Chara.learningSpells       = [(read "max(1,lv*2-4+1d(pie/5))", SpellID <$> [111..115])
-                                   ,(read "lv*2- 8+1d(pie/5)"      , SpellID <$> [121, 122, 123, 124, 201])
-                                   ,(read "lv*2-12+1d(pie/5)"      , SpellID <$> [131..134])
-                                   ,(read "lv*2-16+1d(pie/5)"      , SpellID <$> [141..144])
-                                   ,(read "lv*2-20+1d(pie/5)"      , SpellID <$> [151..156])
-                                   ,(read "lv*2-24+1d(pie/5)"      , SpellID <$> [161..164])
-                                   ,(read "lv*2-28+1d(pie/5)"      , SpellID <$> [171, 172])
+    , Chara.learningSpells       = [(read "max(1,lv*2-4+1d(max(1,pie/5)))", SpellID <$> [111..115])
+                                   ,(read "lv*2- 8+1d(max(1,pie/5))"      , SpellID <$> [121, 122, 123, 124, 201])
+                                   ,(read "lv*2-12+1d(max(1,pie/5))"      , SpellID <$> [131..134])
+                                   ,(read "lv*2-16+1d(max(1,pie/5))"      , SpellID <$> [141..144])
+                                   ,(read "lv*2-20+1d(max(1,pie/5))"      , SpellID <$> [151..156])
+                                   ,(read "lv*2-24+1d(max(1,pie/5))"      , SpellID <$> [161..164])
+                                   ,(read "lv*2-28+1d(max(1,pie/5))"      , SpellID <$> [171, 172])
                                    ]
 }
 
@@ -122,20 +122,20 @@ bishop = Chara.Job {
     , Chara.mpFormula            = ( read "min(9,max(1,lv-mlv*3+iq/6+1d2))"
                                    : replicate 6 (read "min(9,lv-mlv*3+iq/6+1d2)")
                                    , replicate 7 (read "min(9,lv-mlv*3-2+pie/6+1d2)"))
-    , Chara.learningSpells       = [(read "max(1,lv-1+1d(iq/5))", SpellID <$> [11, 12, 13, 14])
-                                   ,(read "lv- 4+1d(iq/5)"      , SpellID <$> [21, 22])
-                                   ,(read "lv- 7+1d(iq/5)"      , SpellID <$> [31, 32])
-                                   ,(read "lv-10+1d(iq/5)"      , SpellID <$> [41, 42, 43])
-                                   ,(read "lv-13+1d(iq/5)"      , SpellID <$> [51, 52, 53])
-                                   ,(read "lv-16+1d(iq/5)"      , SpellID <$> [61, 62, 63, 64])
-                                   ,(read "lv-19+1d(iq/5)"      , SpellID <$> [71, 72, 73])
-                                   ,(read "lv- 3+1d(pie/5)"     , SpellID <$> [111..115])
-                                   ,(read "lv- 6+1d(pie/5)"     , SpellID <$> [121, 122, 123, 124, 201])
-                                   ,(read "lv- 9+1d(pie/5)"     , SpellID <$> [131..134])
-                                   ,(read "lv-12+1d(pie/5)"     , SpellID <$> [141..144])
-                                   ,(read "lv-15+1d(pie/5)"     , SpellID <$> [151..156])
-                                   ,(read "lv-18+1d(pie/5)"     , SpellID <$> [161..164])
-                                   ,(read "lv-21+1d(pie/5)"     , SpellID <$> [171, 172])
+    , Chara.learningSpells       = [(read "max(1,lv-1+1d(max(1,iq/5)))", SpellID <$> [11, 12, 13, 14])
+                                   ,(read "lv- 4+1d(max(1,iq/5))"      , SpellID <$> [21, 22])
+                                   ,(read "lv- 7+1d(max(1,iq/5))"      , SpellID <$> [31, 32])
+                                   ,(read "lv-10+1d(max(1,iq/5))"      , SpellID <$> [41, 42, 43])
+                                   ,(read "lv-13+1d(max(1,iq/5))"      , SpellID <$> [51, 52, 53])
+                                   ,(read "lv-16+1d(max(1,iq/5))"      , SpellID <$> [61, 62, 63, 64])
+                                   ,(read "lv-19+1d(max(1,iq/5))"      , SpellID <$> [71, 72, 73])
+                                   ,(read "lv- 3+1d(max(1,pie/5))"     , SpellID <$> [111..115])
+                                   ,(read "lv- 6+1d(max(1,pie/5))"     , SpellID <$> [121, 122, 123, 124, 201])
+                                   ,(read "lv- 9+1d(max(1,pie/5))"     , SpellID <$> [131..134])
+                                   ,(read "lv-12+1d(max(1,pie/5))"     , SpellID <$> [141..144])
+                                   ,(read "lv-15+1d(max(1,pie/5))"     , SpellID <$> [151..156])
+                                   ,(read "lv-18+1d(max(1,pie/5))"     , SpellID <$> [161..164])
+                                   ,(read "lv-21+1d(max(1,pie/5))"     , SpellID <$> [171, 172])
                                    ]
 }
 
@@ -155,13 +155,13 @@ samurai = Chara.Job {
     , Chara.lvupExps             = [1150, 1628, 2378, 3508, 5178, 7640, 11276, 16640, 24552, 36224]
     , Chara.hpFormula            = read "(lv)d8 + lv*max(vit-15,min(-(vit=5)+vit-5,0))"
     , Chara.mpFormula            = (replicate 7 (read "min(9,lv-mlv*3-1+iq/6+1d2)"), replicate 7 (read "0"))
-    , Chara.learningSpells       = [(read "lv- 3+1d(iq/5)", SpellID <$> [11, 12, 13, 14])
-                                   ,(read "lv- 6+1d(iq/5)", SpellID <$> [21, 22])
-                                   ,(read "lv- 9+1d(iq/5)", SpellID <$> [31, 32])
-                                   ,(read "lv-12+1d(iq/5)", SpellID <$> [41, 42, 43])
-                                   ,(read "lv-15+1d(iq/5)", SpellID <$> [51, 52, 53])
-                                   ,(read "lv-18+1d(iq/5)", SpellID <$> [61, 62, 63, 64])
-                                   ,(read "lv-21+1d(iq/5)", SpellID <$> [71, 72, 73])
+    , Chara.learningSpells       = [(read "lv- 3+1d(max(1,iq/5))", SpellID <$> [11, 12, 13, 14])
+                                   ,(read "lv- 6+1d(max(1,iq/5))", SpellID <$> [21, 22])
+                                   ,(read "lv- 9+1d(max(1,iq/5))", SpellID <$> [31, 32])
+                                   ,(read "lv-12+1d(max(1,iq/5))", SpellID <$> [41, 42, 43])
+                                   ,(read "lv-15+1d(max(1,iq/5))", SpellID <$> [51, 52, 53])
+                                   ,(read "lv-18+1d(max(1,iq/5))", SpellID <$> [61, 62, 63, 64])
+                                   ,(read "lv-21+1d(max(1,iq/5))", SpellID <$> [71, 72, 73])
                                    ]
 }
 
@@ -181,13 +181,13 @@ lord = Chara.Job {
     , Chara.lvupExps             = [1250, 1800, 2592, 3732, 5374, 7738, 11142, 16044, 23103, 33268]
     , Chara.hpFormula            = read "(lv)d10 + lv*max(vit-15,min(-(vit=5)+vit-5,0))"
     , Chara.mpFormula            = (replicate 7 (read "0"), replicate 7 (read "min(9,lv-mlv*3-1+pie/6+1d2)"))
-    , Chara.learningSpells       = [(read "lv- 3+1d(pie/5)", SpellID <$> [111..115])
-                                   ,(read "lv- 6+1d(pie/5)", SpellID <$> [121, 122, 123, 124, 201])
-                                   ,(read "lv- 9+1d(pie/5)", SpellID <$> [131..134])
-                                   ,(read "lv-12+1d(pie/5)", SpellID <$> [141..144])
-                                   ,(read "lv-15+1d(pie/5)", SpellID <$> [151..156])
-                                   ,(read "lv-18+1d(pie/5)", SpellID <$> [161..164])
-                                   ,(read "lv-21+1d(pie/5)", SpellID <$> [171, 172])
+    , Chara.learningSpells       = [(read "lv- 3+1d(max(1,pie/5))", SpellID <$> [111..115])
+                                   ,(read "lv- 6+1d(max(1,pie/5))", SpellID <$> [121, 122, 123, 124, 201])
+                                   ,(read "lv- 9+1d(max(1,pie/5))", SpellID <$> [131..134])
+                                   ,(read "lv-12+1d(max(1,pie/5))", SpellID <$> [141..144])
+                                   ,(read "lv-15+1d(max(1,pie/5))", SpellID <$> [151..156])
+                                   ,(read "lv-18+1d(max(1,pie/5))", SpellID <$> [161..164])
+                                   ,(read "lv-21+1d(max(1,pie/5))", SpellID <$> [171, 172])
                                    ]
 }
 
