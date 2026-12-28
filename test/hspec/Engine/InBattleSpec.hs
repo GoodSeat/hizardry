@@ -11,15 +11,17 @@ import System.Random (mkStdGen)
 
 import Engine.GameAuto
   ( Scenario(..)
+  , ScenarioFormulas(..)
   , ScenarioOption(..)
   , InitScenario(..)
   , initScenario
   , GameMachine
+  , Event(None)
   , defaultFormulas
   , defaultCapabilities
   , runGameState
   )
-import Engine.InBattle (distributeBattleExp)
+import Engine.InBattle (distributeBattleExp, rollInitiative)
 import Data.World
 import Data.Primitive
 import Data.Formula (parse')
@@ -66,7 +68,7 @@ testJob = Chara.Job
   }
 
 mockGameMachine :: GameMachine
-mockGameMachine = error "mockGameMachine should not be evaluated"
+mockGameMachine = pure None
 
 testScenario :: Scenario
 testScenario = initScenario InitScenario
@@ -202,3 +204,16 @@ spec = describe "Engine.InBattle.distributeBattleExp" $ do
     res `shouldBe` Right 0
     expOf 1 w1 `shouldBe` 0
     expOf 2 w1 `shouldBe` 0
+
+  describe "rollInitiative" $ do
+    it "keeps default initiative within classic [2, 10] range and respects custom initiativeFormula" $ do
+      let c = mkMember "Fast" 20 []
+          w0 = mkBattleWorld [(1, c)]
+          (defRes, _) = runGameState testScenario w0 (rollInitiative (Left c))
+          customSc = testScenario
+            { scenarioFormulas = defaultFormulas { initiativeFormula = parse' "20 - agi" } }
+          (custRes, _) = runGameState customSc w0 (rollInitiative (Left c))
+      case defRes of
+        Right v -> v `shouldSatisfy` (\x -> x >= 2 && x <= 10)
+        Left e  -> expectationFailure e
+      custRes `shouldBe` Right 10

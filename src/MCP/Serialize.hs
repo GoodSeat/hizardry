@@ -32,7 +32,7 @@ import Data.PlayEvent
 import Data.Primitive
 import qualified Data.Spells as Spell
 import Data.World
-import Engine.GameAuto (Scenario (..), ScenarioFormulas (..), nextInputType, runGameState)
+import Engine.GameAuto (InnPlan (..), Scenario (..), ScenarioFormulas (..), nextInputType, runGameState)
 import qualified Engine.GameAuto as GA
 import Engine.Utils (acOf, mazeInfAt, paramOf, switchL')
 import MCP.Json
@@ -545,10 +545,31 @@ serializeDatabase s w category mId = case category of
 
 serializeFormulas :: ScenarioFormulas -> JValue
 serializeFormulas f = JObj
-  [ "invokeTrapInspectProb" .= JStr (show (invokeTrapInspectProb f))
-  , "invokeTrapDisarmProb"  .= JStr (show (invokeTrapDisarmProb f))
-  , "fleeSucceedProb"       .= JStr (show (fleeSucceedProb f))
-  , "changeAlignmentProb"   .= JStr (show (changeAlignmentProb f))
+  [ "invokeTrapInspectProb"   .= JStr (show (invokeTrapInspectProb f))
+  , "invokeTrapDisarmProb"    .= JStr (show (invokeTrapDisarmProb f))
+  , "fleeSucceedProb"         .= JStr (show (fleeSucceedProb f))
+  , "changeAlignmentProb"     .= JStr (show (changeAlignmentProb f))
+  , "templeResurrectDeadProb" .= JStr (show (templeResurrectDeadProb f))
+  , "templeResurrectAshProb"  .= JStr (show (templeResurrectAshProb f))
+  , "templeFeeDead"           .= JStr (show (templeFeeDead f))
+  , "templeFeeAsh"            .= JStr (show (templeFeeAsh f))
+  , "templeFeeStoned"         .= JStr (show (templeFeeStoned f))
+  , "templeFeeParalysis"      .= JStr (show (templeFeeParalysis f))
+  , "partySurpriseProb"       .= JStr (show (partySurpriseProb f))
+  , "enemySurpriseProb"       .= JStr (show (enemySurpriseProb f))
+  , "hideSucceedProb"         .= JStr (show (hideSucceedProb f))
+  , "initiativeFormula"       .= JStr (show (initiativeFormula f))
+  , "strHitBonus"             .= JStr (show (strHitBonus f))
+  , "strDamageBonus"          .= JStr (show (strDamageBonus f))
+  , "innPlans"                .= JArr
+      [ JObj
+          [ "key"         .= JStr (innPlanKey p)
+          , "healPerWeek" .= jIntVal (innPlanHealPerWeek p)
+          , "costPerWeek" .= jIntVal (innPlanCostPerWeek p)
+          , "daysPerTick" .= jIntVal (innPlanDaysPerTick p)
+          ]
+      | p <- innPlans f
+      ]
   ]
 
 serializeEnemyDef :: World -> EnemyID -> Enemy.Define -> JValue

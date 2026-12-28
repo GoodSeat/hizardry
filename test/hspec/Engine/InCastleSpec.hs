@@ -11,15 +11,18 @@ import System.Random (mkStdGen)
 
 import Engine.GameAuto
   ( Scenario(..)
+  , ScenarioFormulas(..)
   , ScenarioOption(..)
   , InitScenario(..)
   , initScenario
   , GameMachine
+  , Event(None)
   , defaultFormulas
   , defaultCapabilities
+  , runGameState
   , stepGame
   )
-import Engine.InCastle (tryCureCharacter)
+import Engine.InCastle (tryCureCharacter, templeCureFee)
 import Data.World
 import Data.Primitive
 import Data.Formula (parse')
@@ -65,7 +68,7 @@ testJob = Chara.Job
   }
 
 mockGameMachine :: GameMachine
-mockGameMachine = error "mockGameMachine should not be evaluated"
+mockGameMachine = pure None
 
 testScenario :: Scenario
 testScenario = initScenario InitScenario
@@ -187,3 +190,21 @@ spec = describe "Engine.InCastle.tryCureCharacter" $ do
         ashLostAfter  = fromJust $ Map.lookup (CharacterID 2) (allCharacters wLost)
     Chara.statusErrors ashLostAfter `shouldBe` [Lost]
     inTavernMember wLost `shouldNotContain` [CharacterID 2]
+
+  it "honors custom ScenarioFormulas for temple resurrection probability and cure fees" $ do
+    let payer  = mkChara "Payer" 20 10 30 []
+        target = mkChara "OldTarget" 90 1 0 [Dead]
+        -- Default formula would give 60 - 90 + 3 = -27% (fail), but custom formula sets 100% and 777 * lv fee
+        customSc = testScenario
+          { scenarioFormulas = defaultFormulas
+              { templeResurrectDeadProb = parse' "100"
+              , templeFeeDead = parse' "777 * lv"
+              }
+          }
+        w0 = mkWorld payer target
+        (feeRes, _) = runGameState customSc w0 (templeCureFee target)
+        (_, w1, _)  = stepGame customSc w0 (tryCureCharacter (CharacterID 1) (CharacterID 2))
+        targetAfter = fromJust $ Map.lookup (CharacterID 2) (allCharacters w1)
+    feeRes `shouldBe` Right (777 * 3)
+    Chara.statusErrors targetAfter `shouldBe` []
+    Chara.hp targetAfter `shouldBe` Chara.maxhp target

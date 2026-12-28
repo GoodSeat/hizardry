@@ -95,19 +95,17 @@ fightDamage el c e hitBonus = do
     stBonus  <- sum <$> mapM (evalWith m . Item.st) eats
     tryCount <- max <$> evalWith m (Chara.fightTryCount $ Chara.job c) <*> pure weponAt
     jobBonus <- evalWith m (Chara.fightHitBonus $ Chara.job c)
-    prm      <- paramOf (Left c)
+    sf       <- asks scenarioFormulas
+    sHitB    <- evalWith m (strHitBonus sf)
+    sDmgB    <- evalWith m (strDamageBonus sf)
     acE      <- acOf (Right e)
     let edef     = Enemy.define e
-        str      = strength prm
-        strBonus | str >= 16 = str - 15
-                 | str < 6   = str - 6
-                 | otherwise = 0
-        hitSkill = jobBonus + strBonus + stBonus + hitBonus
+        hitSkill = jobBonus + sHitB + stBonus + hitBonus
         atSkill  = max (min (acE + hitSkill - enemyLineToNum el) 19) 1
         damageF  = Item.damage wattr
     rs <- replicateM tryCount $ do
         hit <- (<=) <$> randomNext 1 20 <*> pure atSkill
-        dam <- (+) <$> evalWith m damageF <*> pure (max 0 strBonus)
+        dam <- max 1 . (+ sDmgB) <$> evalWith m damageF
         let dam'  | e `hasStatusError` Sleep || e `hasStatusError` Paralysis     = dam * 2
                   | otherwise                                                    = dam
         let dam'' | any (`elem` Item.doubleLabels wattr) (Enemy.attrLabels edef) = dam' * 2
@@ -178,8 +176,9 @@ hideOfCharacter :: CharacterID -> GameMachine -> GameMachine
 hideOfCharacter cid next = GameAuto $ do
     msgF  <- messageF
     c     <- characterByID cid
-    param <- paramOf (Left c)
-    couldHide <- happens $ 50 + agility param
+    m     <- formulaMapC c
+    f     <- asks (hideSucceedProb . scenarioFormulas)
+    couldHide <- happens =<< evalWith m f
     txt1 <- switchL (EnJp " has hidden in the shadows."   " は影に潜んだ。")
     txt2 <- switchL (EnJp " tried to hide, but couldn't." " は隠れようとしたが、失敗した。")
     if couldHide then do

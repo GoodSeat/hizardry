@@ -239,6 +239,10 @@ varsBaseChara :: Set.Set String
 varsBaseChara = Set.fromList
   ["lv", "hp", "maxhp", "age", "exp", "gold", "marks", "rips", "pos"]
 
+varsActor :: Set.Set String
+varsActor = Set.fromList
+  ["lv", "hp", "maxhp", "ac", "str", "iq", "pie", "vit", "agi", "luc"]
+
 varsChara :: Set.Set String
 varsChara = Set.union varsBaseChara $ Set.fromList
   ["ac", "str", "iq", "pie", "vit", "agi", "luc"]
@@ -312,11 +316,33 @@ validateScenarioData :: Scenario -> InitWorld -> [String]
 validateScenarioData s iw = concat
   [ -- 1. ScenarioFormulas variable validation (already parsed as Formula at load time)
     let sf = scenarioFormulas s
+        innWarns =
+          [ "ScenarioFormulas.innPlans is empty" | null (innPlans sf) ]
+          ++ concat
+               [ [ "InnPlan #" ++ show idx ++ " has empty key" | null (innPlanKey p) ]
+                 ++ [ "InnPlan '" ++ innPlanKey p ++ "' has negative healPerWeek" | innPlanHealPerWeek p < 0 ]
+                 ++ [ "InnPlan '" ++ innPlanKey p ++ "' has negative costPerWeek" | innPlanCostPerWeek p < 0 ]
+                 ++ [ "InnPlan '" ++ innPlanKey p ++ "' has negative daysPerTick" | innPlanDaysPerTick p < 0 ]
+               | (idx, p) <- zip ([1..] :: [Int]) (innPlans sf)
+               ]
     in concat
-         [ checkFormulaVars "ScenarioFormulas.invokeTrapInspectProb" (`Set.member` varsChara) (invokeTrapInspectProb sf)
-         , checkFormulaVars "ScenarioFormulas.invokeTrapDisarmProb"  (`Set.member` varsChara) (invokeTrapDisarmProb sf)
-         , checkFormulaVars "ScenarioFormulas.fleeSucceedProb"       isPartyVar               (fleeSucceedProb sf)
-         , checkFormulaVars "ScenarioFormulas.changeAlignmentProb"   (`Set.member` varsChara) (changeAlignmentProb sf)
+         [ checkFormulaVars "ScenarioFormulas.invokeTrapInspectProb"   (`Set.member` varsChara) (invokeTrapInspectProb sf)
+         , checkFormulaVars "ScenarioFormulas.invokeTrapDisarmProb"    (`Set.member` varsChara) (invokeTrapDisarmProb sf)
+         , checkFormulaVars "ScenarioFormulas.fleeSucceedProb"         isPartyVar               (fleeSucceedProb sf)
+         , checkFormulaVars "ScenarioFormulas.changeAlignmentProb"     (`Set.member` varsChara) (changeAlignmentProb sf)
+         , checkFormulaVars "ScenarioFormulas.templeResurrectDeadProb" (`Set.member` varsChara) (templeResurrectDeadProb sf)
+         , checkFormulaVars "ScenarioFormulas.templeResurrectAshProb"  (`Set.member` varsChara) (templeResurrectAshProb sf)
+         , checkFormulaVars "ScenarioFormulas.templeFeeDead"           (`Set.member` varsChara) (templeFeeDead sf)
+         , checkFormulaVars "ScenarioFormulas.templeFeeAsh"            (`Set.member` varsChara) (templeFeeAsh sf)
+         , checkFormulaVars "ScenarioFormulas.templeFeeStoned"         (`Set.member` varsChara) (templeFeeStoned sf)
+         , checkFormulaVars "ScenarioFormulas.templeFeeParalysis"      (`Set.member` varsChara) (templeFeeParalysis sf)
+         , checkFormulaVars "ScenarioFormulas.partySurpriseProb"       isPartyVar               (partySurpriseProb sf)
+         , checkFormulaVars "ScenarioFormulas.enemySurpriseProb"       isPartyVar               (enemySurpriseProb sf)
+         , checkFormulaVars "ScenarioFormulas.hideSucceedProb"         (`Set.member` varsChara) (hideSucceedProb sf)
+         , checkFormulaVars "ScenarioFormulas.initiativeFormula"       (`Set.member` varsActor) (initiativeFormula sf)
+         , checkFormulaVars "ScenarioFormulas.strHitBonus"             (`Set.member` varsChara) (strHitBonus sf)
+         , checkFormulaVars "ScenarioFormulas.strDamageBonus"          (`Set.member` varsChara) (strDamageBonus sf)
+         , innWarns
          ]
 
   , -- 2. Races formula validation
@@ -671,7 +697,11 @@ parseScenarioMeta = Aeson.withObject "ScenarioMeta" $ \o -> do
   ekey   <- o .:? "encKey"              .!= ""
   caps   <- o .:? "capabilities" >>= maybe (pure defaultCapabilities) parseCapabilities
   opt    <- o .:? "options"      >>= maybe (pure (defaultScenarioOpt caps)) (parseScenarioOpt caps)
-  forms  <- o .:? "formulas"     >>= maybe (pure defaultFormulas) parseFormulas
+  forms0 <- o .:? "formulas"     >>= maybe (pure defaultFormulas) parseFormulas
+  mInn   <- o .:? "innPlans"     >>= mapM (Aeson.withArray "InnPlans" (mapM parseInnPlan . foldr (:) []))
+  let forms = case mInn of
+        Just ps -> forms0 { innPlans = ps }
+        Nothing -> forms0
   shop   <- o .:? "shopItems"    >>= maybe (pure Map.empty) parseShopMap
   iParty <- map CharacterID <$> (o .:? "initialParty" .!= [])
   iTav   <- map CharacterID <$> (o .:? "initialTavernMembers" .!= [])
@@ -737,13 +767,35 @@ parseScenarioOpt caps = Aeson.withObject "ScenarioOptions" $ \o -> do
     , scenarioCapabilities  = caps
     }
 
+parseInnPlan :: Aeson.Value -> AesonT.Parser InnPlan
+parseInnPlan = Aeson.withObject "InnPlan" $ \o ->
+  InnPlan
+    <$> (o .: "key")
+    <*> (o .: "name" >>= parseLang)
+    <*> (o .:? "healPerWeek" .!= 0)
+    <*> (o .:? "costPerWeek" .!= 0)
+    <*> (o .:? "daysPerTick" .!= 7)
+
 parseFormulas :: Aeson.Value -> AesonT.Parser ScenarioFormulas
 parseFormulas = Aeson.withObject "Formulas" $ \o ->
   ScenarioFormulas
-    <$> (o .:? "invokeTrapInspectProb" >>= maybe (pure (invokeTrapInspectProb defaultFormulas)) parseFormulaP)
-    <*> (o .:? "invokeTrapDisarmProb"  >>= maybe (pure (invokeTrapDisarmProb  defaultFormulas)) parseFormulaP)
-    <*> (o .:? "fleeSucceedProb"       >>= maybe (pure (fleeSucceedProb       defaultFormulas)) parseFormulaP)
-    <*> (o .:? "changeAlignmentProb"   >>= maybe (pure (changeAlignmentProb   defaultFormulas)) parseFormulaP)
+    <$> (o .:? "invokeTrapInspectProb"   >>= maybe (pure (invokeTrapInspectProb   defaultFormulas)) parseFormulaP)
+    <*> (o .:? "invokeTrapDisarmProb"    >>= maybe (pure (invokeTrapDisarmProb    defaultFormulas)) parseFormulaP)
+    <*> (o .:? "fleeSucceedProb"         >>= maybe (pure (fleeSucceedProb         defaultFormulas)) parseFormulaP)
+    <*> (o .:? "changeAlignmentProb"     >>= maybe (pure (changeAlignmentProb     defaultFormulas)) parseFormulaP)
+    <*> (o .:? "templeResurrectDeadProb" >>= maybe (pure (templeResurrectDeadProb defaultFormulas)) parseFormulaP)
+    <*> (o .:? "templeResurrectAshProb"  >>= maybe (pure (templeResurrectAshProb  defaultFormulas)) parseFormulaP)
+    <*> (o .:? "templeFeeDead"           >>= maybe (pure (templeFeeDead           defaultFormulas)) parseFormulaP)
+    <*> (o .:? "templeFeeAsh"            >>= maybe (pure (templeFeeAsh            defaultFormulas)) parseFormulaP)
+    <*> (o .:? "templeFeeStoned"         >>= maybe (pure (templeFeeStoned         defaultFormulas)) parseFormulaP)
+    <*> (o .:? "templeFeeParalysis"      >>= maybe (pure (templeFeeParalysis      defaultFormulas)) parseFormulaP)
+    <*> (o .:? "partySurpriseProb"       >>= maybe (pure (partySurpriseProb       defaultFormulas)) parseFormulaP)
+    <*> (o .:? "enemySurpriseProb"       >>= maybe (pure (enemySurpriseProb       defaultFormulas)) parseFormulaP)
+    <*> (o .:? "hideSucceedProb"         >>= maybe (pure (hideSucceedProb         defaultFormulas)) parseFormulaP)
+    <*> (o .:? "initiativeFormula"       >>= maybe (pure (initiativeFormula       defaultFormulas)) parseFormulaP)
+    <*> (o .:? "strHitBonus"             >>= maybe (pure (strHitBonus             defaultFormulas)) parseFormulaP)
+    <*> (o .:? "strDamageBonus"          >>= maybe (pure (strDamageBonus          defaultFormulas)) parseFormulaP)
+    <*> (o .:? "innPlans" >>= maybe (pure (innPlans defaultFormulas)) (Aeson.withArray "InnPlans" (mapM parseInnPlan . foldr (:) [])))
 
 parseShopMap :: Aeson.Value -> AesonT.Parser (Map.Map ItemID Int)
 parseShopMap = Aeson.withObject "ShopItems" $ \km -> do

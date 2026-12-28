@@ -6,6 +6,7 @@ import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BS8
 import qualified Data.Map as Map
 import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
 import System.Directory (doesFileExist, removeFile)
 import Test.Hspec
 
@@ -379,3 +380,31 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
       case mazeRes of
         Left err -> expectationFailure err
         Right ls -> loadedWarnings ls `shouldSatisfy` any ("7777" `isInfixOf`)
+
+    it "loads custom temple/surprise/initiative formulas and innPlans from scenario.json and validates initiative vars" $ do
+      eStore <- openDirectoryStore "scenarios/mini_crypt"
+      baseStore <- case eStore of
+        Left err -> expectationFailure err >> error "unreachable"
+        Right st -> return st
+      let customScenarioJson = TE.encodeUtf8 $ T.pack $
+            "{\"id\":\"CustomRules\","
+            ++ "\"formulas\":{\"templeResurrectDeadProb\":\"50+3*vit\",\"hideSucceedProb\":\"40+agi*2\",\"initiativeFormula\":\"20-agi\"},"
+            ++ "\"innPlans\":[{\"key\":\"a\",\"name\":{\"en\":\"Campfire\",\"jp\":\"焚き火\"},\"healPerWeek\":5,\"costPerWeek\":0,\"daysPerTick\":1}]}"
+          customStore = baseStore
+            { packReadFile = \p ->
+                if normalizeRelPath p == "scenario.json"
+                  then return (Right customScenarioJson)
+                  else packReadFile baseStore p
+            }
+      res <- loadScenarioFromStore inCastle customStore
+      case res of
+        Left err -> expectationFailure err
+        Right ls -> do
+          let sf = scenarioFormulas (loadedScenario ls)
+          show (templeResurrectDeadProb sf) `shouldBe` "(50+(3*vit))"
+          show (hideSucceedProb sf) `shouldBe` "(40+(agi*2))"
+          length (innPlans sf) `shouldBe` 1
+          innPlanHealPerWeek (head (innPlans sf)) `shouldBe` 5
+          -- Validator rejects PC-only variable 'age' in initiativeFormula (which runs on enemies too)
+          let sBadInit = (loadedScenario ls) { scenarioFormulas = sf { initiativeFormula = parse' "age + 1" } }
+          validateScenarioData sBadInit (loadedInitWorld ls) `shouldSatisfy` any ("age" `isInfixOf`)

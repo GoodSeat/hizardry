@@ -1,5 +1,5 @@
 {-# LANGUAGE TupleSections #-}
-module Engine.InBattle (startBattle, startBattle', distributeBattleExp) where
+module Engine.InBattle (startBattle, startBattle', distributeBattleExp, rollInitiative) where
 
 import PreludeL
 import Data.List hiding ((!!))
@@ -121,12 +121,14 @@ startBattle' eid isRB maybeFriendly maybeSurprise (g1, g2) gold items = GameAuto
     ps <- party <$> world
     isFriendly <- happens $ (Enemy.friendlyProb . Enemy.define . head . head) es
     surprise   <- if not maybeSurprise || (maybeFriendly && isFriendly) then return NoSurprise else do
-        r <- randomNext 0 99
-        let partySurpriseProb = 32 - length ps * 2
-            enemySurpriseProb = 22 - length ps
-        return $ if      r < partySurpriseProb                     then PartySurprise
-                 else if r < partySurpriseProb + enemySurpriseProb then EnemySurprise
-                 else                                                   NoSurprise
+        r  <- randomNext 0 99
+        sf <- asks scenarioFormulas
+        mp <- formulaMapP
+        pSurp <- max 0 <$> evalWith mp (partySurpriseProb sf)
+        eSurp <- max 0 <$> evalWith mp (enemySurpriseProb sf)
+        return $ if      r < pSurp         then PartySurprise
+                 else if r < pSurp + eSurp then EnemySurprise
+                 else                           NoSurprise
     txt1 <- switchL $ EnJp "    * Encounter! *    "                   " 何者かに遭遇した !! "
     txt2 <- switchL $ EnJp "    The monsters are unaware of you.    " " モンスターはまだパーティに気づいていない "
     txt3 <- switchL $ EnJp "    The monsters surprised you!    "      " モンスターが突然襲い掛かってきた ! "
@@ -558,11 +560,11 @@ determineActions cmds surprise = do
     toCharacterAction :: (CharacterID, Action) -> GameState (Int, BattleAction)
     toCharacterAction (id, act) = do
         c   <- characterByID id
-        key <- agiBonus . agility =<< paramOf (Left c)
+        key <- rollInitiative (Left c)
         return (if act == Parry then -9999 else key, ByParties id act)
     toEnemyAction :: Maybe Surprise -> (Int, Enemy.Instance) -> GameState [(Int, BattleAction)]
     toEnemyAction surprise (l, ei) = do
-        key <- agiBonus . agility =<< paramOf (Right ei)
+        key <- rollInitiative (Right ei)
         let possibleActions = Enemy.actions (Enemy.define ei)
             actions' = case surprise of
                 Just EnemySurprise -> filter (not . isSpellAction) possibleActions
@@ -575,22 +577,11 @@ determineActions cmds surprise = do
     isSpellAction (Enemy.Spelling _) = True
     isSpellAction _                  = False
 
-agiBonus :: Int -> GameState Int
-agiBonus agi = do
-    b <- (+) <$> randomNext 1 10 <*> pure (bonus agi)
-    return $ max 2 (min 10 b)
-  where
-    bonus agi | agi <=  3 =  3
-              | agi <=  5 =  2
-              | agi <=  7 =  1
-              | agi <= 14 =  0
-              | agi <= 15 = -1
-              | agi <= 16 = -2
-              | agi <= 17 = -3
-              | agi <= 18 = -4
-              | agi <= 19 = -5
-              | agi <= 20 = -6
-              | otherwise = -7
+rollInitiative :: TargetSO -> GameState Int
+rollInitiative actor = do
+    f <- asks (initiativeFormula . scenarioFormulas)
+    m <- formulaMapS actor
+    evalWith m f
 
 -- ==========================================================================
 

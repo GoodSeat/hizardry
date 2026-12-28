@@ -213,10 +213,32 @@ encodeScenarioMeta is iw =
         , "enemyCompendium" .= enableEnemyCompendium opt
         ]
     , "formulas"            .= Aeson.object
-        [ "invokeTrapInspectProb" .= show (invokeTrapInspectProb fms)
-        , "invokeTrapDisarmProb"  .= show (invokeTrapDisarmProb fms)
-        , "fleeSucceedProb"       .= show (fleeSucceedProb fms)
-        , "changeAlignmentProb"   .= show (changeAlignmentProb fms)
+        [ "invokeTrapInspectProb"   .= show (invokeTrapInspectProb fms)
+        , "invokeTrapDisarmProb"    .= show (invokeTrapDisarmProb fms)
+        , "fleeSucceedProb"         .= show (fleeSucceedProb fms)
+        , "changeAlignmentProb"     .= show (changeAlignmentProb fms)
+        , "templeResurrectDeadProb" .= show (templeResurrectDeadProb fms)
+        , "templeResurrectAshProb"  .= show (templeResurrectAshProb fms)
+        , "templeFeeDead"           .= show (templeFeeDead fms)
+        , "templeFeeAsh"            .= show (templeFeeAsh fms)
+        , "templeFeeStoned"         .= show (templeFeeStoned fms)
+        , "templeFeeParalysis"      .= show (templeFeeParalysis fms)
+        , "partySurpriseProb"       .= show (partySurpriseProb fms)
+        , "enemySurpriseProb"       .= show (enemySurpriseProb fms)
+        , "hideSucceedProb"         .= show (hideSucceedProb fms)
+        , "initiativeFormula"       .= show (initiativeFormula fms)
+        , "strHitBonus"             .= show (strHitBonus fms)
+        , "strDamageBonus"          .= show (strDamageBonus fms)
+        ]
+    , "innPlans"            .=
+        [ Aeson.object
+            [ "key"         .= innPlanKey p
+            , "name"        .= encodeLang (innPlanName p)
+            , "healPerWeek" .= innPlanHealPerWeek p
+            , "costPerWeek" .= innPlanCostPerWeek p
+            , "daysPerTick" .= innPlanDaysPerTick p
+            ]
+        | p <- innPlans fms
         ]
     , "shopItems"            .= shopObj
     , "initialParty"         .= map characterId (initParty iw)

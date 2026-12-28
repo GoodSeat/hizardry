@@ -1,4 +1,4 @@
-module Engine.InCastle (inCastle, tryCureCharacter) where
+module Engine.InCastle (inCastle, tryCureCharacter, templeCureFee) where
 
 import PreludeL
 import Control.Monad (when)
@@ -17,7 +17,7 @@ import Data.Bifunctor (bimap)
 import Data.List (sort, sortOn, find, intersperse)
 import Data.Maybe (catMaybes)
 import Data.Formula
-import Data.Char (toLower)
+import Data.Char (toLower, toUpper)
 import qualified Data.Characters as Character
 import qualified Data.Items as Item
 
@@ -149,34 +149,35 @@ inAdventure'sInn = GameAuto $ do
 
 selectStayPlan :: CharacterID -> GameMachine
 selectStayPlan id = GameAuto $ do
-    c <- characterByID id
+    c     <- characterByID id
+    plans <- asks (innPlans . scenarioFormulas)
+    inENG <- switchL (EnJp True False)
     let nam = Character.name c
         gp  = Character.gold c
+        fmtPlan p =
+          let k       = map toUpper (innPlanKey p)
+              pn      = switchL' (if inENG then ENG else JPN) (innPlanName p)
+              pad     = leftString 18 pn
+              costTxt = if innPlanCostPerWeek p <= 0
+                          then "(FREE)"
+                          else rightString 4 (show (innPlanCostPerWeek p)) ++ " G.P/Week"
+          in "^" ++ k ++ ")" ++ pad ++ " " ++ costTxt ++ "\n"
+        plansTxt = concatMap fmtPlan plans
         msgENG = message $ "Welcome " ++ nam ++ ". You have " ++ show gp ++ " G.P.\n\n"
                         ++ "We have:\n\n"
-                        ++ "^A)The Stables        (FREE)\n"
-                        ++ "^B)A Cot               10 G.P/Week\n"
-                        ++ "^C)Economy Rooms       50 G.P/Week\n"
-                        ++ "^D)Merchant Suites    200 G.P/Week\n"
-                        ++ "^E)The Royal Suite    500 G.P/Week\n\n"
+                        ++ plansTxt ++ "\n"
                         ++ "^P)ool Gold\n"
                         ++ "^L)eave `[`E`S`C`]\n"
         msgJPN = message $ "ようこそ " ++ nam ++ " さん。 所持金 : " ++ show gp ++ " G.P.\n\n"
                         ++ "どこに泊まりますか。\n\n"
-                        ++ "^A)馬小屋             (FREE)\n"
-                        ++ "^B)簡易寝台            10 G.P/Week\n"
-                        ++ "^C)エコノミールーム    50 G.P/Week\n"
-                        ++ "^D)スイートルーム     200 G.P/Week\n"
-                        ++ "^E)ロイヤルスイート   500 G.P/Week\n\n"
+                        ++ plansTxt ++ "\n"
                         ++ "^P)集金する\n"
                         ++ "^L)離れる `[`E`S`C`]\n"
         lst = [(Key "l", inAdventure'sInn)
-              ,(Key "p", with [poolGoldTo id] (selectStayPlan id))
-              ,(Key "a", sleep id  0   0 1 False)
-              ,(Key "b", sleep id  1  10 7 False)
-              ,(Key "c", sleep id  3  50 7 False)
-              ,(Key "d", sleep id  7 200 7 False)
-              ,(Key "e", sleep id 10 500 7 False)]
+              ,(Key "p", with [poolGoldTo id] (selectStayPlan id))]
+              ++ [ ( Key (map toLower (innPlanKey p))
+                   , sleep id (innPlanHealPerWeek p) (innPlanCostPerWeek p) (innPlanDaysPerTick p) False )
+                 | p <- plans ]
     msg <- switchL (EnJp msgENG msgJPN)
     run $ selectEsc msg lst
 
@@ -591,19 +592,28 @@ selectCureTarget id page = GameAuto $ do
   where
     toShow (n, c) = show n ++ ") " ++ Character.name c
 
+templeCureFee :: Character.Character -> GameState Int
+templeCureFee cd = do
+    sf <- asks scenarioFormulas
+    m  <- formulaMapC cd
+    let ss = statusErrorsOf cd
+    raw <- if Ash `elem` ss then evalWith m (templeFeeAsh sf)
+           else if Dead `elem` ss then evalWith m (templeFeeDead sf)
+           else if Stoned `elem` ss && Paralysis `elem` ss then do
+             fs <- evalWith m (templeFeeStoned sf)
+             fp <- evalWith m (templeFeeParalysis sf)
+             return (fs + fp `div` 2)
+           else if Stoned `elem` ss then evalWith m (templeFeeStoned sf)
+           else evalWith m (templeFeeParalysis sf)
+    return (max 0 raw)
+
 cureCharacter :: CharacterID -> CharacterID -> GameMachine
 cureCharacter cid cidDst = GameAuto $ do
     c   <- characterByID cid
     cd  <- characterByID cidDst
+    fee <- templeCureFee cd
     let nam = Character.name c
         gp  = Character.gold c
-        ss  = statusErrorsOf cd
-        lv  = lvOf cd
-        fee | Ash    `elem` ss                        = 500 * lv
-            | Dead   `elem` ss                        = 250 * lv
-            | Stoned `elem` ss && Paralysis `elem` ss = 250 * lv
-            | Stoned `elem` ss                        = 200 * lv
-            | otherwise                               = 100 * lv
         msgENG = message $ "Welcome " ++ nam ++ ". You have " ++ show gp ++ " G.P.\n\n"
                         ++ "The prayer fee is " ++ show fee ++ " G.P.  ...OK?\n"
                         ++ "  ^Y)es\n"
@@ -626,45 +636,47 @@ cureCharacter cid cidDst = GameAuto $ do
 tryCureCharacter :: CharacterID -> CharacterID -> GameMachine
 tryCureCharacter cid cidDst = GameAuto $ do
     cd  <- characterByID cidDst
+    sf  <- asks scenarioFormulas
+    dbg <- debugMode <$> world
     let nam = Character.name cd
         ss  = statusErrorsOf cd
         isAsh  = Ash  `elem` ss
         isDead = Dead `elem` ss
-    let prob | isAsh     = "50-age+3*vit"
-             | isDead    = "60-age+3*vit"
-             | otherwise = "100"
-    run $ parse'D prob "success probability?" (\f -> GameAuto $ do
-        m       <- formulaMapC cd
-        succeed <- happens =<< evalWith m f
-        when succeed $ updateCharacterWith cidDst $ \c -> c { Character.statusErrors = [] 
-                                                            , Character.hp  = if Character.hp c == 0 then Character.maxhp c   else Character.hp c
-                                                            , Character.age = if Character.hp c == 0 then Character.age c + 1 else Character.age c
-                                                            }
-        when (not succeed && isDead) $ updateCharacterWith cidDst $ \c -> c { Character.statusErrors = [Ash] }
-        when (not succeed && isAsh ) $ do
-            updateCharacterWith cidDst (\c -> c { Character.statusErrors = [Lost] })
-            modify (\w -> w { inTavernMember = filter (/= cidDst) $ inTavernMember w })
+        probF | isAsh     = templeResurrectAshProb sf
+              | isDead    = templeResurrectDeadProb sf
+              | otherwise = parse' "100"
+        execWith f = GameAuto $ do
+          m       <- formulaMapC cd
+          succeed <- happens =<< evalWith m f
+          when succeed $ updateCharacterWith cidDst $ \c -> c { Character.statusErrors = [] 
+                                                              , Character.hp  = if Character.hp c == 0 then Character.maxhp c   else Character.hp c
+                                                              , Character.age = if Character.hp c == 0 then Character.age c + 1 else Character.age c
+                                                              }
+          when (not succeed && isDead) $ updateCharacterWith cidDst $ \c -> c { Character.statusErrors = [Ash] }
+          when (not succeed && isAsh ) $ do
+              updateCharacterWith cidDst (\c -> c { Character.statusErrors = [Lost] })
+              modify (\w -> w { inTavernMember = filter (/= cidDst) $ inTavernMember w })
 
-        let mgENG | succeed   = nam ++ " has recovered !!"
-                  | isAsh     = nam ++ " is lost forever!"
-                  | isDead    = nam ++ " was reduced to ashes!"
-                  | otherwise = "There is no change in " ++ nam ++ "'s condition..."
-            msENG  = flashMessage 1000 <$> [" MURMUR                          "
-                                           ," MURMUR - CHANT                  "
-                                           ," MURMUR - CHANT - PRAY           "
-                                           ," MURMUR - CHANT - PRAY - INVOKE! "]
-            mgENG' = " MURMUR - CHANT - PRAY - INVOKE! \n\n   " ++ mgENG
-        let mgJPN | succeed   = nam ++ " は元気になった !!"
-                  | isAsh     = nam ++ " は失われた..."
-                  | isDead    = nam ++ " は灰と化した..."
-                  | otherwise = nam ++ " の容態に変化はなかった..."
-            msJPN  = flashMessage 1000 <$> [" 囁き                          "
-                                           ," 囁き - 詠唱                   "
-                                           ," 囁き - 詠唱 - 祈り            "
-                                           ," 囁き - 詠唱 - 祈り - 念じろ ! "]
-            mgJPN' = " 囁き - 詠唱 - 祈り - 念じろ ! \n\n   " ++ mgJPN
-        ms  <- switchL (EnJp msENG msJPN)
-        mg' <- switchL (EnJp mgENG' mgJPN')
-        run $ events (ms ++ [flashMessageInf mg']) $ selectCureTarget cid 0
-        )
+          let mgENG | succeed   = nam ++ " has recovered !!"
+                    | isAsh     = nam ++ " is lost forever!"
+                    | isDead    = nam ++ " was reduced to ashes!"
+                    | otherwise = "There is no change in " ++ nam ++ "'s condition..."
+              msENG  = flashMessage 1000 <$> [" MURMUR                          "
+                                             ," MURMUR - CHANT                  "
+                                             ," MURMUR - CHANT - PRAY           "
+                                             ," MURMUR - CHANT - PRAY - INVOKE! "]
+              mgENG' = " MURMUR - CHANT - PRAY - INVOKE! \n\n   " ++ mgENG
+          let mgJPN | succeed   = nam ++ " は元気になった !!"
+                    | isAsh     = nam ++ " は失われた..."
+                    | isDead    = nam ++ " は灰と化した..."
+                    | otherwise = nam ++ " の容態に変化はなかった..."
+              msJPN  = flashMessage 1000 <$> [" 囁き                          "
+                                             ," 囁き - 詠唱                   "
+                                             ," 囁き - 詠唱 - 祈り            "
+                                             ," 囁き - 詠唱 - 祈り - 念じろ ! "]
+              mgJPN' = " 囁き - 詠唱 - 祈り - 念じろ ! \n\n   " ++ mgJPN
+          ms  <- switchL (EnJp msENG msJPN)
+          mg' <- switchL (EnJp mgENG' mgJPN')
+          run $ events (ms ++ [flashMessageInf mg']) $ selectCureTarget cid 0
+    run $ if dbg then parse'D (show probF) "success probability?" execWith else execWith probF
 

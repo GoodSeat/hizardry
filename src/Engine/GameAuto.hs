@@ -153,18 +153,61 @@ initScenario i home = Scenario {
     , encKey                    = initEncKey              i
 }
 
+data InnPlan = InnPlan {
+      innPlanKey         :: !String
+    , innPlanName        :: !(LanguageSet String)
+    , innPlanHealPerWeek :: !Int
+    , innPlanCostPerWeek :: !Int
+    , innPlanDaysPerTick :: !Int
+    } deriving (Show, Eq)
+
+defaultInnPlans :: [InnPlan]
+defaultInnPlans =
+  [ InnPlan "a" (EnJp "The Stables"     "馬小屋")           0   0 1
+  , InnPlan "b" (EnJp "A Cot"           "簡易寝台")         1  10 7
+  , InnPlan "c" (EnJp "Economy Rooms"   "エコノミールーム") 3  50 7
+  , InnPlan "d" (EnJp "Merchant Suites" "スイートルーム")   7 200 7
+  , InnPlan "e" (EnJp "The Royal Suite" "ロイヤルスイート") 10 500 7
+  ]
+
 data ScenarioFormulas = ScenarioFormulas {
-      invokeTrapInspectProb :: !Formula -- ^ probability when invoke trap when failed inspect trap(%).
-    , invokeTrapDisarmProb  :: !Formula -- ^ probability when invoke trap when failed disarm trap(%).
-    , fleeSucceedProb       :: !Formula -- ^ probability succeed to flee(%).
-    , changeAlignmentProb   :: !Formula -- ^ probability change alignment when encount friendly enemy(%).
+      invokeTrapInspectProb   :: !Formula -- ^ probability when invoke trap when failed inspect trap(%).
+    , invokeTrapDisarmProb    :: !Formula -- ^ probability when invoke trap when failed disarm trap(%).
+    , fleeSucceedProb         :: !Formula -- ^ probability succeed to flee(%).
+    , changeAlignmentProb     :: !Formula -- ^ probability change alignment when encount friendly enemy(%).
+    , templeResurrectDeadProb :: !Formula -- ^ probability to resurrect Dead at Temple(%).
+    , templeResurrectAshProb  :: !Formula -- ^ probability to resurrect Ash at Temple(%).
+    , templeFeeDead           :: !Formula -- ^ Temple prayer fee for Dead (G.P.).
+    , templeFeeAsh            :: !Formula -- ^ Temple prayer fee for Ash (G.P.).
+    , templeFeeStoned         :: !Formula -- ^ Temple prayer fee for Stoned (G.P.).
+    , templeFeeParalysis      :: !Formula -- ^ Temple prayer fee for Paralysis (G.P.).
+    , partySurpriseProb       :: !Formula -- ^ probability party surprises enemies(%).
+    , enemySurpriseProb       :: !Formula -- ^ probability enemies surprise party(%).
+    , hideSucceedProb         :: !Formula -- ^ probability Thief/Ninja Hide succeeds(%).
+    , initiativeFormula       :: !Formula -- ^ battle initiative roll (lower acts first).
+    , strHitBonus             :: !Formula -- ^ STR melee hit bonus.
+    , strDamageBonus          :: !Formula -- ^ STR melee damage bonus per hit.
+    , innPlans                :: ![InnPlan] -- ^ Adventure's Inn room plans.
     }
 defaultFormulas :: ScenarioFormulas
 defaultFormulas = ScenarioFormulas {
-      invokeTrapInspectProb = parse' "100*(19-agi)/20"
-    , invokeTrapDisarmProb  = parse' "100*(20-agi)/20"
-    , fleeSucceedProb       = parse' "max(10,55-floor*3+max(0,20-partySize*5)+demoralized*20)"
-    , changeAlignmentProb   = parse' "5"
+      invokeTrapInspectProb   = parse' "100*(19-agi)/20"
+    , invokeTrapDisarmProb    = parse' "100*(20-agi)/20"
+    , fleeSucceedProb         = parse' "max(10,55-floor*3+max(0,20-partySize*5)+demoralized*20)"
+    , changeAlignmentProb     = parse' "5"
+    , templeResurrectDeadProb = parse' "60-age+3*vit"
+    , templeResurrectAshProb  = parse' "50-age+3*vit"
+    , templeFeeDead           = parse' "250*lv"
+    , templeFeeAsh            = parse' "500*lv"
+    , templeFeeStoned         = parse' "200*lv"
+    , templeFeeParalysis      = parse' "100*lv"
+    , partySurpriseProb       = parse' "32-partySize*2"
+    , enemySurpriseProb       = parse' "22-partySize"
+    , hideSucceedProb         = parse' "50+agi"
+    , initiativeFormula       = parse' "max(2,min(10,1d10+(agi<=3)*3+(agi>3)*(agi<=5)*2+(agi>5)*(agi<=7)-(agi>=15)*min(7,agi-14)))"
+    , strHitBonus             = parse' "(str>=16)*(str-15)+(str<6)*(str-6)"
+    , strDamageBonus          = parse' "max(0,(str>=16)*(str-15)+(str<6)*(str-6))"
+    , innPlans                = defaultInnPlans
     }
 
 -- ==========================================================================
