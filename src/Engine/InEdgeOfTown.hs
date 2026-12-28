@@ -369,7 +369,7 @@ existSameName name = do
 
 selectRace :: String -> GameMachine
 selectRace name = GameAuto $ do
-    ks  <- asks racies
+    ks  <- asks races
     txt <- switchL $ EnJp ">Select race.(ESC to cancel)\n\n" ">種族を選択してください。(ESC でキャンセル)\n\n"
     l   <- language . worldOption <$> world
     let ts  = zipWith (++) (("  ^"++) . (++")") . show <$> [1..]) (switchL' l . Character.raceName <$> ks)

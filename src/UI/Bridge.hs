@@ -1022,7 +1022,7 @@ buildMazeViewJson mStore mScPath s w am ev =
               cy0 = y pos
               localCells =
                 [ let Grid (fn, fe, fs, fw) nts = mz (gx, gy)
-                      vis = Map.findWithDefault False (gx, gy, fz) (visitHitory w)
+                      vis = Map.findWithDefault False (gx, gy, fz) (visitHistory w)
                   in JObj
                     [ "x"       .= jIntVal gx
                     , "y"       .= jIntVal gy

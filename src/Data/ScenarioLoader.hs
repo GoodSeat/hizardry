@@ -170,7 +170,7 @@ loadScenarioFromStore homeMachine store = do
               , initScenarioVersion     = smVersion scMeta
               , initScenarioOption      = smOption scMeta
               , initEnteringMazeMessage = smEnterMsg scMeta
-              , initRacies              = races
+              , initRaces               = races
               , initJobs                = jobs
               , initMazes               = []
               , initEncountMap          = Map.empty
@@ -353,7 +353,7 @@ validateScenarioData s iw = concat
   , -- 2. Races formula validation
     concat
       [ checkFormulaVars ("Race " ++ Chara.raceID r ++ " initialBonus") (const False) (Chara.initialBonus r)
-      | r <- racies s
+      | r <- races s
       ]
 
   , -- 3. Jobs references and formula validation
@@ -361,7 +361,7 @@ validateScenarioData s iw = concat
       [ let ctx = "Job " ++ Chara.jobID j
             varsMlv    = Set.insert "mlv" varsChara
             varsItemLv = Set.insert "itemLv" varsSO
-            checkCmd (Chara.Dispell f)        = checkFormulaVars (ctx ++ " Dispell") (`Set.member` varsSO) f
+            checkCmd (Chara.Dispel f)         = checkFormulaVars (ctx ++ " Dispel") (`Set.member` varsSO) f
             checkCmd (Chara.EnableWhen c f)   = checkFormulaVars (ctx ++ " EnableWhen") (`Set.member` varsChara) f ++ checkCmd c
             checkCmd _                        = []
             bw = Chara.baseWeaponAttr j
@@ -462,8 +462,8 @@ validateScenarioData s iw = concat
              ]
         checkAction ctx (Enemy.Breath f _) =
           checkFormulaVars (ctx ++ " Breath.damage") (`Set.member` varsSO) f
-        checkAction ctx (Enemy.CallBakup f) =
-          checkFormulaVars (ctx ++ " CallBakup.prob") (`Set.member` varsSONum) f
+        checkAction ctx (Enemy.CallBackup f) =
+          checkFormulaVars (ctx ++ " CallBackup.prob") (`Set.member` varsSONum) f
         checkAction _ Enemy.Run = []
     in concat
          [ let ctx = "Enemy #" ++ show (enemyID eid)
@@ -1013,7 +1013,8 @@ parseBattleCommand (Aeson.String "UseItem") = pure Chara.UseItem
 parseBattleCommand v = Aeson.withObject "BattleCommand" (\o -> do
   k <- o .: "kind"
   case (k :: String) of
-    "Dispell"    -> Chara.Dispell <$> (o .: "formula" >>= parseFormulaP)
+    "Dispel"     -> Chara.Dispel <$> (o .: "formula" >>= parseFormulaP)
+    "Dispell"    -> Chara.Dispel <$> (o .: "formula" >>= parseFormulaP)
     "EnableWhen" -> Chara.EnableWhen <$> (o .: "cmd" >>= parseBattleCommand) <*> (o .: "when" >>= parseFormulaP)
     other        -> fail ("Unknown BattleCommand: " ++ other)) v
 
@@ -1240,7 +1241,8 @@ parseEnemyAction v = Aeson.withObject "EnemyAction" (\o -> do
     "Spelling"  -> Enemy.Spelling  <$> (o .: "spellId" >>= parseFormulaP)
     "Breath"    -> Enemy.Breath    <$> (o .: "damage"  >>= parseFormulaP)
                                    <*> (map EffectLabel <$> (o .:? "labels" .!= []))
-    "CallBakup" -> Enemy.CallBakup <$> (o .: "prob"    >>= parseFormulaP)
+    "CallBackup" -> Enemy.CallBackup <$> (o .: "prob"    >>= parseFormulaP)
+    "CallBakup"  -> Enemy.CallBackup <$> (o .: "prob"    >>= parseFormulaP)
     "Run"       -> pure Enemy.Run
     other       -> fail ("Unknown Enemy.Action: " ++ other)) v
 

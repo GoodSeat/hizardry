@@ -26,7 +26,7 @@ data World = World {
     , partyLight'     :: !Int     -- ^ last time super milwa effect.(delete dark zone)
     , partyParamDelta :: ![(Term, ParamChange)]
 
-    , visitHitory     :: !(Map.Map Coord Bool)
+    , visitHistory    :: !(Map.Map Coord Bool)
 
     , inTavernMember  :: ![CharacterID]
     , inMazeMember    :: ![(CharacterID, Position)]
@@ -102,7 +102,7 @@ initWorld i seed debugMode = World {
     , partyLight'     = initPartyLight'     i
     , partyParamDelta = initPartyParamDelta i
 
-    , visitHitory     = Map.empty
+    , visitHistory    = Map.empty
 
     , inTavernMember  = initInTavernMember  i
     , inMazeMember    = initInMazeMember    i

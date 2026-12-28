@@ -191,7 +191,7 @@ scenarios/<シナリオ名>/
 
 #### 4.2 `races.json` / `jobs.json`
 - **`races.json`**: `id`, `name` (`{ "en": "...", "jp": "..." }`), `baseParam` (`str/iq/pie/vit/agi/luk`), `maxParam`, `resistError`（状態異常耐性マップ）, `vsEffectLabels`
-- **`jobs.json`**: `id`, `name`, `shortName`, `alignments` (`["G","N","E"]`), `needParam`, `hpFormula`, `mpFormula`（`mage`/`priest` 各 7 段階の式）, `learningSpells`（レベル別習得呪文ID）, `expTable`, `attackCountFormula`, `hitBonusFormula`, `acBonusFormula`, `inspectTrapFormula`, `disarmTrapFormula`, `identifyItemFormula`, `canDispell`
+- **`jobs.json`**: `id`, `name`, `shortName`, `alignments` (`["G","N","E"]`), `needParam`, `hpFormula`, `mpFormula`（`mage`/`priest` 各 7 段階の式）, `learningSpells`（レベル別習得呪文ID）, `expTable`, `attackCountFormula`, `hitBonusFormula`, `acBonusFormula`, `inspectTrapFormula`, `disarmTrapFormula`, `identifyItemFormula`, `battleCommands`
 
 #### 4.3 `spells.json` / `items.json`
 - **`spells.json`**: `id`, `name`, `kind` (`"M"` or `"P"`), `lv` (`1..7`), `target` (`"EnemySingle"`, `"EnemyGroup"`, `"EnemyAll"`, `"FriendSingle"`, `"FriendAll"`, `"Party"`, `"Self"` 等), `effect`（`Damage`, `Heal`, `AddStatusError`, `CureStatusError`, `ChangeAC`, `Light`, `Dumapic`, `Teleport`, `AsEvent` 等）, `enableIn` (`["InCamp","InBattle"]`), `attrLabels`, `information`

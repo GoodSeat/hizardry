@@ -71,7 +71,7 @@ enterGrid e probEncount evMoved p = GameAuto $ do
     movePlace $ InMaze p
     resetEffectInOnlyBattle
     -- record visit history.
-    modify $ \w -> w { visitHitory = Map.insert (coordOf p) True (visitHitory w) }
+    modify $ \w -> w { visitHistory = Map.insert (coordOf p) True (visitHistory w) }
     lab <- mazeAt $ z p
     if Stone `elem` noticesInView lab p 0 0 then run enterStone
     else do

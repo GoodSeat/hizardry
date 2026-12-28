@@ -3509,7 +3509,7 @@
         "spellId": "31"
       },
       {
-        "kind": "CallBakup",
+        "kind": "CallBackup",
         "prob": "40"
       }
     ],
@@ -4447,7 +4447,7 @@
         "spellId": "53"
       },
       {
-        "kind": "CallBakup",
+        "kind": "CallBackup",
         "prob": "45"
       }
     ],
@@ -5332,7 +5332,7 @@
         "spellId": "61"
       },
       {
-        "kind": "CallBakup",
+        "kind": "CallBackup",
         "prob": "100"
       }
     ],
@@ -6308,7 +6308,7 @@
         "target": "(1)d(3)"
       },
       {
-        "kind": "CallBakup",
+        "kind": "CallBackup",
         "prob": "30"
       }
     ],

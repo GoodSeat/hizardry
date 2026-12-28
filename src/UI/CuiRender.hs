@@ -61,7 +61,7 @@ cuiRenderWithCursor rm picOf s mCur (ShowStatus cid his d) w =
       fTxt = appendCursorHint mCur (toT (flashBox d)) (toT (messageBox d) ++ toT (commandBox d))
   in rendering rm picOf s mTxt fTxt cTxt (Just (cid, his)) (picture d) (visualEffect d) w
 cuiRenderWithCursor rm picOf s _ None w = cuiRender rm picOf s (wait 0 Nothing) w
-cuiRenderWithCursor rm _ s _ (ShowMap m trans z mark) w = rm (debugMode w) (mapView m (place w) z trans mark (visitHitory w) $ mazeInfZ z s w)
+cuiRenderWithCursor rm _ s _ (ShowMap m trans z mark) w = rm (debugMode w) (mapView m (place w) z trans mark (visitHistory w) $ mazeInfZ z s w)
 cuiRenderWithCursor rm _ _ _ (SaveGame _ _) w = rm (debugMode w) (flashMsgBox $ choiceLang w $ EnJp "  ** NOW SAVING ... **  " "  ** セーブ中 ... **  ")
 cuiRenderWithCursor rm _ _ _ (LoadGame _  ) w = rm (debugMode w) (flashMsgBox $ choiceLang w $ EnJp "  ** NOW LOADING... **  " "  ** ロード中 ... **  ")
 cuiRenderWithCursor _  _ _ _ Exit       _ = return ()
@@ -209,8 +209,8 @@ rendering rm picOf s mMsg fMsg cMsg cid' picInf ve w = rm (debugMode w) $
 
     minimapScreen = case minimapType (worldOption w) of
                       Disable -> mempty
-                      Normal  -> miniMapView  (place w) (visitHitory w) (6, 6) True (mazeInf s w)
-                      AlwaysN -> miniMapViewN (place w) (visitHitory w) (6, 6) True (mazeInf s w)
+                      Normal  -> miniMapView  (place w) (visitHistory w) (6, 6) True (mazeInf s w)
+                      AlwaysN -> miniMapViewN (place w) (visitHistory w) (6, 6) True (mazeInf s w)
                             
 
 enemyScene :: (Maybe PictureInf -> Craphic) -> Scenario -> Place -> Craphic

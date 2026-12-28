@@ -104,7 +104,7 @@ sampleWorld jb =
       w0 = initWorld iw 42 False
       wFlags = setEventFlag 1 2 . setEventFlag 15 1 . setEventFlag 500 7 $ w0
   in wFlags
-    { visitHitory     = Map.fromList [((0, 0, 0), True), ((1, 2, 0), True)]
+    { visitHistory    = Map.fromList [((0, 0, 0), True), ((1, 2, 0), True)]
     , globalTime      = 999
     , itemCompendium  = Map.fromList [(ItemID 13, (True, 3)), (ItemID 52, (False, 1))]
     , enemyCompendium = Map.fromList [(EnemyID 201, (True, 2, 1))]
@@ -130,7 +130,7 @@ spec = describe "Data.SaveData (JSON save format)" $ do
         roomBattled w1 `shouldBe` [(-5, 9, 0)]
         partyLight w1 `shouldBe` 12
         inMazeMember w1 `shouldBe` [(CharacterID 2, Position E 3 (-2) 1)]
-        visitHitory w1 `shouldBe` Map.fromList [((0, 0, 0), True), ((1, 2, 0), True)]
+        visitHistory w1 `shouldBe` Map.fromList [((0, 0, 0), True), ((1, 2, 0), True)]
         shopItems w1 `shouldBe` Map.fromList [(ItemID 10, 5), (ItemID 13, 2)]
         globalTime w1 `shouldBe` 999
         itemCompendium w1 `shouldBe` Map.fromList [(ItemID 13, (True, 3)), (ItemID 52, (False, 1))]

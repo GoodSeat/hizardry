@@ -385,7 +385,7 @@ serializeWorld s w =
         , val /= 0
         ]
       visited = [JObj ["x" .= jIntVal vx, "y" .= jIntVal vy, "z" .= jIntVal vz]
-                | ((vx, vy, vz), True) <- Map.toList (visitHitory w)]
+                | ((vx, vy, vz), True) <- Map.toList (visitHistory w)]
       roomBat = [JObj ["x" .= jIntVal rx, "y" .= jIntVal ry, "z" .= jIntVal rz]
                 | (rx, ry, rz) <- roomBattled w]
       itemComp = [JObj ["itemId" .= jIntVal (itemId iid), "identified" .= JBool isId, "obtained" .= jIntVal cnt]
@@ -514,7 +514,7 @@ serializeDatabase s w category mId = case category of
     , "itemCount" .= jIntVal (Map.size (GA.items s))
     , "spellCount" .= jIntVal (Map.size (GA.spells s))
     , "jobCount" .= jIntVal (length (jobs s))
-    , "raceCount" .= jIntVal (length (racies s))
+    , "raceCount" .= jIntVal (length (races s))
     , "capabilities" .= JObj
         [ "supportedUIModes"    .= jStrList (map show (GA.supportedUIModes caps))
         , "defaultUIMode"       .= JStr (show (GA.defaultUIMode caps))
@@ -540,7 +540,7 @@ serializeDatabase s w category mId = case category of
       Nothing  -> JObj ["error" .= JStr ("spell not found: " ++ show i)]
     Nothing -> JArr [serializeSpellDef w sid def | (sid, def) <- Map.toList (GA.spells s)]
   "jobs" -> JArr [serializeJobDef w j | j <- jobs s]
-  "races" -> JArr [serializeRaceDef w r | r <- racies s]
+  "races" -> JArr [serializeRaceDef w r | r <- races s]
   other -> JObj ["error" .= JStr ("unknown category: " ++ other ++ " (expected: summary|formulas|enemies|items|spells|jobs|races)")]
 
 serializeFormulas :: ScenarioFormulas -> JValue

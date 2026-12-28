@@ -516,7 +516,7 @@ summarizeActions isEn spellDB acts =
                 ++ (if null attrs then "" else "(" ++ intercalate "/" (map (effectLabelText isEn) attrs) ++ ")")
               | Enemy.Breath _ attrs <- acts ]
       backup  = [ if isEn then "Call Help" else "仲間呼び"
-                | Enemy.CallBakup _ <- acts ]
+                | Enemy.CallBackup _ <- acts ]
   in nub (take 1 melee ++ spellPart ++ breaths ++ take 1 backup)
 
 formatDrop :: Bool -> Language -> Item.DB -> Map.Map ItemID (Bool, Int) -> (Int, Formula) -> String

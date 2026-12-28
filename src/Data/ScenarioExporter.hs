@@ -92,7 +92,7 @@ exportScenarioToDirectory outDir is iw mazeSpecs assetM audioM = do
   createDirectoryIfMissing True (outDir ++ "/mazes")
 
   writeJson (outDir ++ "/scenario.json") (encodeScenarioMeta is iw)
-  writeJson (outDir ++ "/races.json")    (Aeson.toJSON (map encodeRace (initRacies is)))
+  writeJson (outDir ++ "/races.json")    (Aeson.toJSON (map encodeRace (initRaces is)))
   writeJson (outDir ++ "/jobs.json")     (Aeson.toJSON (map encodeJob  (initJobs is)))
   writeJson (outDir ++ "/spells.json")   (Aeson.toJSON [encodeSpell sid d | (sid, d) <- Map.toAscList (initSpells is)])
   writeJson (outDir ++ "/items.json")    (Aeson.toJSON [encodeItem iid d | (iid, d) <- Map.toAscList (initItems is)])
@@ -330,7 +330,7 @@ encodeBattleCmd Chara.Ambush  = Aeson.String "Ambush"
 encodeBattleCmd Chara.Run     = Aeson.String "Run"
 encodeBattleCmd Chara.Parry   = Aeson.String "Parry"
 encodeBattleCmd Chara.UseItem = Aeson.String "UseItem"
-encodeBattleCmd (Chara.Dispell f) = Aeson.object ["kind" .= ("Dispell" :: String), "formula" .= encodeFormula f]
+encodeBattleCmd (Chara.Dispel f)  = Aeson.object ["kind" .= ("Dispel" :: String), "formula" .= encodeFormula f]
 encodeBattleCmd (Chara.EnableWhen c f) = Aeson.object ["kind" .= ("EnableWhen" :: String), "cmd" .= encodeBattleCmd c, "when" .= encodeFormula f]
 
 encodeJob :: Chara.Job -> Aeson.Value
@@ -425,7 +425,7 @@ encodeWeaponAttr w = Aeson.object
   , "doubleLabels"    .= map (\(EnemyLabel s) -> s) (Item.doubleLabels w)
   , "attrLabels"      .= map (\(EffectLabel s) -> s) (Item.attrLabels w)
   , "addStatusErrors" .= map encodeAddStatusError (Item.addStatusErrors w)
-  , "attackMessages"  .= encodeLangList (Item.atackMessages w)
+  , "attackMessages"  .= encodeLangList (Item.attackMessages w)
   , "targetRange"     .= show (Item.targetRange w)
   ]
 
@@ -448,7 +448,7 @@ encodeEquipObject (Item.Weapon b w) = Aeson.object $
   , "doubleLabels"    .= map (\(EnemyLabel s) -> s) (Item.doubleLabels w)
   , "attrLabels"      .= map (\(EffectLabel s) -> s) (Item.attrLabels w)
   , "addStatusErrors" .= map encodeAddStatusError (Item.addStatusErrors w)
-  , "attackMessages"  .= encodeLangList (Item.atackMessages w)
+  , "attackMessages"  .= encodeLangList (Item.attackMessages w)
   , "targetRange"     .= show (Item.targetRange w)
   ] ++ encodeEquipBasePairs b
 encodeEquipObject (Item.Shield b)    = Aeson.object (("slot" .= ("Shield" :: String))    : encodeEquipBasePairs b)
@@ -512,8 +512,8 @@ encodeEnemyAction (Enemy.Spelling f) =
   Aeson.object ["kind" .= ("Spelling" :: String), "spellId" .= encodeFormula f]
 encodeEnemyAction (Enemy.Breath dmg ls) =
   Aeson.object ["kind" .= ("Breath" :: String), "damage" .= encodeFormula dmg, "labels" .= map (\(EffectLabel s) -> s) ls]
-encodeEnemyAction (Enemy.CallBakup f) =
-  Aeson.object ["kind" .= ("CallBakup" :: String), "prob" .= encodeFormula f]
+encodeEnemyAction (Enemy.CallBackup f) =
+  Aeson.object ["kind" .= ("CallBackup" :: String), "prob" .= encodeFormula f]
 
 encodeEnemy :: EnemyID -> Enemy.Define -> Aeson.Value
 encodeEnemy eid d = Aeson.object $

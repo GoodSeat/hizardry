@@ -77,7 +77,7 @@ data Scenario = Scenario {
     , scenarioOption      :: !ScenarioOption
     , scenarioHome        :: !GameMachine
     , enteringMazeMessage :: !String
-    , racies              :: ![Race]
+    , races               :: ![Race]
     , jobs                :: ![Job]
     , mazes               :: Int -> GameState (Maybe (String, Maybe (Coord2D, Size2D), Maze)) -- ^ name, (origin coord, size)*, maze. *:nothing size means infinity maze.
     , encountMap          :: Coord -> Maybe (Int, [EnemyID]) -- !(Map.Map Coord (Int, [EnemyID]))
@@ -100,7 +100,7 @@ data InitScenario = InitScenario {
     , initScenarioVersion     :: ![Int]
     , initScenarioOption      :: !ScenarioOption
     , initEnteringMazeMessage :: !String
-    , initRacies              :: ![Race]
+    , initRaces               :: ![Race]
     , initJobs                :: ![Job]
     , initMazes               :: ![(String, Maybe (Coord2D, Size2D), Maze)]
     , initEncountMap          :: !(Map.Map Coord (Int, [EnemyID]))
@@ -122,7 +122,7 @@ saveContextOf :: Scenario -> SaveData.SaveContext
 saveContextOf s = SaveData.SaveContext
   { SaveData.saveScenarioName    = scenarioName s
   , SaveData.saveScenarioVersion = scenarioVersion s
-  , SaveData.saveRaces           = racies s
+  , SaveData.saveRaces           = races s
   , SaveData.saveJobs            = jobs s
   , SaveData.saveValidItemIds    = Map.keysSet (Engine.GameAuto.items s)
   , SaveData.saveValidSpellIds   = Map.keysSet (Engine.GameAuto.spells s)
@@ -135,7 +135,7 @@ initScenario i home = Scenario {
     , scenarioOption            = initScenarioOption      i
     , scenarioHome              = home
     , enteringMazeMessage       = initEnteringMazeMessage i
-    , racies                    = initRacies              i
+    , races                     = initRaces               i
     , jobs                      = initJobs                i
     , mazes                     = \z -> pure $ if z < length (initMazes i) && z >= 0 then Just (initMazes i !! z) else Nothing
     , encountMap                = \c -> Map.lookup c (initEncountMap i)

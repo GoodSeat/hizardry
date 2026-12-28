@@ -30,7 +30,7 @@ data Action = Fight EnemyLine
             | Spell String SpellTarget
             | Hide
             | Ambush EnemyLine
-            | Dispell Formula EnemyLine
+            | Dispel Formula EnemyLine
             | Run
             | Parry
             | UseItem Chara.ItemPos SpellTarget
@@ -228,7 +228,7 @@ selectBattleCommand i cmds con surprise = GameAuto $ do
                   ,( Key "f", selectFightTarget c fts  next cancel, Chara.Fight `elem` cs')
                   ,( Key "h", next Hide , Chara.Hide  `elem` cs')
                   ,( Key "p", next Parry, Chara.Parry `elem` cs')
-                  ,( Key "d", selectDispellTarget c (dispellProb cs') next cancel, any isDispellCmd cs')
+                  ,( Key "d", selectDispelTarget c (dispelProb cs') next cancel, any isDispelCmd cs')
                   ,( Key "s"
                    , inputSpell c spellCommand battleCommand (\s l -> next $ Spell s l) cancel
                    , Chara.Spell `elem` cs')
@@ -249,7 +249,7 @@ selectBattleCommand i cmds con surprise = GameAuto $ do
               Chara.Hide           -> let lbl = if inENG then "^H)ide" else "^H)隠れる"
                                       in if Chara.Fight `elem` cs' then lbl ++ "\n" else lbl ++ "`*\n"
               Chara.Ambush         -> if inENG then "^A)mbush`*\n" else "^A)奇襲`*\n"
-              Chara.Dispell _      -> if inENG then "^D)ispell\n"  else "^D)解呪\n"
+              Chara.Dispel _       -> if inENG then "^D)ispel\n"   else "^D)解呪\n"
               Chara.Run            -> if inENG then "^R)un\n"      else "^R)逃げる\n"
               Chara.Parry          -> let lbl = if inENG then "^P)arry" else "^P)防御"
                                       in if Chara.Fight `elem` cs' || Chara.Hide `elem` cs' || Chara.Ambush `elem` cs'
@@ -265,12 +265,12 @@ selectBattleCommand i cmds con surprise = GameAuto $ do
         enable <- flip evalWith judge =<< formulaMapC c
         return [cmd | enable /= 0]
     toValidCommand _ cmd = return [cmd]
-    dispellProb :: [Chara.BattleCommand] -> Formula
-    dispellProb []     = read "0"
-    dispellProb (c:cs) = case c of Chara.Dispell f -> f
-                                   _               -> dispellProb cs
-    isDispellCmd c = case c of Chara.Dispell _ -> True
-                               _               -> False
+    dispelProb :: [Chara.BattleCommand] -> Formula
+    dispelProb []     = read "0"
+    dispelProb (c:cs) = case c of Chara.Dispel f -> f
+                                  _              -> dispelProb cs
+    isDispelCmd c = case c of Chara.Dispel _ -> True
+                              _              -> False
     
 
 selectFightTarget :: Chara.Character -> [EnemyLine] -> (Action -> GameMachine) -> GameMachine -> GameMachine
@@ -286,13 +286,13 @@ selectFightTarget c fts next cancel = GameAuto $ do
           else selectWhen1 (battleCommand msg)
                            (cmds ++ [(Key "l", cancel, True), (Key "\ESC", cancel, True)])
 
-selectDispellTarget :: Chara.Character -> Formula -> (Action -> GameMachine) -> GameMachine -> GameMachine
-selectDispellTarget c f next cancel = GameAuto $ do
+selectDispelTarget :: Chara.Character -> Formula -> (Action -> GameMachine) -> GameMachine -> GameMachine
+selectDispelTarget c f next cancel = GameAuto $ do
     el <- length <$> lastEnemies
-    let cmds = cmdNums el (next . Dispell f . toEnemyLine)
+    let cmds = cmdNums el (next . Dispel f . toEnemyLine)
     msg <- switchL (EnJp ("Target group?\n(^1`*~^" ++ show el ++ ")\n\n^L)eave `[`E`S`C`]")
                          ("どのグループを解呪？\n(^1`*~^" ++ show el ++ ")\n\n^L)戻る `[`E`S`C`]"))
-    run $ if el == 1 then next (Dispell f L1)
+    run $ if el == 1 then next (Dispel f L1)
           else select1 (battleCommand msg)
                        (cmds ++ [(Key "l", cancel), (Key "\ESC", cancel)])
 
@@ -324,7 +324,7 @@ updateCommand ((cid, act):cs) = do
     updateCommand cs
   where
     toS (Fight _)     = EnJp "Fight"   "戦う"
-    toS (Dispell _ _) = EnJp "Dispell" "解呪"
+    toS (Dispel _ _) = EnJp "Dispel" "解呪"
     toS (Spell s _)   = EnJp s s
     toS Hide          = EnJp "Hide"    "隠れる"
     toS (Ambush _)    = EnJp "Ambush"  "奇襲"
@@ -473,7 +473,7 @@ act escape (ByParties id a) next = GameAuto $ do
     run $ if cantFight then next else case a of
         Fight l     -> fightOfCharacter id l next
         Spell s l   -> spell escape s (Left id) l next
-        Dispell f l -> dispellOfCharacter f id l next
+        Dispel f l  -> dispelOfCharacter f id l next
         Parry       -> with [updateCharacterWith id $ \c -> c { Chara.paramDelta = Spell.applyChangeParam (TillPastTime 1) parryParamChange (Chara.paramDelta c) }] next
         Run         -> next
         CantMove    -> next
@@ -519,7 +519,7 @@ act escape (ByEnemies l e a) next = GameAuto $ do
                                      in if d then toEffect True msg else events [msgF msg] 
               run $ foldr acc (with (fst4 <$> ts) next) ((return (), "", False, False) : ts)
 
-          Enemy.CallBakup f      -> do
+          Enemy.CallBackup f     -> do
               ess <- lastEnemies
               let num = length $ ess !! (l - 1)
               m    <- Map.insert "num" num <$> formulaMapSO (Right e') (Right e')

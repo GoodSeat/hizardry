@@ -18,7 +18,7 @@
     "id": "Priest",
     "name": { "en": "Priest", "jp": "僧侶" },
     "alignments": ["G", "N"],
-    "battleCommands": ["Fight", "Parry", "Spell", { "kind": "Dispell", "formula": "min(95,max(50+5*lv-10*o.lv,5))" }, "UseItem", "Run"],
+    "battleCommands": ["Fight", "Parry", "Spell", { "kind": "Dispel", "formula": "min(95,max(50+5*lv-10*o.lv,5))" }, "UseItem", "Run"],
     "needParam": { "pie": 11 },
     "fightTryCount": "1",
     "fightHitBonus": "lv/3+2",

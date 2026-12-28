@@ -146,7 +146,7 @@
       "Spell",
       {
         "formula": "min(95,max(((50+(5*lv))-(10*o.lv)),5))",
-        "kind": "Dispell"
+        "kind": "Dispel"
       },
       "UseItem",
       "Run"
@@ -290,7 +290,7 @@
       {
         "cmd": {
           "formula": "min(95,max((((50+(5*lv))-(10*o.lv))-20),5))",
-          "kind": "Dispell"
+          "kind": "Dispel"
         },
         "kind": "EnableWhen",
         "when": "(lv>=4)"
@@ -503,7 +503,7 @@
       {
         "cmd": {
           "formula": "min(95,max((((50+(5*lv))-(10*o.lv))-40),5))",
-          "kind": "Dispell"
+          "kind": "Dispel"
         },
         "kind": "EnableWhen",
         "when": "(lv>=9)"

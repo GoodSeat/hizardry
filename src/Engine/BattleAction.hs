@@ -123,7 +123,7 @@ fightDamage el c e hitBonus = do
 fightMessage :: Chara.Character -> Enemy.Instance -> (Int, Int, [StatusError]) -> GameState [String]
 fightMessage c e (h, d, ses) = do
     wa  <- weaponAttrOf c
-    vs' <- switchL (Item.atackMessages wa)
+    vs' <- switchL (Item.attackMessages wa)
     vs  <- switchL (EnJp vsENG vsJPN)
     v   <- randomIn $ if null vs' then vs else vs'
     en  <- switchL $ nameOf e
@@ -148,8 +148,8 @@ weaponAttrOf c = do
         case Item.equipType def of Just (Item.Weapon _ w) -> return w
                                    _                      -> err $ "invalid weaponAttrOf for " ++ show c ++ "."
 
-dispellOfCharacter :: Formula -> ActionOfCharacter
-dispellOfCharacter f id el next = GameAuto $ do
+dispelOfCharacter :: Formula -> ActionOfCharacter
+dispelOfCharacter f id el next = GameAuto $ do
     msgF <- messageF
     es   <- aliveEnemiesLine el
     c    <- characterByID id

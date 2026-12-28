@@ -191,7 +191,7 @@ data BattleCommand = Fight
                    | Hide
                    | Ambush
                    | Run
-                   | Dispell Formula -- ^ probability succeed.
+                   | Dispel Formula -- ^ probability succeed.
                    | Parry
                    | UseItem
                    | EnableWhen BattleCommand Formula

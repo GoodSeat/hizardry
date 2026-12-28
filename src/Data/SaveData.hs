@@ -150,7 +150,7 @@ encodeWorldObj seed w = Aeson.object
   , "partyLightSuper" .= partyLight' w
   , "partyParamDelta" .= map encodeTimedParamChange (partyParamDelta w)
   , "roomBattled"     .= map encodeCoord (roomBattled w)
-  , "visitHistory"    .= [ encodeCoord c | (c, True) <- Map.toList (visitHitory w) ]
+  , "visitHistory"    .= [ encodeCoord c | (c, True) <- Map.toList (visitHistory w) ]
   , "shopItems"       .= Aeson.Object (KM.fromList [ (Key.fromString (show (itemId iid)), Aeson.toJSON cnt)
                                                    | (iid, cnt) <- Map.toList (shopItems w) ])
   , "eventFlags"      .= encodeSparseEventFlags (eventFlags w)
@@ -219,7 +219,7 @@ parseWorldObj ctx = Aeson.withObject "World" $ \o -> do
     , partyLight      = pLight
     , partyLight'     = pLight'
     , partyParamDelta = pDelta
-    , visitHitory     = visitMap
+    , visitHistory    = visitMap
     , inTavernMember  = pTavern
     , inMazeMember    = pMaze
     , shopItems       = shopMap
