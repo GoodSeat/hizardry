@@ -2,7 +2,7 @@ module UI.BridgeSpec (spec) where
 
 import PreludeL
 import Control.Exception (bracket_)
-import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile)
+import System.Directory (createDirectoryIfMissing, doesDirectoryExist, doesFileExist, removeDirectoryRecursive, removeFile)
 import Test.Hspec
 
 import Control.CUI (translate)
@@ -10,6 +10,7 @@ import qualified Data.Map as Map
 import Data.Manifest (emptyAssetManifest, defaultAudioManifest)
 import Data.PlayEvent (Input(..))
 import Data.Primitive (PictureID(..), PictureInf(..), StatusError(..))
+import Data.SaveSlot (GameStartMode(..))
 import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath)
 import Data.ScenarioPack (PackStore(..), defaultPackKey)
 import Data.World (InputMode(..), Language(..), UIMode(..), Place(..), World(..), WorldOption(..))
@@ -21,7 +22,9 @@ import UI.Bridge
   ( BridgeConfig(..)
   , BridgeScenarioData(..)
   , BridgeSession(..)
+  , checkBridgeSaves
   , initBridgeSession
+  , initBridgeSessionWithMode
   , parseClientInput
   , probeFilterOffset
   , resolvePictureImageUrl
@@ -191,6 +194,44 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
     probeFilterOffset (translate (0, 1) . translate (-1, 0)) `shouldBe` (-1, 1)
     probeFilterOffset (translate (0, 20)) `shouldBe` (0, 20)
     probeFilterOffset (translate (0, -20)) `shouldBe` (0, -20)
+
+  it "unifies AutoSave slot 0 and per-scenario rtsd_<Scenario>.iks for exact Resume and Load" $ do
+    let tmpSaveDir = "savedata_bridge_rtsd_test"
+        cfg = miniCryptBridgeConfig { bcSaveDir = tmpSaveDir, bcServerVer = "0.1.0.0" }
+        cleanup = do
+          ex <- doesDirectoryExist tmpSaveDir
+          if ex then removeDirectoryRecursive tmpSaveDir else return ()
+    bracket_ (createDirectoryIfMissing True tmpSaveDir) cleanup $ do
+      -- Initially no save exists
+      st0 <- checkBridgeSaves cfg
+      jLookupBool "canLoad" st0 `shouldBe` Just False
+      jLookupBool "canResume" st0 `shouldBe` Just False
+
+      -- Play from New Game into B1F Maze (g=Tavern, a+111+l=form party, e=Edge, m=EnterMaze, space=splash, l=leave camp, w=step north)
+      s0 <- initBridgeSessionWithMode cfg [UIGui2D] [CursorMenu] (Just 42) StartNew (Just JPN)
+      let keys = ["g", "a", "1", "1", "1", "l", "e", "m", " ", "l", "w"]
+      sMaze <- foldM (\acc k -> stepBridgeInput cfg acc (Key k)) s0 keys
+      let expectedPlace = place (bsWorld sMaze)
+      case expectedPlace of
+        InMaze _ -> return ()
+        other    -> expectationFailure ("Expected InMaze after stepping, got: " ++ show other)
+
+      -- Unified files must exist on disk
+      doesFileExist (tmpSaveDir ++ "/AutoSave_MiniCrypt.0") `shouldReturn` True
+      doesFileExist (tmpSaveDir ++ "/rtsd_MiniCrypt.iks")   `shouldReturn` True
+
+      -- Title status now enables both Resume and Load
+      st1 <- checkBridgeSaves cfg
+      jLookupBool "canLoad" st1 `shouldBe` Just True
+      jLookupBool "canResume" st1 `shouldBe` Just True
+
+      -- Resume replays rtsd_MiniCrypt.iks back to the EXACT same maze position!
+      sResumed <- initBridgeSessionWithMode cfg [UIGui2D] [CursorMenu] Nothing StartResume (Just JPN)
+      place (bsWorld sResumed) `shouldBe` expectedPlace
+
+      -- Load starts from slot 0 AutoSave (Edge of Town)
+      sLoaded <- initBridgeSessionWithMode cfg [UIGui2D] [CursorMenu] Nothing StartLoad (Just JPN)
+      place (bsWorld sLoaded) `shouldBe` InEdgeOfTown
   where
     foldM _ a []     = return a
     foldM f a (x:xs) = f a x >>= \a' -> foldM f a' xs

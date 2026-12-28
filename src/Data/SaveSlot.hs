@@ -1,0 +1,242 @@
+module Data.SaveSlot
+  ( GameStartMode (..)
+  , SaveStatus (..)
+  , ScenarioEntry (..)
+  , defaultSaveDir
+  , nameOfData
+  , pathOfData
+  , findData
+  , updateBackUpList
+  , saveSlotData
+  , loadSlotData
+  , rtsdPath
+  , resetRtsdLog
+  , appendRtsdInput
+  , loadRtsdInputs
+  , inspectSaveStatus
+  , replayInputsPure
+  , discoverScenarios
+  ) where
+
+import PreludeL
+import Control.Exception (IOException, try)
+import Control.Monad (forM, when)
+import Data.Char (toLower)
+import Data.List (isSuffixOf, sort)
+import System.Directory
+  ( createDirectoryIfMissing
+  , doesDirectoryExist
+  , doesFileExist
+  , listDirectory
+  , removeFile
+  )
+import System.IO
+  ( IOMode (AppendMode, ReadMode, WriteMode)
+  , hGetContents
+  , hPutStr
+  , hSetEncoding
+  , utf8
+  , withFile
+  )
+import Text.Read (readMaybe)
+
+import Data.PlayEvent (Event (..), Input (..))
+import Data.SaveData (loadWorldJson, saveWorldJson)
+import Data.World (Seed, World)
+import Engine.GameAuto (GameMachine, Scenario (..), saveContextOf, stepGame)
+
+-- ==========================================================================
+-- Types & Defaults
+-- ==========================================================================
+
+data GameStartMode
+  = StartNew
+  | StartLoad
+  | StartResume
+  deriving (Show, Eq)
+
+data SaveStatus = SaveStatus
+  { ssCanLoad      :: !Bool
+  , ssCanResume    :: !Bool
+  , ssSlot0        :: !(Maybe (World, Seed))
+  , ssResumeInputs :: !(Maybe [Input])
+  , ssBackupSlots  :: ![String]
+  }
+
+data ScenarioEntry = ScenarioEntry
+  { sePath        :: !(Maybe FilePath) -- ^ Nothing = built-in Scenario 1
+  , seLabel       :: !String
+  , seIsEncrypted :: !Bool
+  } deriving (Show, Eq)
+
+defaultSaveDir :: FilePath
+defaultSaveDir = "savedata"
+
+-- ==========================================================================
+-- Unified Save Slot Naming & I/O (Shared by CUI & Web GUI)
+-- ==========================================================================
+
+nameOfData :: String -> Scenario -> Int -> String
+nameOfData tag s slot = tag ++ "_" ++ scenarioName s ++ "." ++ show slot
+
+pathOfData :: FilePath -> String -> Scenario -> Int -> FilePath
+pathOfData dir tag s slot = dir ++ "/" ++ nameOfData tag s slot
+
+findData :: FilePath -> Scenario -> Int -> IO (Maybe (FilePath, String))
+findData dir s slot = do
+  createDirectoryIfMissing True dir
+  ls <- listDirectory dir
+  let suffix = nameOfData "" s slot
+      ns     = sort $ filter (isSuffixOf suffix) ls
+  return $ case ns of
+    []    -> Nothing
+    (n:_) -> Just (dir ++ "/" ++ n, take (length n - length suffix) n)
+
+updateBackUpList :: FilePath -> Scenario -> IO [String]
+updateBackUpList dir s = do
+  createDirectoryIfMissing True dir
+  forM [1..9] $ \slot -> do
+    dat <- findData dir s slot
+    return $ case dat of
+      Nothing     -> ""
+      Just (_, n) -> n
+
+saveSlotData :: FilePath -> Int -> String -> Scenario -> World -> IO (Maybe (World, Seed))
+saveSlotData dir slot tag s w = do
+  createDirectoryIfMissing True dir
+  dat <- findData dir s slot
+  case dat of
+    Nothing        -> return ()
+    Just (path, _) -> do
+      _ <- try (removeFile path) :: IO (Either IOException ())
+      return ()
+  let tag' = if null tag
+               then (if slot == 0 then "AutoSave" else "data" ++ show slot)
+               else tag
+  res <- try (saveWorldJson (saveContextOf s) w (pathOfData dir tag' s slot)) :: IO (Either IOException (World, Seed))
+  return $ either (const Nothing) Just res
+
+loadSlotData :: FilePath -> Int -> Scenario -> IO (Maybe (World, Seed))
+loadSlotData dir slot s = do
+  dat <- findData dir s slot
+  case dat of
+    Nothing        -> return Nothing
+    Just (path, _) -> do
+      res <- loadWorldJson (saveContextOf s) path
+      return $ either (const Nothing) Just res
+
+-- ==========================================================================
+-- Per-Scenario Real-Time Input Log: savedata/rtsd_<ScenarioName>.iks
+-- ==========================================================================
+
+rtsdPath :: FilePath -> Scenario -> FilePath
+rtsdPath dir s = dir ++ "/rtsd_" ++ scenarioName s ++ ".iks"
+
+resetRtsdLog :: FilePath -> [Int] -> Scenario -> Seed -> IO ()
+resetRtsdLog dir appVer s seed = do
+  createDirectoryIfMissing True dir
+  let content = show appVer ++ "\n"
+             ++ show (scenarioVersion s) ++ "\n"
+             ++ show seed ++ "\n"
+  _ <- try (withFile (rtsdPath dir s) WriteMode $ \h -> do
+        hSetEncoding h utf8
+        hPutStr h content) :: IO (Either IOException ())
+  return ()
+
+appendRtsdInput :: FilePath -> Scenario -> Input -> IO ()
+appendRtsdInput dir s inp = do
+  createDirectoryIfMissing True dir
+  _ <- try (withFile (rtsdPath dir s) AppendMode $ \h -> do
+        hSetEncoding h utf8
+        hPutStr h (show inp ++ "\n")) :: IO (Either IOException ())
+  return ()
+
+loadRtsdInputs :: FilePath -> [Int] -> Scenario -> Seed -> IO (Maybe [Input])
+loadRtsdInputs dir appVer s expectedSeed = do
+  let fp = rtsdPath dir s
+  ex <- doesFileExist fp
+  if not ex
+    then return Nothing
+    else do
+      eTxt <- try (withFile fp ReadMode $ \h -> do
+        hSetEncoding h utf8
+        c <- hGetContents h
+        length c `seq` return c) :: IO (Either IOException String)
+      case eTxt of
+        Left _ -> return Nothing
+        Right c ->
+          let ls = lines c
+          in if length ls >= 3
+                && (take 3 <$> (readMaybe (ls !! 0) :: Maybe [Int])) == Just (take 3 appVer)
+                && (take 3 <$> (readMaybe (ls !! 1) :: Maybe [Int])) == Just (take 3 (scenarioVersion s))
+                && (readMaybe (ls !! 2) :: Maybe Int) == Just expectedSeed
+             then case mapM readMaybe (filter (not . null) (drop 3 ls)) of
+                    Nothing -> return Nothing
+                    Just is ->
+                      let collapsed = foldl stepAbort [] is
+                      in return (Just (reverse collapsed))
+             else return Nothing
+  where
+    stepAbort acc Abort = case acc of
+      []     -> []
+      (_:xs) -> xs
+    stepAbort acc x = x : acc
+
+inspectSaveStatus :: FilePath -> [Int] -> Scenario -> IO SaveStatus
+inspectSaveStatus dir appVer s = do
+  slots <- updateBackUpList dir s
+  mSlot0 <- loadSlotData dir 0 s
+  case mSlot0 of
+    Nothing ->
+      return SaveStatus
+        { ssCanLoad      = False
+        , ssCanResume    = False
+        , ssSlot0        = Nothing
+        , ssResumeInputs = Nothing
+        , ssBackupSlots  = slots
+        }
+    Just (w0, sed0) -> do
+      mInputs <- loadRtsdInputs dir appVer s sed0
+      return SaveStatus
+        { ssCanLoad      = True
+        , ssCanResume    = maybe False (const True) mInputs
+        , ssSlot0        = Just (w0, sed0)
+        , ssResumeInputs = mInputs
+        , ssBackupSlots  = slots
+        }
+
+-- | Purely replay recorded real-time inputs from an AutoSave state (mirrors Engine.GameAuto.loadGame).
+replayInputsPure :: Scenario -> World -> GameMachine -> [Input] -> (Event, World, GameMachine)
+replayInputsPure s = go None
+  where
+    go e0 w g []     = (e0, w, g)
+    go _  w g (i:is) =
+      let (e1, w', next') = stepGame s w g
+      in go e1 w' (next' i) is
+
+-- ==========================================================================
+-- Scenario Discovery (for CUI Title Screen Scenario Picker)
+-- ==========================================================================
+
+discoverScenarios :: FilePath -> IO [ScenarioEntry]
+discoverScenarios scenariosDir = do
+  let builtinEntry = ScenarioEntry Nothing "Echoes of the Endless (内蔵シナリオ1)" False
+  ex <- doesDirectoryExist scenariosDir
+  if not ex
+    then return [builtinEntry]
+    else do
+      eNames <- try (listDirectory scenariosDir) :: IO (Either IOException [FilePath])
+      case eNames of
+        Left _ -> return [builtinEntry]
+        Right names -> do
+          found <- fmap concat $ forM (sort names) $ \nm -> do
+            let rel = scenariosDir ++ "/" ++ nm
+            isDir <- doesDirectoryExist rel
+            if isDir
+              then do
+                hasMeta <- doesFileExist (rel ++ "/scenario.json")
+                return [ScenarioEntry (Just rel) (nm ++ " (" ++ rel ++ ")") False | hasMeta]
+              else if ".hizpack" `isSuffixOf` map toLower nm
+                then return [ScenarioEntry (Just rel) (nm ++ " [暗号化]") True]
+                else return []
+          return (builtinEntry : found)

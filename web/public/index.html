@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>hizardry — 2D / 3D GUI Modular Dungeon RPG</title>
-  <link rel="stylesheet" href="/styles.css?v=15" />
+  <link rel="stylesheet" href="/styles.css?v=16" />
 </head>
 <body>
   <div id="app">
@@ -52,7 +52,8 @@
 
         <button id="btnMute" class="ctrl-btn" title="音声ミュート切替">🔊</button>
         <input id="volBgm" type="range" min="0" max="100" value="45" title="BGM音量" class="vol-slider" />
-        <button id="btnSave" class="ctrl-btn" title="現在状態をJSONセーブ">保存</button>
+        <button id="btnSave" class="ctrl-btn" title="城下町または町外れで手動オートセーブ" disabled>保存</button>
+        <button id="btnTitle" class="ctrl-btn" title="タイトル画面に戻る">タイトル</button>
         <span id="connStatus" class="conn-dot conn-wait" title="接続状態">●</span>
       </div>
     </header>
@@ -88,6 +89,21 @@
 
             <!-- Flash Toast Banner (e.g. Ouch!! / ↑ / ← / →) -->
             <div id="flashBanner" class="flash-banner hidden"></div>
+
+            <!-- Classic Title Screen Overlay (Resume / Load / New Game) -->
+            <div id="titleOverlay" class="title-overlay hidden">
+              <div class="title-emblem">H I Z A R D R Y</div>
+              <div id="titleScenarioName" class="title-scenario">—</div>
+              <div class="title-welcome">Welcome to the world of Hizardry</div>
+              <div id="titleConfirmBox" class="title-confirm hidden">
+                <div id="titleConfirmText" class="title-confirm-text"></div>
+                <div class="title-confirm-btns">
+                  <button id="btnTitleYes" type="button" class="menu-item menu-selected"><span class="menu-key">Y</span><span class="menu-label">はい</span></button>
+                  <button id="btnTitleNo" type="button" class="menu-item"><span class="menu-key">N</span><span class="menu-label">いいえ</span></button>
+                </div>
+              </div>
+              <div id="titleMenu" class="title-menu"></div>
+            </div>
           </div>
 
           <!-- Character Status Sheet Overlay (ShowStatus) -->
@@ -184,20 +200,14 @@
         <h2>シナリオ選択</h2>
         <button id="btnCloseModal" class="ctrl-btn">✕</button>
       </div>
-      <p class="modal-desc">プレイするシナリオを選択してください。外部シナリオパック（平文 / 暗号化 .hizpack）をそのまま起動できます。</p>
+      <p class="modal-desc">プレイするシナリオを選択してください。選択後、そのシナリオのタイトル画面（Resume / Load / New Game）が開きます。</p>
       <div id="scenarioList" class="scenario-list"></div>
-      <div class="modal-footer">
-        <label class="ctrl-check">
-          <input type="checkbox" id="chkLoadSave" />
-          <span>セーブデータがあれば再開する</span>
-        </label>
-      </div>
     </div>
   </div>
 
   <script src="/audio.js?v=12"></script>
   <script src="/maze2d.js?v=12"></script>
   <script src="/maze3d.js?v=12"></script>
-  <script src="/app.js?v=15"></script>
+  <script src="/app.js?v=16"></script>
 </body>
 </html>

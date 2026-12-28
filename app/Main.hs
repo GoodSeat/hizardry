@@ -9,30 +9,38 @@ import Paths_hizardry (version)
 import System.Environment (getArgs)
 import System.Exit (exitFailure, exitSuccess)
 import System.IO (getChar, hSetBuffering, stdin, stdout, BufferMode(..), hReady, hFlush, hGetEncoding, hSetEncoding, mkTextEncoding, TextEncoding, hIsTerminalDevice)
-import System.Directory (doesFileExist, removeFile, createDirectoryIfMissing, listDirectory)
 import System.Console.ANSI (clearScreen, clearLine, hideCursor, showCursor, setCursorPosition, cursorUp)
 import System.Random (randomIO)
-import Control.Exception (try, SomeException(..), AsyncException(UserInterrupt), throwIO, bracket_, finally)
+import Control.Exception (try, SomeException(..), AsyncException(UserInterrupt), throwIO, bracket_)
 #ifdef mingw32_HOST_OS
 import Foreign.C.Types (CInt(..), CUShort(..))
 #endif
 import Control.Concurrent (threadDelay)
 import Control.Concurrent.Async (race)
-import Control.Monad (void, when, forM)
+import Control.Monad (void, when)
 import qualified Data.Map as Map
 import Data.Maybe (maybe)
-import Data.List (isSuffixOf, intersperse, isInfixOf, findIndex)
-import Data.Char (ord, chr, toLower)
-import Data.IORef (IORef, newIORef, readIORef, modifyIORef, writeIORef)
-import Text.Read (readMaybe)
-import qualified Data.Bits as Bits
+import Data.List (isInfixOf, intersperse, findIndex)
+import Data.Char (chr, toLower, digitToInt, isDigit)
+import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 
 import Engine.GameAuto
 import Engine.InCastle (inCastle)
 import Engine.InEdgeOfTown (inEdgeOfTown)
-import Data.World (World(..), Place(..), UIMode(..), InputMode(..), WorldOption(..), place, initWorld, Seed, switchBGM)
-import Data.SaveData (saveWorldJson, loadWorldJson)
-import Data.Manifest (emptyAssetManifest, defaultAudioManifest, resolveAudioBgm, resolveAudioSe)
+import Data.World (World(..), Place(..), InputMode(..), WorldOption(..), worldOption, place, initWorld, Seed, switchBGM)
+import Data.SaveSlot
+  ( SaveStatus(..)
+  , ScenarioEntry(..)
+  , appendRtsdInput
+  , defaultSaveDir
+  , discoverScenarios
+  , inspectSaveStatus
+  , loadSlotData
+  , resetRtsdLog
+  , saveSlotData
+  , updateBackUpList
+  )
+import Data.Manifest (defaultAudioManifest, resolveAudioBgm, resolveAudioSe)
 import Data.ScenarioPack (defaultPackKey, packDirectoryToHizpack)
 import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath, resolveScenarioPic)
 import Data.ScenarioExporter (exportScenarioToDirectory)
@@ -41,36 +49,13 @@ import Data.PlayEvent
 import Control.CUI
 import Control.Sound (playBGM, stopBGM)
 import UI.Bridge (BridgeConfig(..), BridgeScenarioData(..), runUiBridge)
-import UI.CuiRender (cuiRender, cuiRenderWithCursor, renderWithCache)
+import UI.CuiRender (cuiRenderWithCursor, renderWithCache)
 import UI.SoundControl
 
 import qualified Scenario1.Home as Scenario
 
--- note
--- * classic secret door
--- * other spells
--- * other events
--- * make backup data / load backup data
--- * reset data(=delete auto save data, and reload).
---
--- * item encyclopedia
--- * enemy encyclopedia
-
--- * scenario parser, save data parser.
--- *   hashable-1.4.1.0 [Data.Hashable] hash:: a -> Int
--- *   zip compression with secret keyword. using another exe? deflate?
-
-inputLogPath = "rtsd.iks" -- path of "real time save data(input keys)"
-backupDirectory = "savedata"
-
-crypt :: IORef Int -> String -> String -> IO String
-crypt indx key text = if null key then return text else do
-    n <- readIORef indx
-    modifyIORef indx (+ length text)
-    return $ crypt' (drop n $ cycle key) text
-
-crypt' :: String -> String -> String
-crypt' key text = zipWith (\c k -> chr $ ord c `Bits.xor` ord k) text (cycle key)
+backupDirectory :: FilePath
+backupDirectory = defaultSaveDir
 
 -- | Enable safe transliteration fallback when running under CP932 (Shift-JIS)
 -- so unencodable Unicode characters never crash stdout, while keeping both
@@ -172,150 +157,102 @@ parseKeyArg []                = defaultPackKey
 runApp :: [String] -> IO ()
 runApp args =
   bracket_ initSound quitSound $ do
---  let seed0 = 0
-    seed0 <- randomIO
-
-    (s, iw, picFn, seFn, bgmFn) <- case parseScenarioArg args of
+    let packKey        = parseKeyArg args
+        currentVersion = versionBranch version
+    titleLoop packKey currentVersion (parseScenarioArg args)
+  where
+    loadScenarioBundle packKey mScPath = case mScPath of
       Nothing -> do
         (is, iw0) <- Scenario.initScenario
         let s' = initScenario is inCastle
             s0 = Scenario.modScenario s'
-        return (s0, iw0, maybe mempty Scenario.pic, Scenario.seOf, Scenario.bgmOf)
+        return $ Right (s0, iw0, maybe mempty Scenario.pic, Scenario.seOf, Scenario.bgmOf)
       Just scPath -> do
-        res <- loadScenarioFromPath inCastle (parseKeyArg args) scPath
-        case res of
-          Left err -> putStrLn ("Failed to load external scenario: " ++ err) >> exitFailure
-          Right ls -> return
+        res <- loadScenarioFromPath inCastle packKey scPath
+        return $ case res of
+          Left err -> Left err
+          Right ls -> Right
             ( loadedScenario ls
             , loadedInitWorld ls
             , resolveScenarioPic (loadedPictureAAs ls) Scenario.pic
             , resolveAudioSe  (loadedAudioManifest ls) defaultAudioManifest
             , resolveAudioBgm (loadedAudioManifest ls) defaultAudioManifest
             )
-    let w0 = initWorld iw seed0 True
 
-    let currentVersion  = versionBranch version -- if isn't match with major/minor/build version, invalid save data.
-        currentVersionS = scenarioVersion s     -- if isn't match with major/minor/build version, invalid save data.
+    titleLoop packKey currentVersion mScPath = do
+      eBundle <- loadScenarioBundle packKey mScPath
+      case eBundle of
+        Left err -> putStrLn ("Failed to load external scenario: " ++ err) >> exitFailure
+        Right (s, iw, picFn, seFn, bgmFn) -> do
+          seed0 <- randomIO
+          let w0 = initWorld iw seed0 True
+          st <- inspectSaveStatus backupDirectory currentVersion s
+          let canLoad   = ssCanLoad st
+              canResume = ssCanResume st
+              (wOrg, seedOrg) = maybe (w0, seed0) id (ssSlot0 st)
+              resumeInputs    = maybe [] id (ssResumeInputs st)
 
-    -- restore from save data.
-    infData0 <- findData s 0
-    (wOrg, seedOrg, canLoad) <- case infData0 of
-        Nothing        -> return (w0, seed0, False)
-        Just (path, _) -> do
-            res <- loadWorldJson (saveContextOf s) path
-            case res of Right ws -> return (fst ws, snd ws, True)
-                        Left  _  -> return (w0, seed0, False)
+          when (switchBGM $ worldOption wOrg) $ playBGM "res/openingTitle.mp3"
+          action <- title (scenarioName s) canLoad canResume
+          case action of
+            TitleQuit -> stopBGM
+            TitleSelectScenario -> do
+              entries <- discoverScenarios "scenarios"
+              let curIdx = maybe 0 id (findIndex (\e -> sePath e == mScPath) entries)
+              mPicked <- selectScenarioMenu entries curIdx
+              case mPicked of
+                Nothing    -> titleLoop packKey currentVersion mScPath
+                Just nextP -> stopBGM >> titleLoop packKey currentVersion nextP
+            _ -> do
+              stopBGM
+              let resetLog sd = resetRtsdLog backupDirectory currentVersion s sd
+                  (w, seed) = case action of
+                    TitleNew -> (w0, seed0)
+                    _        -> (wOrg, seedOrg)
+                  run = case action of
+                    TitleResume -> loadGame resumeInputs
+                    _           -> runGame
 
-    -- restore from input log.
-    existInputLog <- doesFileExist inputLogPath
-    indx <- newIORef 0
---  let ekey = encKey s
-    let ekey = ""
-    
-    (runOrg, canResume) <- if not existInputLog then return (runGame, True) else do
-        c  <- readFile inputLogPath
-        ls <- lines <$> crypt indx ekey c
-        if length ls > 3 &&
-           (take 3 <$> (readMaybe (ls !! 0) :: Maybe [Int])) == Just (take 3 currentVersion)  &&  -- 1:check app version.
-           (take 3 <$> (readMaybe (ls !! 1) :: Maybe [Int])) == Just (take 3 currentVersionS) &&  -- 2:check scenario version.
-           (readMaybe (ls !! 2) :: Maybe Int) == Just seedOrg                                     -- 3:check if seed is match.
-        then do
-          let is  = read <$> filter (not . null) (drop 3 ls)
-              is' = foldl (\acc i -> if i == Abort then tail acc else i:acc) [] is
-          return (loadGame (reverse is'), True)
-        else
-          return (runGame, False)
+              when (action /= TitleResume) (resetLog seed)
 
-    -- show title
-    when (switchBGM $ worldOption wOrg) $ playBGM "res/openingTitle.mp3"
-    startOp <- title (scenarioName s) canLoad canResume
-    stopBGM
-    case startOp of
-      Nothing -> return ()
-      Just op -> do
-        let resetInputLog sd = writeIORef indx 0 >> (writeFile inputLogPath =<< crypt indx ekey (
-                                show currentVersion  ++ "\n"    -- 1:save app version.
-                             ++ show currentVersionS ++ "\n"    -- 2:save scenario version.
-                             ++ show sd ++ "\n"                 -- 3:save seed for check data.
-                            ))
-        
-        let (w, seed) | op == NewGame = (w0  , seed0  )
-                      | otherwise     = (wOrg, seedOrg)
-        let run | op == ResumeGame = runOrg
-                | otherwise        = runGame
+              let start | place w == InEdgeOfTown = inEdgeOfTown
+                        | otherwise               = inCastle
 
-        when (op /= ResumeGame) (resetInputLog seed)
+              cacheSound   <- newIORef (EnteringMaze, "")
+              lastFrameRef <- newIORef (Nothing :: Maybe (Event, World))
+              drawCache    <- newDrawCache
+              let renderMethod = renderWithCache drawCache
+                  displayWith  = cuiRenderWithCursor renderMethod picFn s
+                  display' e wCur = do
+                    writeIORef lastFrameRef (Just (e, wCur))
+                    playSound cacheSound seFn bgmFn e wCur
+                    setCursorPosition 0 0
+                    let mInitCur = initialCursorOpt s e wCur
+                    displayWith mInitCur e wCur
+                  cmd = getKey (clearCache drawCache) s lastFrameRef (\mOpt e wCur -> setCursorPosition 0 0 >> displayWith mOpt e wCur >> hFlush stdout)
 
-        let start | place w == InEdgeOfTown = inEdgeOfTown
-                  | otherwise               = inCastle
-                 
-        -- setting for CUI
-        cacheSound <- newIORef (EnteringMaze, "")
-        lastFrameRef <- newIORef (Nothing :: Maybe (Event, World))
-        let picOf = picFn
-            seOf  = seFn
-            bgmOf = bgmFn
-        drawCache <- newDrawCache
-        let renderMethod = renderWithCache drawCache
-            displayWith  = cuiRenderWithCursor renderMethod picOf s
-            display' e w = do
-              writeIORef lastFrameRef (Just (e, w))
-              playSound cacheSound seOf bgmOf e w
-              setCursorPosition 0 0
-              let mInitCur = initialCursorOpt s e w
-              displayWith mInitCur e w
-        let cmd = getKey indx ekey (clearCache drawCache) s lastFrameRef (\mOpt e w -> setCursorPosition 0 0 >> displayWith mOpt e w >> hFlush stdout)
+              clearScreen
+              hideCursor
+              _ <- run display' cmd (updateBackUpList backupDirectory) (savingGame resetLog) (loadingGame resetLog) s w start
+              showCursor
 
-        clearScreen
-        hideCursor
-        w' <- run display' cmd updateBackUpList (savingGame resetInputLog) (loadingGame resetInputLog) s w start
-        showCursor
-
-        appendFile inputLogPath =<< crypt indx ekey (show Abort ++ "\n")
+              appendRtsdInput backupDirectory s Abort
 
 -- ==========================================================================
 
-nameOfData :: String -> Scenario -> Int -> String
-nameOfData tag s slot = tag ++ "_" ++ scenarioName s ++ "." ++ show slot
-
-pathOfData :: String -> Scenario -> Int -> FilePath
-pathOfData tag s slot = backupDirectory ++ "/" ++ nameOfData tag s slot
-
-findData :: Scenario -> Int -> IO (Maybe (FilePath, String))
-findData s slot = do
-    createDirectoryIfMissing True backupDirectory
-    ls <- listDirectory backupDirectory
-    let ns = filter (isSuffixOf $ nameOfData "" s slot) ls
-    return $ if null ns then Nothing else let n = head ns in
-        Just ( backupDirectory ++ "/" ++ n, take (length n - length (nameOfData "" s slot)) n)
-
-updateBackUpList :: UpdateBackUpList
-updateBackUpList s = do
-    createDirectoryIfMissing True backupDirectory
-    forM [1..9] $ \slot -> do
-        dat <- findData s slot
-        return $ case dat of Nothing     -> ""
-                             Just (_, n) -> n
-
 savingGame :: (Seed -> IO ()) -> SavingGame
-savingGame resetInputLog slot tag s w = do
-    dat <- findData s slot
-    case dat of Nothing        -> return ()
-                Just (path, _) -> removeFile path
-    (w', sed) <- saveWorldJson (saveContextOf s) w (pathOfData tag s slot)
-    resetInputLog sed
-    return (Just w')
-  where tag' = if null tag then "data" ++ show slot else tag
+savingGame resetLog slot tag s w = do
+    mRes <- saveSlotData backupDirectory slot tag s w
+    case mRes of
+      Nothing        -> return Nothing
+      Just (w', sed) -> resetLog sed >> return (Just w')
 
 loadingGame :: (Seed -> IO ()) -> LoadingGame
-loadingGame resetInputLog slot s = do
-    dat <- findData s slot
-    case dat of
-      Nothing -> return Nothing
-      Just (path, _) -> do
-        res <- loadWorldJson (saveContextOf s) path
-        case res of Right (w, sed) -> resetInputLog sed >> return (Just w)
-                    Left  _        -> return Nothing
+loadingGame resetLog slot s = do
+    mRes <- loadSlotData backupDirectory slot s
+    case mRes of
+      Nothing        -> return Nothing
+      Just (w', sed) -> resetLog sed >> return (Just w')
 
 -- ==========================================================================
 -- Cross-Platform Console Key Reader (Windows _getwch FFI + ANSI fallback)
@@ -430,16 +367,14 @@ initialCursorOpt s e w =
     []   -> Nothing
     opts -> Just (opts !! initialCursorIndex opts)
 
-getKey :: IORef Int
-       -> String
-       -> IO ()
+getKey :: IO ()
        -> Scenario
        -> IORef (Maybe (Event, World))
        -> (Maybe MenuOption -> Event -> World -> IO ())
        -> InputIO
-getKey indx encKey refresh s lastFrameRef redrawWithCursor itype = do
+getKey refresh s lastFrameRef redrawWithCursor itype = do
     i <- getKey' itype
-    appendFile inputLogPath =<< crypt indx encKey (show i ++ "\n")
+    appendRtsdInput backupDirectory s i
     return i
   where
     getKey' SingleKey = do
@@ -561,9 +496,9 @@ ignoreKey = do
 
 -- ==========================================================================
 
-data GameStart = NewGame | Loading | ResumeGame deriving Eq
+data TitleAction = TitleNew | TitleLoad | TitleResume | TitleSelectScenario | TitleQuit deriving Eq
 
-title :: String -> Bool -> Bool -> IO (Maybe GameStart) -- ^ resume or not
+title :: String -> Bool -> Bool -> IO TitleAction
 title name canLoad canResume = do
     clearScreen
     hideCursor
@@ -575,63 +510,108 @@ title name canLoad canResume = do
     ask = do
       ck <- readConsoleKey
       case ck of
-        KeyChar c | toLower c == 'r' && canResume -> showCursor >> return (Just ResumeGame)
+        KeyChar c | toLower c == 'r' && canResume -> showCursor >> return TitleResume
         KeyChar c | toLower c == 'l' && canLoad   -> checkLoad name canLoad canResume
         KeyChar c | toLower c == 'n'              -> checkNew  name canLoad canResume
-        KeyChar c | toLower c == 'q'              -> showCursor >> return Nothing
+        KeyChar c | toLower c == 's'              -> showCursor >> return TitleSelectScenario
+        KeyChar c | toLower c == 'q'              -> showCursor >> return TitleQuit
         _                                         -> ask
 
-checkLoad :: String -> Bool -> Bool -> IO (Maybe GameStart)
+checkLoad :: String -> Bool -> Bool -> IO TitleAction
 checkLoad name canLoad canResume =
-    if not canResume then showCursor >> return (Just Loading)
+    if not canResume then showCursor >> return TitleLoad
     else do
       setCursorPosition 0 0
       draw (90, 40) (inform <> title' name canLoad canResume)
       ask
   where
-    inform =  text (17,31) "オートセーブのデータを読み込むと、継続データは失われます。"
-           <> text (17,32) "           よろしいですか？  ( Y / N )                    "
-           <> rect (15,29) (63,  6) (Draw ' ')
+    inform =  text (17,30) "オートセーブのデータを読み込むと、継続データは失われます。"
+           <> text (17,31) "           よろしいですか？  ( Y / N )                    "
+           <> rect (15,28) (63,  6) (Draw ' ')
     ask = do
       ck <- readConsoleKey
       case ck of
-        KeyChar c | toLower c == 'y' -> showCursor >> return (Just Loading)
+        KeyChar c | toLower c == 'y' -> showCursor >> return TitleLoad
         KeyChar c | toLower c == 'n' -> title name canLoad canResume
         KeyEsc                       -> title name canLoad canResume
         _                            -> ask
     
-checkNew :: String -> Bool -> Bool -> IO (Maybe GameStart)
+checkNew :: String -> Bool -> Bool -> IO TitleAction
 checkNew name canLoad canResume =
-    if not canLoad then showCursor >> return (Just NewGame)
+    if not canLoad then showCursor >> return TitleNew
     else do
       setCursorPosition 0 0
       draw (90, 40) (inform <> title' name canLoad canResume)
       ask
   where
-    inform =  text (17,31) "新規ゲームを開始すると、オートセーブのデータは失われます。"
-           <> text (17,32) "  (スロット1～9にバックアップしているデータは残ります)    "
-           <> text (17,33) "             よろしいですか？  ( Y / N )                  "
-           <> rect (15,29) (63,  7) (Draw ' ')
+    inform =  text (17,30) "新規ゲームを開始すると、オートセーブのデータは失われます。"
+           <> text (17,31) "  (スロット1～9にバックアップしているデータは残ります)    "
+           <> text (17,32) "             よろしいですか？  ( Y / N )                  "
+           <> rect (15,28) (63,  7) (Draw ' ')
     ask = do
       ck <- readConsoleKey
       case ck of
-        KeyChar c | toLower c == 'y' -> showCursor >> return (Just NewGame)
+        KeyChar c | toLower c == 'y' -> showCursor >> return TitleNew
         KeyChar c | toLower c == 'n' -> title name canLoad canResume
         KeyEsc                       -> title name canLoad canResume
         _                            -> ask
+
+selectScenarioMenu :: [ScenarioEntry] -> Int -> IO (Maybe (Maybe FilePath))
+selectScenarioMenu entries initIdx = do
+    clearScreen
+    hideCursor
+    hSetBuffering stdin NoBuffering
+    loop (max 0 (min (length entries - 1) initIdx))
+  where
+    n = length entries
+    loop cur = do
+      setCursorPosition 0 0
+      draw (90, 40) (renderMenu cur)
+      ck <- readConsoleKey
+      case ck of
+        KeyEsc   -> showCursor >> return Nothing
+        KeyUp    -> loop ((cur - 1 + n) `mod` n)
+        KeyDown  -> loop ((cur + 1) `mod` n)
+        KeyEnter -> showCursor >> return (Just (sePath (entries !! cur)))
+        KeyChar c
+          | isDigit c ->
+              let i = digitToInt c - 1
+              in if i >= 0 && i < n
+                   then showCursor >> return (Just (sePath (entries !! i)))
+                   else loop cur
+          | toLower c == 'q' -> showCursor >> return Nothing
+          | otherwise        -> loop cur
+        _ -> loop cur
+
+    renderMenu cur =
+      let rows = foldl (<>) mempty
+            [ let marker = if i == cur then "> " else "  "
+                  lbl    = marker ++ show (i + 1) ++ ") " ++ take 58 (seLabel e)
+              in text (16, 17 + i) lbl
+            | (i, e) <- zip [0..] (take 14 entries)
+            ]
+      in translate (2, 3) (fromTexts ' ' (lines logo))
+      <> text (28, 13) "=== Select Scenario (シナリオ選択) ==="
+      <> rows
+      <> text (20, 34) "[Up/Down] Select   [Enter / 1-9] Confirm   [ESC] Cancel"
+      <> rect (11, 15) (70, 22) (Draw ' ')
+      <> rect ( 1, 1) (89, 40) (Draw ' ')
     
 
 title' :: String -> Bool -> Bool -> Craphic
 title' name canLoad canResume = translate (2, 5) (fromTexts ' ' (lines logo))
-                             <> text ((90 - len name) `div` 2,15) name
-                             <> (if canResume then text (33,34) "R) e s u m e   G a m e" else mempty)
-                             <> (if canLoad   then text (33,35) "L) o a d       G a m e" else mempty)
-                             <> text (33,36 - dlt) "N) e w         G a m e"
-                             <> text (33,37 - dlt) "Q) u i t       G a m e"
-                             <> text (14,32) (intersperse ' ' "Welcome to the world of Hizardry")
-                             <> rect (11,31) (71,  8) (Draw ' ')
+                             <> text ((90 - len name) `div` 2, 15) name
+                             <> foldl (<>) mempty [ text (31, 32 + i) lbl | (i, lbl) <- zip [0..] items ]
+                             <> text (14, 30) (intersperse ' ' "Welcome to the world of Hizardry")
+                             <> rect (11, 29) (71, 10) (Draw ' ')
                              <> rect ( 1, 1) (89, 40) (Draw ' ')
-  where dlt = if canLoad then 0 else 1
+  where
+    items = [ "R) e s u m e   G a m e"   | canResume ]
+         ++ [ "L) o a d       G a m e"   | canLoad   ]
+         ++ [ "N) e w         G a m e"
+            , "S) e l e c t   S c e n a r i o"
+            , "Q) u i t       G a m e"
+            ]
 
 
 logo :: String

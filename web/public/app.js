@@ -21,7 +21,12 @@
     inFlight: false,
     pendingSkip: null,
     pendingAction: null,
-    lastSceneY: 0
+    lastSceneY: 0,
+    inTitle: false,
+    titleInfo: null,
+    titleOptions: [],
+    titleCursor: 0,
+    titleConfirmMode: null
   };
 
   // DOM References
@@ -36,6 +41,7 @@
   const elBtnMute = $("btnMute");
   const elVolBgm = $("volBgm");
   const elBtnSave = $("btnSave");
+  const elBtnTitle = $("btnTitle");
   const elBtnScenarios = $("btnScenarios");
 
   const elGuiWorkspace = $("guiWorkspace");
@@ -89,7 +95,13 @@
 
   const elModal = $("scenarioModal");
   const elScenarioList = $("scenarioList");
-  const elChkLoadSave = $("chkLoadSave");
+  const elTitleOverlay = $("titleOverlay");
+  const elTitleScenarioName = $("titleScenarioName");
+  const elTitleMenu = $("titleMenu");
+  const elTitleConfirmBox = $("titleConfirmBox");
+  const elTitleConfirmText = $("titleConfirmText");
+  const elBtnTitleYes = $("btnTitleYes");
+  const elBtnTitleNo = $("btnTitleNo");
 
   // ========================================================================
   // WebSocket Connection
@@ -158,11 +170,143 @@
     wsSend({ type: "input", key, raw });
   }
 
-  function startScenario(scenarioPath, loadSave = false) {
+  function openTitleForScenario(scenarioPath) {
     clearWaitTimer();
     state.inFlight = false;
     state.pendingSkip = null;
     state.pendingAction = null;
+    state.frame = null;
+    state.inTitle = true;
+    state.titleInfo = null;
+    state.titleOptions = [];
+    state.titleCursor = 0;
+    state.titleConfirmMode = null;
+    state.currentScenarioPath = scenarioPath;
+    if (window.HizardryMaze3D) window.HizardryMaze3D.stop();
+    resetVisualEffects();
+
+    elGuiWorkspace.classList.remove("hidden");
+    elCuiWorkspace.classList.add("hidden");
+    elTitleOverlay.classList.remove("hidden");
+    elTitleConfirmBox.classList.add("hidden");
+    elTitleMenu.classList.remove("hidden");
+    elTitleScenarioName.textContent = "Loading...";
+    elTitleMenu.innerHTML = "";
+    elPlaceLabel.textContent = "タイトル";
+    elFloorLabel.textContent = "";
+    elBtnSave.disabled = true;
+    elMessageContent.textContent = "タイトルメニューから開始方法を選んでください。";
+    elMenuList.innerHTML = "";
+    elMenuList.classList.remove("menu-list-grid");
+    elCommandRaw.classList.add("hidden");
+    elPhraseForm.classList.add("hidden");
+    elConfirmBar.classList.add("hidden");
+    renderPartyBar([]);
+
+    wsSend({ type: "check_saves", scenarioPath });
+  }
+
+  function renderTitleScreen(info) {
+    state.titleInfo = info;
+    state.titleConfirmMode = null;
+    elTitleConfirmBox.classList.add("hidden");
+    elTitleMenu.classList.remove("hidden");
+
+    const scName = info.scenarioName || "Hizardry";
+    elScenarioBadge.textContent = scName;
+    elTitleScenarioName.textContent = scName;
+    const uiList = (info.capabilities && info.capabilities.supportedUIModes) || ["cui"];
+    elCapBadge.textContent = `UI: ${uiList.join("/")}`;
+
+    if (window.HizardryAudio && info.titleBgmPath) {
+      window.HizardryAudio.applyFrameAudio(
+        { bgm: { path: info.titleBgmPath, loop: true }, se: null },
+        { switchBGM: true, switchSE: true }
+      );
+    }
+
+    const opts = [];
+    if (info.canResume) {
+      opts.push({ key: "r", mode: "resume", label: "Resume Game（前回の続きから）" });
+    }
+    if (info.canLoad) {
+      opts.push({ key: "l", mode: "load", label: "Load Game（オートセーブから）" });
+    }
+    opts.push({ key: "n", mode: "new", label: "New Game（はじめから）" });
+    opts.push({ key: "s", mode: "select", label: "Select Scenario（シナリオ切替）" });
+    state.titleOptions = opts;
+    state.titleCursor = 0;
+
+    elTitleMenu.innerHTML = "";
+    opts.forEach((opt, i) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "menu-item" + (i === 0 ? " menu-selected" : "");
+      btn.dataset.tidx = String(i);
+      btn.innerHTML = `<span class="menu-key">${opt.key.toUpperCase()}</span><span class="menu-label">${escapeHtml(opt.label)}</span>`;
+      btn.addEventListener("mouseenter", () => {
+        state.titleCursor = i;
+        refreshTitleCursor();
+      });
+      btn.addEventListener("click", () => chooseTitleOption(opt.mode));
+      elTitleMenu.appendChild(btn);
+    });
+  }
+
+  function refreshTitleCursor() {
+    elTitleMenu.querySelectorAll(".menu-item").forEach((el) => {
+      const i = parseInt(el.dataset.tidx, 10);
+      el.classList.toggle("menu-selected", i === state.titleCursor);
+    });
+  }
+
+  function chooseTitleOption(mode) {
+    const info = state.titleInfo || {};
+    if (mode === "select") {
+      elBtnScenarios.click();
+      return;
+    }
+    if (mode === "resume") {
+      startScenario(state.currentScenarioPath, "resume");
+      return;
+    }
+    if (mode === "load") {
+      if (info.canResume) {
+        state.titleConfirmMode = "load";
+        elTitleConfirmText.textContent = "オートセーブのデータを読み込むと、継続データは失われます。\nよろしいですか？ (Y / N)";
+        elTitleMenu.classList.add("hidden");
+        elTitleConfirmBox.classList.remove("hidden");
+      } else {
+        startScenario(state.currentScenarioPath, "load");
+      }
+      return;
+    }
+    if (mode === "new") {
+      if (info.canLoad) {
+        state.titleConfirmMode = "new";
+        elTitleConfirmText.textContent = "新規ゲームを開始すると、オートセーブのデータは失われます。\n(スロット1～9にバックアップしているデータは残ります)\nよろしいですか？ (Y / N)";
+        elTitleMenu.classList.add("hidden");
+        elTitleConfirmBox.classList.remove("hidden");
+      } else {
+        startScenario(state.currentScenarioPath, "new");
+      }
+    }
+  }
+
+  function cancelTitleConfirm() {
+    state.titleConfirmMode = null;
+    elTitleConfirmBox.classList.add("hidden");
+    elTitleMenu.classList.remove("hidden");
+  }
+
+  function startScenario(scenarioPath, startMode = "new") {
+    clearWaitTimer();
+    state.inFlight = false;
+    state.pendingSkip = null;
+    state.pendingAction = null;
+    state.inTitle = false;
+    state.titleConfirmMode = null;
+    elTitleOverlay.classList.add("hidden");
     if (window.HizardryMaze3D) window.HizardryMaze3D.stop();
     state.currentScenarioPath = scenarioPath;
     state.preview2d = false;
@@ -178,7 +322,7 @@
       preferredUI: elSelUi.value,
       preferredInput: elSelInput.value,
       language: elSelLang.value,
-      loadSave
+      startMode
     });
   }
 
@@ -195,25 +339,31 @@
         const resp = await fetch("/api/scenarios");
         const data = await resp.json();
         state.scenarios = data.scenarios || [];
-        // Prefer external multi-UI scenario (e.g. mini_crypt) if specified or available, else builtin
         const initial = data.defaultScenario !== null && data.defaultScenario !== undefined
           ? data.defaultScenario
           : (state.scenarios.find((s) => s.uiModes && s.uiModes.includes("gui2d"))?.path ?? null);
-        startScenario(initial, false);
+        openTitleForScenario(initial);
       } catch {
-        startScenario(null, false);
+        openTitleForScenario(null);
       }
     };
 
     ws.onmessage = (ev) => {
       let msg;
       try { msg = JSON.parse(ev.data); } catch { return; }
-      if (msg.type === "frame" && msg.frame) {
+      if (msg.type === "save_status" && msg.info) {
+        renderTitleScreen(msg.info);
+      } else if (msg.type === "frame" && msg.frame) {
         state.inFlight = false;
+        if (msg.frame.exited) {
+          openTitleForScenario(state.currentScenarioPath);
+          return;
+        }
         renderFrame(msg.frame);
       } else if (msg.type === "error") {
         state.inFlight = false;
-        state.pendingSkip = false;
+        state.pendingSkip = null;
+        state.pendingAction = null;
         elMessageContent.textContent = `[Bridge Error] ${msg.message}`;
       }
     };
@@ -287,6 +437,11 @@
 
     elGuiWorkspace.classList.toggle("hidden", useCui);
     elCuiWorkspace.classList.toggle("hidden", !useCui);
+    elTitleOverlay.classList.add("hidden");
+
+    // Policy A: manual AutoSave button enabled only in Castle / Edge of Town
+    const curPlaceName = place.name || "";
+    elBtnSave.disabled = !(curPlaceName === "InCastle" || curPlaceName === "InEdgeOfTown");
 
     // Play BGM / SE via AudioManager
     if (window.HizardryAudio) {
@@ -918,6 +1073,46 @@
       return;
     }
 
+    // Classic Title Screen keyboard handling (R / L / N / S / Arrows / Enter / Y / N / Esc)
+    if (state.inTitle) {
+      const k = e.key.toLowerCase();
+      if (state.titleConfirmMode) {
+        e.preventDefault();
+        if (k === "y" || e.key === "Enter") {
+          const m = state.titleConfirmMode;
+          cancelTitleConfirm();
+          startScenario(state.currentScenarioPath, m);
+        } else if (k === "n" || e.key === "Escape") {
+          cancelTitleConfirm();
+        }
+        return;
+      }
+      const optsT = state.titleOptions || [];
+      if (e.key === "ArrowUp" && optsT.length > 0) {
+        e.preventDefault();
+        state.titleCursor = (state.titleCursor - 1 + optsT.length) % optsT.length;
+        refreshTitleCursor();
+        return;
+      }
+      if (e.key === "ArrowDown" && optsT.length > 0) {
+        e.preventDefault();
+        state.titleCursor = (state.titleCursor + 1) % optsT.length;
+        refreshTitleCursor();
+        return;
+      }
+      if (e.key === "Enter" && optsT[state.titleCursor]) {
+        e.preventDefault();
+        chooseTitleOption(optsT[state.titleCursor].mode);
+        return;
+      }
+      const direct = optsT.find((o) => o.key === k);
+      if (direct) {
+        e.preventDefault();
+        chooseTitleOption(direct.mode);
+      }
+      return;
+    }
+
     const frame = state.frame;
     if (!frame) return;
     const ev = frame.event || {};
@@ -1069,7 +1264,22 @@
   });
 
   elBtnSave.addEventListener("click", () => {
-    wsSend({ type: "save", slot: 0 });
+    if (!elBtnSave.disabled) wsSend({ type: "save", slot: 0 });
+  });
+
+  elBtnTitle.addEventListener("click", () => {
+    openTitleForScenario(state.currentScenarioPath);
+  });
+
+  elBtnTitleYes.addEventListener("click", () => {
+    if (!state.titleConfirmMode) return;
+    const m = state.titleConfirmMode;
+    cancelTitleConfirm();
+    startScenario(state.currentScenarioPath, m);
+  });
+
+  elBtnTitleNo.addEventListener("click", () => {
+    cancelTitleConfirm();
   });
 
   elBtnScenarios.addEventListener("click", async () => {
@@ -1092,7 +1302,7 @@
       `;
       btn.addEventListener("click", () => {
         elModal.classList.add("hidden");
-        startScenario(sc.path, elChkLoadSave.checked);
+        openTitleForScenario(sc.path);
       });
       elScenarioList.appendChild(btn);
     }

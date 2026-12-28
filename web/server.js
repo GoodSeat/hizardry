@@ -554,6 +554,19 @@ server.on("upgrade", (req, socket, head) => {
 
   attachWebSocket(req, socket, head, (ws) => {
     let bridge = null;
+    let bridgeScenarioKey = null;
+
+    function ensureBridge(scPath, scKey) {
+      const k = `${scPath ?? "__builtin__"}::${scKey ?? ""}`;
+      if (bridge && !bridge.closed && bridgeScenarioKey === k) {
+        return bridge;
+      }
+      if (bridge) bridge.close();
+      bridge = new HaskellBridge(scPath, scKey);
+      bridgeScenarioKey = k;
+      activePackBridge = bridge;
+      return bridge;
+    }
 
     ws.onMessage(async (raw) => {
       let msg;
@@ -563,18 +576,26 @@ server.on("upgrade", (req, socket, head) => {
       }
 
       try {
-        if (msg.type === "start") {
-          if (bridge) bridge.close();
+        if (msg.type === "check_saves") {
           const scPath = msg.scenarioPath !== undefined ? msg.scenarioPath : DEFAULT_SCENARIO;
           const scKey = msg.key || DEFAULT_KEY;
-          bridge = new HaskellBridge(scPath, scKey);
-          activePackBridge = bridge;
-          const frame = await bridge.rpc("ui/init", {
+          const b = ensureBridge(scPath, scKey);
+          const info = await b.rpc("ui/check_saves", {});
+          ws.sendJson({ type: "save_status", id: msg.id, scenarioPath: scPath, info });
+          return;
+        }
+
+        if (msg.type === "start") {
+          const scPath = msg.scenarioPath !== undefined ? msg.scenarioPath : DEFAULT_SCENARIO;
+          const scKey = msg.key || DEFAULT_KEY;
+          const b = ensureBridge(scPath, scKey);
+          const frame = await b.rpc("ui/init", {
             clientUIModes: msg.clientUIModes || ["cui", "gui2d", "gui3d"],
             clientInputModes: msg.clientInputModes || ["direct_key", "cursor_menu"],
             preferredUI: msg.preferredUI || "gui3d",
             preferredInput: msg.preferredInput || "cursor_menu",
             language: msg.language || "JPN",
+            startMode: msg.startMode || (msg.loadSave ? "load" : "new"),
             loadSave: Boolean(msg.loadSave),
             seed: msg.seed
           });
