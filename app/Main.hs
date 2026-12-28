@@ -42,8 +42,7 @@ import Data.SaveSlot
   )
 import Data.Manifest (defaultAudioManifest, resolveAudioBgm, resolveAudioSe)
 import Data.ScenarioPack (defaultPackKey, packDirectoryToHizpack)
-import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath, resolveScenarioPic)
-import Data.ScenarioExporter (exportScenarioToDirectory)
+import Data.ScenarioLoader (LoadedScenario(..), defaultScenarioPath, loadScenarioFromPath, resolveScenarioPic)
 import Data.PlayEvent
 
 import Control.CUI
@@ -52,7 +51,7 @@ import UI.Bridge (BridgeConfig(..), BridgeScenarioData(..), runUiBridge)
 import UI.CuiRender (cuiRenderWithCursor, renderWithCache)
 import UI.SoundControl
 
-import qualified Scenario1.Home as Scenario
+import qualified BuiltinPictures
 
 backupDirectory :: FilePath
 backupDirectory = defaultSaveDir
@@ -98,48 +97,28 @@ main = do
           if null (loadedWarnings ls)
             then putStrLn "Validation OK (0 warnings)." >> exitSuccess
             else mapM_ (\w -> putStrLn ("  WARNING: " ++ w)) (loadedWarnings ls) >> exitSuccess
-    ["--export-scenario1", outDir] -> do
-      (is, iw) <- Scenario.initScenario
-      exportScenarioToDirectory outDir is iw
-        (Scenario.scenario1ExportMazeSpecs is)
-        Scenario.scenario1AssetManifest
-        Scenario.scenario1AudioManifest
-      putStrLn ("Exported EchoesOfTheEndless to " ++ outDir) >> exitSuccess
     _ | "--ui-bridge" `elem` args -> runBridgeMode args
       | otherwise                 -> runApp args
 
 runBridgeMode :: [String] -> IO ()
 runBridgeMode args = do
-  let mScPath = parseScenarioArg args
+  let scPath  = maybe defaultScenarioPath id (parseScenarioArg args)
       packKey = parseKeyArg args
   runUiBridge BridgeConfig
-    { bcInitScenario = case mScPath of
-        Nothing -> do
-          (is, iw) <- Scenario.initScenario
-          let s' = initScenario is inCastle
-              s0 = Scenario.modScenario s'
-          return BridgeScenarioData
-            { bsdScenario      = s0
-            , bsdInitWorld     = iw
-            , bsdAssetManifest = Scenario.scenario1AssetManifest
-            , bsdAudioManifest = Scenario.scenario1AudioManifest
-            , bsdPackStore     = Nothing
-            , bsdPictureAAs    = Map.empty
+    { bcInitScenario = do
+        res <- loadScenarioFromPath inCastle packKey scPath
+        case res of
+          Left err -> error ("Failed to load scenario '" ++ scPath ++ "': " ++ err)
+          Right ls -> return BridgeScenarioData
+            { bsdScenario      = loadedScenario ls
+            , bsdInitWorld     = loadedInitWorld ls
+            , bsdAssetManifest = loadedAssetManifest ls
+            , bsdAudioManifest = loadedAudioManifest ls
+            , bsdPackStore     = Just (loadedPackStore ls)
+            , bsdPictureAAs    = loadedPictureAAs ls
             }
-        Just scPath -> do
-          res <- loadScenarioFromPath inCastle packKey scPath
-          case res of
-            Left err -> error ("Failed to load external scenario: " ++ err)
-            Right ls -> return BridgeScenarioData
-              { bsdScenario      = loadedScenario ls
-              , bsdInitWorld     = loadedInitWorld ls
-              , bsdAssetManifest = loadedAssetManifest ls
-              , bsdAudioManifest = loadedAudioManifest ls
-              , bsdPackStore     = Just (loadedPackStore ls)
-              , bsdPictureAAs    = loadedPictureAAs ls
-              }
-    , bcPicOf        = Scenario.pic
-    , bcScenarioPath = mScPath
+    , bcPicOf        = BuiltinPictures.pic
+    , bcScenarioPath = Just scPath
     , bcSaveDir      = backupDirectory
     , bcServerVer    = showVersion version
     }
@@ -159,30 +138,25 @@ runApp args =
   bracket_ initSound quitSound $ do
     let packKey        = parseKeyArg args
         currentVersion = versionBranch version
-    titleLoop packKey currentVersion (parseScenarioArg args)
+        initScPath     = maybe defaultScenarioPath id (parseScenarioArg args)
+    titleLoop packKey currentVersion initScPath
   where
-    loadScenarioBundle packKey mScPath = case mScPath of
-      Nothing -> do
-        (is, iw0) <- Scenario.initScenario
-        let s' = initScenario is inCastle
-            s0 = Scenario.modScenario s'
-        return $ Right (s0, iw0, maybe mempty Scenario.pic, Scenario.seOf, Scenario.bgmOf)
-      Just scPath -> do
-        res <- loadScenarioFromPath inCastle packKey scPath
-        return $ case res of
-          Left err -> Left err
-          Right ls -> Right
-            ( loadedScenario ls
-            , loadedInitWorld ls
-            , resolveScenarioPic (loadedPictureAAs ls) Scenario.pic
-            , resolveAudioSe  (loadedAudioManifest ls) defaultAudioManifest
-            , resolveAudioBgm (loadedAudioManifest ls) defaultAudioManifest
-            )
+    loadScenarioBundle packKey scPath = do
+      res <- loadScenarioFromPath inCastle packKey scPath
+      return $ case res of
+        Left err -> Left err
+        Right ls -> Right
+          ( loadedScenario ls
+          , loadedInitWorld ls
+          , resolveScenarioPic (loadedPictureAAs ls) BuiltinPictures.pic
+          , resolveAudioSe  (loadedAudioManifest ls) defaultAudioManifest
+          , resolveAudioBgm (loadedAudioManifest ls) defaultAudioManifest
+          )
 
-    titleLoop packKey currentVersion mScPath = do
-      eBundle <- loadScenarioBundle packKey mScPath
+    titleLoop packKey currentVersion scPath = do
+      eBundle <- loadScenarioBundle packKey scPath
       case eBundle of
-        Left err -> putStrLn ("Failed to load external scenario: " ++ err) >> exitFailure
+        Left err -> putStrLn ("Failed to load scenario '" ++ scPath ++ "': " ++ err) >> exitFailure
         Right (s, iw, picFn, seFn, bgmFn) -> do
           seed0 <- randomIO
           let w0 = initWorld iw seed0 True
@@ -198,10 +172,10 @@ runApp args =
             TitleQuit -> stopBGM
             TitleSelectScenario -> do
               entries <- discoverScenarios "scenarios"
-              let curIdx = maybe 0 id (findIndex (\e -> sePath e == mScPath) entries)
+              let curIdx = maybe 0 id (findIndex (\e -> sePath e == scPath) entries)
               mPicked <- selectScenarioMenu entries curIdx
               case mPicked of
-                Nothing    -> titleLoop packKey currentVersion mScPath
+                Nothing    -> titleLoop packKey currentVersion scPath
                 Just nextP -> stopBGM >> titleLoop packKey currentVersion nextP
             _ -> do
               stopBGM
@@ -556,7 +530,8 @@ checkNew name canLoad canResume =
         KeyEsc                       -> title name canLoad canResume
         _                            -> ask
 
-selectScenarioMenu :: [ScenarioEntry] -> Int -> IO (Maybe (Maybe FilePath))
+selectScenarioMenu :: [ScenarioEntry] -> Int -> IO (Maybe FilePath)
+selectScenarioMenu [] _ = return Nothing
 selectScenarioMenu entries initIdx = do
     clearScreen
     hideCursor

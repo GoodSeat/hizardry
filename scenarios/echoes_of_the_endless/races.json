@@ -1,1 +1,122 @@
-[{"id":"Human","initialBonus":"min(60,((((4+(1)d(5))+(max(0,((1)d(10)-9))*10))+(max(0,((1)d(100)-99))*20))+(max(0,((1)d(1000)-999))*30)))","initialParam":{"agi":8,"iq":8,"luk":8,"pie":8,"str":8,"vit":8},"maxParam":{"agi":18,"iq":18,"luk":18,"pie":18,"str":18,"vit":18},"name":{"en":"Human","jp":"人間"}},{"id":"Elf","initialBonus":"min(60,((((4+(1)d(5))+(max(0,((1)d(10)-9))*10))+(max(0,((1)d(100)-99))*20))+(max(0,((1)d(1000)-999))*30)))","initialParam":{"agi":9,"iq":10,"luk":7,"pie":10,"str":7,"vit":7},"maxParam":{"agi":19,"iq":20,"luk":17,"pie":20,"str":17,"vit":17},"name":{"en":"Elf","jp":"エルフ"}},{"id":"Dwarf","initialBonus":"min(60,((((4+(1)d(5))+(max(0,((1)d(10)-9))*10))+(max(0,((1)d(100)-99))*20))+(max(0,((1)d(1000)-999))*30)))","initialParam":{"agi":6,"iq":7,"luk":7,"pie":10,"str":10,"vit":10},"maxParam":{"agi":16,"iq":17,"luk":17,"pie":20,"str":20,"vit":20},"name":{"en":"Dwarf","jp":"ドワーフ"}},{"id":"Gnome","initialBonus":"min(60,((((4+(1)d(5))+(max(0,((1)d(10)-9))*10))+(max(0,((1)d(100)-99))*20))+(max(0,((1)d(1000)-999))*30)))","initialParam":{"agi":8,"iq":8,"luk":6,"pie":11,"str":8,"vit":9},"maxParam":{"agi":18,"iq":18,"luk":16,"pie":21,"str":18,"vit":19},"name":{"en":"Gnome","jp":"ノーム"}},{"id":"Hobbit","initialBonus":"min(60,((((4+(1)d(5))+(max(0,((1)d(10)-9))*10))+(max(0,((1)d(100)-99))*20))+(max(0,((1)d(1000)-999))*30)))","initialParam":{"agi":10,"iq":7,"luk":12,"pie":7,"str":6,"vit":8},"maxParam":{"agi":20,"iq":17,"luk":22,"pie":17,"str":16,"vit":18},"name":{"en":"Hobbit","jp":"ホビット"}}]
+[
+  {
+    "id": "Human",
+    "initialBonus": "min(60,((((4+(1)d(5))+(max(0,((1)d(10)-9))*10))+(max(0,((1)d(100)-99))*20))+(max(0,((1)d(1000)-999))*30)))",
+    "initialParam": {
+      "agi": 8,
+      "iq": 8,
+      "luk": 8,
+      "pie": 8,
+      "str": 8,
+      "vit": 8
+    },
+    "maxParam": {
+      "agi": 18,
+      "iq": 18,
+      "luk": 18,
+      "pie": 18,
+      "str": 18,
+      "vit": 18
+    },
+    "name": {
+      "en": "Human",
+      "jp": "人間"
+    }
+  },
+  {
+    "id": "Elf",
+    "initialBonus": "min(60,((((4+(1)d(5))+(max(0,((1)d(10)-9))*10))+(max(0,((1)d(100)-99))*20))+(max(0,((1)d(1000)-999))*30)))",
+    "initialParam": {
+      "agi": 9,
+      "iq": 10,
+      "luk": 7,
+      "pie": 10,
+      "str": 7,
+      "vit": 7
+    },
+    "maxParam": {
+      "agi": 19,
+      "iq": 20,
+      "luk": 17,
+      "pie": 20,
+      "str": 17,
+      "vit": 17
+    },
+    "name": {
+      "en": "Elf",
+      "jp": "エルフ"
+    }
+  },
+  {
+    "id": "Dwarf",
+    "initialBonus": "min(60,((((4+(1)d(5))+(max(0,((1)d(10)-9))*10))+(max(0,((1)d(100)-99))*20))+(max(0,((1)d(1000)-999))*30)))",
+    "initialParam": {
+      "agi": 6,
+      "iq": 7,
+      "luk": 7,
+      "pie": 10,
+      "str": 10,
+      "vit": 10
+    },
+    "maxParam": {
+      "agi": 16,
+      "iq": 17,
+      "luk": 17,
+      "pie": 20,
+      "str": 20,
+      "vit": 20
+    },
+    "name": {
+      "en": "Dwarf",
+      "jp": "ドワーフ"
+    }
+  },
+  {
+    "id": "Gnome",
+    "initialBonus": "min(60,((((4+(1)d(5))+(max(0,((1)d(10)-9))*10))+(max(0,((1)d(100)-99))*20))+(max(0,((1)d(1000)-999))*30)))",
+    "initialParam": {
+      "agi": 8,
+      "iq": 8,
+      "luk": 6,
+      "pie": 11,
+      "str": 8,
+      "vit": 9
+    },
+    "maxParam": {
+      "agi": 18,
+      "iq": 18,
+      "luk": 16,
+      "pie": 21,
+      "str": 18,
+      "vit": 19
+    },
+    "name": {
+      "en": "Gnome",
+      "jp": "ノーム"
+    }
+  },
+  {
+    "id": "Hobbit",
+    "initialBonus": "min(60,((((4+(1)d(5))+(max(0,((1)d(10)-9))*10))+(max(0,((1)d(100)-99))*20))+(max(0,((1)d(1000)-999))*30)))",
+    "initialParam": {
+      "agi": 10,
+      "iq": 7,
+      "luk": 12,
+      "pie": 7,
+      "str": 6,
+      "vit": 8
+    },
+    "maxParam": {
+      "agi": 20,
+      "iq": 17,
+      "luk": 22,
+      "pie": 17,
+      "str": 16,
+      "vit": 18
+    },
+    "name": {
+      "en": "Hobbit",
+      "jp": "ホビット"
+    }
+  }
+]

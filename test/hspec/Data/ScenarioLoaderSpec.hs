@@ -2,8 +2,11 @@
 module Data.ScenarioLoaderSpec (spec) where
 
 import PreludeL
+import qualified Data.Aeson as Aeson
+import Data.Aeson ((.=))
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BS8
+import qualified Data.ByteString.Lazy as LBS
 import qualified Data.Map as Map
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
@@ -23,6 +26,8 @@ import qualified Data.Enemies as Enemy
 import qualified Data.GameEvent as GE
 import qualified Data.Items as Item
 import qualified Data.Spells as Spell
+import Data.SaveSlot (ScenarioEntry(..), discoverScenarios)
+import Data.ScenarioExporter (encodePrettyJson)
 import Data.ScenarioPack
 import Data.ScenarioLoader
 import Engine.GameAuto
@@ -408,3 +413,23 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
           -- Validator rejects PC-only variable 'age' in initiativeFormula (which runs on enemies too)
           let sBadInit = (loadedScenario ls) { scenarioFormulas = sf { initiativeFormula = parse' "age + 1" } }
           validateScenarioData sBadInit (loadedInitWorld ls) `shouldSatisfy` any ("age" `isInfixOf`)
+
+  describe "Scenario discovery & pretty JSON export (P2-3)" $ do
+    it "discovers scenarios/echoes_of_the_endless first with no duplicate built-in entry" $ do
+      entries <- discoverScenarios "scenarios"
+      map sePath entries `shouldSatisfy` (not . null)
+      sePath (head entries) `shouldBe` defaultScenarioPath
+      length (filter (\e -> sePath e == defaultScenarioPath) entries) `shouldBe` 1
+
+    it "pretty-prints JSON with 2-space indentation, UTF-8 Japanese, and lossless round-trip" $ do
+      let val = Aeson.object
+            [ "title"   .= ("忘却の星鐘" :: T.Text)
+            , "version" .= ([0, 1, 0, 0] :: [Int])
+            , "nested"  .= Aeson.object ["a" .= True, "b" .= (42 :: Int)]
+            ]
+          encoded = encodePrettyJson val
+          txt     = TE.decodeUtf8 (LBS.toStrict encoded)
+      T.lines txt `shouldSatisfy` ((>= 6) . length)
+      T.unpack txt `shouldContain` "忘却の星鐘"
+      T.unpack txt `shouldContain` "[0, 1, 0, 0]"
+      Aeson.decode encoded `shouldBe` Just val

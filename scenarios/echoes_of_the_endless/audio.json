@@ -1,1 +1,99 @@
-{"bgmBattleBoss":{},"bgmDefaults":{"annihilation":{"fadeMs":200,"file":"res/annihilation.mp3","loop":true},"battle":{"fadeMs":150,"file":"res/inBattle1.mp3","loop":true},"camp":{"fadeMs":200,"file":"res/inCamp.mp3","loop":true},"castle":{"fadeMs":300,"file":"res/inCastle.mp3","loop":true},"edge_of_town":{"fadeMs":300,"file":"res/inEdgeOfTown.mp3","loop":true},"encounter":{"fadeMs":0,"file":"res/encounter.mp3","loop":false},"inn":{"fadeMs":300,"file":"res/inAdventuresInn.mp3","loop":true},"level_up":{"fadeMs":0,"file":"res/lvup.mp3","loop":false},"maze":{"fadeMs":400,"file":"res/inMaze1.mp3","loop":true},"shop":{"fadeMs":300,"file":"res/inPost.mp3","loop":true},"tavern":{"fadeMs":300,"file":"res/inTavern.mp3","loop":true},"temple":{"fadeMs":300,"file":"res/inTemple.mp3","loop":true},"training":{"fadeMs":300,"file":"res/inEdgeOfTown.mp3","loop":true},"win_battle":{"fadeMs":0,"file":"res/fanfare1.mp3","loop":false}},"bgmEvents":{},"bgmMazeFloors":{"5":{"fadeMs":500,"file":"res/inMaze2.mp3","loop":true},"6":{"fadeMs":500,"file":"res/inMaze2.mp3","loop":true}},"se":{"fight_hit_e":"res/hit2.mp3","fight_hit_p":"res/hit1.mp3","hit_wall":"res/hit1.mp3","kick_door":"res/kickDoor.mp3","spell_hit_e":"res/hit2.mp3","spell_hit_p":"res/hit1.mp3","spelled":"res/spell1.mp3","turn":"res/walk.mp3","walk":"res/walk.mp3"}}
+{
+  "bgmBattleBoss": {},
+  "bgmDefaults": {
+    "annihilation": {
+      "fadeMs": 200,
+      "file": "res/annihilation.mp3",
+      "loop": true
+    },
+    "battle": {
+      "fadeMs": 150,
+      "file": "res/inBattle1.mp3",
+      "loop": true
+    },
+    "camp": {
+      "fadeMs": 200,
+      "file": "res/inCamp.mp3",
+      "loop": true
+    },
+    "castle": {
+      "fadeMs": 300,
+      "file": "res/inCastle.mp3",
+      "loop": true
+    },
+    "edge_of_town": {
+      "fadeMs": 300,
+      "file": "res/inEdgeOfTown.mp3",
+      "loop": true
+    },
+    "encounter": {
+      "fadeMs": 0,
+      "file": "res/encounter.mp3",
+      "loop": false
+    },
+    "inn": {
+      "fadeMs": 300,
+      "file": "res/inAdventuresInn.mp3",
+      "loop": true
+    },
+    "level_up": {
+      "fadeMs": 0,
+      "file": "res/lvup.mp3",
+      "loop": false
+    },
+    "maze": {
+      "fadeMs": 400,
+      "file": "res/inMaze1.mp3",
+      "loop": true
+    },
+    "shop": {
+      "fadeMs": 300,
+      "file": "res/inPost.mp3",
+      "loop": true
+    },
+    "tavern": {
+      "fadeMs": 300,
+      "file": "res/inTavern.mp3",
+      "loop": true
+    },
+    "temple": {
+      "fadeMs": 300,
+      "file": "res/inTemple.mp3",
+      "loop": true
+    },
+    "training": {
+      "fadeMs": 300,
+      "file": "res/inEdgeOfTown.mp3",
+      "loop": true
+    },
+    "win_battle": {
+      "fadeMs": 0,
+      "file": "res/fanfare1.mp3",
+      "loop": false
+    }
+  },
+  "bgmEvents": {},
+  "bgmMazeFloors": {
+    "5": {
+      "fadeMs": 500,
+      "file": "res/inMaze2.mp3",
+      "loop": true
+    },
+    "6": {
+      "fadeMs": 500,
+      "file": "res/inMaze2.mp3",
+      "loop": true
+    }
+  },
+  "se": {
+    "fight_hit_e": "res/hit2.mp3",
+    "fight_hit_p": "res/hit1.mp3",
+    "hit_wall": "res/hit1.mp3",
+    "kick_door": "res/kickDoor.mp3",
+    "spell_hit_e": "res/hit2.mp3",
+    "spell_hit_p": "res/hit1.mp3",
+    "spelled": "res/spell1.mp3",
+    "turn": "res/walk.mp3",
+    "walk": "res/walk.mp3"
+  }
+}

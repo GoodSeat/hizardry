@@ -22,7 +22,7 @@ import PreludeL
 import Control.Exception (IOException, try)
 import Control.Monad (forM, when)
 import Data.Char (toLower)
-import Data.List (isSuffixOf, sort)
+import Data.List (isSuffixOf, partition, sort)
 import System.Directory
   ( createDirectoryIfMissing
   , doesDirectoryExist
@@ -42,6 +42,7 @@ import Text.Read (readMaybe)
 
 import Data.PlayEvent (Event (..), Input (..))
 import Data.SaveData (loadWorldJson, saveWorldJson)
+import Data.ScenarioLoader (defaultScenarioPath)
 import Data.World (Seed, World)
 import Engine.GameAuto (GameMachine, RecoveryState (..), Scenario (..), isInteractiveEvent, saveContextOf, stepGameRecover)
 
@@ -64,7 +65,7 @@ data SaveStatus = SaveStatus
   }
 
 data ScenarioEntry = ScenarioEntry
-  { sePath        :: !(Maybe FilePath) -- ^ Nothing = built-in Scenario 1
+  { sePath        :: !FilePath
   , seLabel       :: !String
   , seIsEncrypted :: !Bool
   } deriving (Show, Eq)
@@ -224,14 +225,13 @@ replayInputsPure s = go None Nothing
 
 discoverScenarios :: FilePath -> IO [ScenarioEntry]
 discoverScenarios scenariosDir = do
-  let builtinEntry = ScenarioEntry Nothing "Echoes of the Endless (内蔵シナリオ1)" False
   ex <- doesDirectoryExist scenariosDir
   if not ex
-    then return [builtinEntry]
+    then return []
     else do
       eNames <- try (listDirectory scenariosDir) :: IO (Either IOException [FilePath])
       case eNames of
-        Left _ -> return [builtinEntry]
+        Left _ -> return []
         Right names -> do
           found <- fmap concat $ forM (sort names) $ \nm -> do
             let rel = scenariosDir ++ "/" ++ nm
@@ -239,8 +239,12 @@ discoverScenarios scenariosDir = do
             if isDir
               then do
                 hasMeta <- doesFileExist (rel ++ "/scenario.json")
-                return [ScenarioEntry (Just rel) (nm ++ " (" ++ rel ++ ")") False | hasMeta]
+                let label = if rel == defaultScenarioPath
+                              then "Echoes of the Endless (" ++ rel ++ ")"
+                              else nm ++ " (" ++ rel ++ ")"
+                return [ScenarioEntry rel label False | hasMeta]
               else if ".hizpack" `isSuffixOf` map toLower nm
-                then return [ScenarioEntry (Just rel) (nm ++ " [暗号化]") True]
+                then return [ScenarioEntry rel (nm ++ " [暗号化]") True]
                 else return []
-          return (builtinEntry : found)
+          let (defEntries, otherEntries) = partition (\e -> sePath e == defaultScenarioPath) found
+          return (defEntries ++ otherEntries)

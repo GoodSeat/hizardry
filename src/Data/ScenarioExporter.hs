@@ -5,6 +5,7 @@ module Data.ScenarioExporter
   , ExportEncounterRule(..)
   , ExportMazeKind(..)
   , exportScenarioToDirectory
+  , encodePrettyJson
   , mazeToAsciiLines
   ) where
 
@@ -13,7 +14,11 @@ import Control.Monad (forM_)
 import qualified Data.Aeson as Aeson
 import Data.Aeson ((.=))
 import qualified Data.Aeson.Key as Key
+import qualified Data.Aeson.KeyMap as KM
+import qualified Data.ByteString.Builder as BSB
 import qualified Data.ByteString.Lazy as LBS
+import Data.Foldable (toList)
+import Data.List (intersperse, sortOn)
 import qualified Data.Map as Map
 import Data.Maybe (catMaybes)
 import qualified Data.Text as T
@@ -100,7 +105,65 @@ exportScenarioToDirectory outDir is iw mazeSpecs assetM audioM = do
     writeJson (outDir ++ "/mazes/" ++ emsFileName ms) (encodeMazeSpec ms)
 
 writeJson :: FilePath -> Aeson.Value -> IO ()
-writeJson path val = LBS.writeFile path (Aeson.encode val <> "\n")
+writeJson path val = LBS.writeFile path (encodePrettyJson val <> "\n")
+
+-- | Pretty-print an Aeson 'Aeson.Value' with 2-space indentation, sorted object
+--   keys, UTF-8 text preserved verbatim, and short primitive-only arrays kept
+--   compact on a single line for readability.
+encodePrettyJson :: Aeson.Value -> LBS.ByteString
+encodePrettyJson = BSB.toLazyByteString . go 0
+  where
+    indent n = BSB.string7 (replicate (n * 2) ' ')
+
+    isScalar (Aeson.Number _) = True
+    isScalar (Aeson.Bool _)   = True
+    isScalar Aeson.Null       = True
+    isScalar _                = False
+
+    isShortIdent (Aeson.String t) =
+      T.length t <= 20 && not (T.any (\c -> c == '\n' || c == '\r' || c == ' ') t)
+    isShortIdent _ = False
+
+    isInlineArray elems
+      | null elems = True
+      | all isScalar elems = length elems <= 16
+      | all isShortIdent elems =
+          length elems <= 6 && sum (map (\v -> case v of Aeson.String t -> T.length t + 4; _ -> 4) elems) <= 72
+      | otherwise = False
+
+    go _ (Aeson.Object km)
+      | KM.null km = BSB.string7 "{}"
+    go lvl (Aeson.Object km) =
+      let kvs = sortOn (Key.toText . fst) (KM.toList km)
+          renderPair (k, v) =
+            indent (lvl + 1)
+              <> BSB.lazyByteString (Aeson.encode (Key.toText k))
+              <> BSB.string7 ": "
+              <> go (lvl + 1) v
+      in BSB.string7 "{\n"
+           <> mconcat (intersperse (BSB.string7 ",\n") (map renderPair kvs))
+           <> BSB.char7 '\n'
+           <> indent lvl
+           <> BSB.char7 '}'
+
+    go _ (Aeson.Array arr)
+      | null elems = BSB.string7 "[]"
+      | isInlineArray elems =
+          BSB.char7 '['
+            <> mconcat (intersperse (BSB.string7 ", ") (map (BSB.lazyByteString . Aeson.encode) elems))
+            <> BSB.char7 ']'
+      where
+        elems = toList arr
+    go lvl (Aeson.Array arr) =
+      let elems = toList arr
+          renderElem v = indent (lvl + 1) <> go (lvl + 1) v
+      in BSB.string7 "[\n"
+           <> mconcat (intersperse (BSB.string7 ",\n") (map renderElem elems))
+           <> BSB.char7 '\n'
+           <> indent lvl
+           <> BSB.char7 ']'
+
+    go _ v = BSB.lazyByteString (Aeson.encode v)
 
 -- ==========================================================================
 -- Helpers

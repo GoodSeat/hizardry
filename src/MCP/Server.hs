@@ -7,7 +7,7 @@ import PreludeL
 import Control.Monad (forM, forM_, when)
 import Data.Char (toLower, toUpper)
 import Data.IORef (IORef, modifyIORef', newIORef, readIORef, writeIORef)
-import Data.List (delete, isPrefixOf, isSuffixOf, sort)
+import Data.List (delete, isPrefixOf, isSuffixOf, partition, sort)
 import qualified Data.Map as Map
 import Data.Maybe (fromMaybe)
 import System.Directory (doesDirectoryExist, doesFileExist, listDirectory)
@@ -36,7 +36,7 @@ import Data.Manifest (AssetManifest, emptyAssetManifest)
 import Data.PlayEvent
 import Data.Primitive
 import Data.SaveData (saveWorldJson, loadWorldJson)
-import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath, resolveScenarioPic)
+import Data.ScenarioLoader (LoadedScenario(..), defaultScenarioPath, loadScenarioFromPath, resolveScenarioPic)
 import Data.ScenarioPack (PackStore, defaultPackKey, packDirectoryToHizpack)
 import Data.World
 import Engine.GameAuto (GameMachine, RecoveryState (..), Scenario (..), isInteractiveEvent, nextInputType, stepGameRecover)
@@ -665,7 +665,7 @@ toolDef name desc props req = JObj
 toolDefinitions :: JValue
 toolDefinitions = JArr
   [ toolDef "list_scenarios"
-      "List available scenarios (built-in Scenario 1 plus plain directories and encrypted .hizpack archives under scenarios/)."
+      "List available scenarios (plain directories and encrypted .hizpack archives under scenarios/, defaulting to scenarios/echoes_of_the_endless)."
       []
       []
   , toolDef "validate_scenario"
@@ -683,7 +683,7 @@ toolDefinitions = JArr
       ["sourceDir", "outputPath"]
   , toolDef "start_game"
       "Start or restart a Hizardry game session in memory, hot-reloading the scenario pack from disk without restarting MCP."
-      [ prop "scenarioPath" "string"  "Optional path to external scenario dir or .hizpack (hot-reloads from disk!). Pass 'builtin' or '' to switch back to built-in Scenario 1."
+      [ prop "scenarioPath" "string"  "Optional path to scenario dir or .hizpack (hot-reloads from disk!). Omit or pass '' / 'builtin' for default scenario (scenarios/echoes_of_the_endless)."
       , prop "key"          "string"  "Optional encryption key when loading a custom-keyed .hizpack."
       , prop "seed"         "integer" "Optional RNG seed for deterministic playtesting."
       , prop "language"     "string"  "UI language: 'JPN' or 'ENG'."
@@ -878,27 +878,24 @@ dispatchTool stRef name args = case name of
         then do
           hasMeta <- doesFileExist (full ++ "/scenario.json")
           if hasMeta
-            then return $ Just $ JObj
+            then return $ Just (full, JObj
               [ "path"      .= JStr full
               , "kind"      .= JStr "directory"
               , "encrypted" .= JBool False
-              ]
+              ])
             else return Nothing
         else if ".hizpack" `isSuffixOf` map toLower e
-          then return $ Just $ JObj
+          then return $ Just (full, JObj
             [ "path"      .= JStr full
             , "kind"      .= JStr "hizpack"
             , "encrypted" .= JBool True
-            ]
+            ])
           else return Nothing
-    let builtinEntry = JObj
-          [ "path"      .= JStr "builtin"
-          , "kind"      .= JStr "builtin"
-          , "encrypted" .= JBool False
-          ]
-        allSc = builtinEntry : [ x | Just x <- extItems ]
+    let present = [ pair | Just pair <- extItems ]
+        (defSc, otherSc) = partition (\(p, _) -> p == defaultScenarioPath) present
+        allSc = map snd (defSc ++ otherSc)
     return $ toolOk $ JObj
-      [ "activeScenarioPath" .= JStr (fromMaybe "builtin" (stActiveScenarioPath st))
+      [ "activeScenarioPath" .= JStr (fromMaybe defaultScenarioPath (stActiveScenarioPath st))
       , "scenarios"          .= JArr allSc
       ]
 
@@ -957,9 +954,9 @@ dispatchTool stRef name args = case name of
         waitMode = fromMaybe "messages" (jLookupStr "logWaitMode" args)
         mLoad    = jLookupStr "loadFile" args
         nextPath = case jLookupStr "scenarioPath" args of
-          Nothing        -> stActiveScenarioPath st
-          Just ""        -> Nothing
-          Just "builtin" -> Nothing
+          Nothing        -> Just (fromMaybe defaultScenarioPath (stActiveScenarioPath st))
+          Just ""        -> Just defaultScenarioPath
+          Just "builtin" -> Just defaultScenarioPath
           Just p         -> Just p
         nextKey  = fromMaybe (stActivePackKey st) (jLookupStr "key" args)
     res <- initNewSession (stConfig st) nextPath nextKey mSeed mLang dbg autoSkip waitMode mLoad

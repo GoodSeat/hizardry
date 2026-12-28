@@ -1,1 +1,630 @@
-[{"alignments":["G","N","E"],"baseAC":"10","baseWeapon":{"addStatusErrors":[],"attackMessages":{"en":[],"jp":[]},"attrLabels":[],"damage":"(2)d(2)","doubleLabels":[],"targetB":[],"targetF":["L1","L2"],"targetRange":"ToSingle"},"battleCommands":["Fight","Parry","Spell","UseItem","Run"],"disarmTrapAbility":"agi","fightHitBonus":"((lv/3)+2)","fightTryCount":"min(((lv/5)+1),10)","hpFormula":"((lv)d(10)+(lv*max((vit-15),min((((-1*(vit=5))+vit)-5),0))))","id":"Fighter","inspectTrapAbility":"agi","learningSpells":[],"lvupExps":[1000,1480,2190,3241,4797,7100,10508,15553,23021,34076],"mpMage":[],"mpPriest":[],"name":{"en":"Fighter","jp":"戦士"},"needParam":{"agi":0,"iq":0,"luk":0,"pie":0,"str":11,"vit":0}},{"alignments":["G","N","E"],"baseAC":"10","baseWeapon":{"addStatusErrors":[],"attackMessages":{"en":[],"jp":[]},"attrLabels":[],"damage":"(1)d(2)","doubleLabels":[],"targetB":[],"targetF":["L1","L2"],"targetRange":"ToSingle"},"battleCommands":["Fight","Parry","Spell","UseItem","Run"],"disarmTrapAbility":"agi","fightHitBonus":"(lv/5)","fightTryCount":"1","hpFormula":"((lv)d(4)+(lv*max((vit-15),min((((-1*(vit=5))+vit)-5),0))))","id":"Mage","inspectTrapAbility":"agi","learningSpells":[{"formula":"max(1,(((lv*2)-4)+(1)d(max(1,(iq/5)))))","spells":[11,12,13,14]},{"formula":"(((lv*2)-8)+(1)d(max(1,(iq/5))))","spells":[21,22]},{"formula":"(((lv*2)-12)+(1)d(max(1,(iq/5))))","spells":[31,32]},{"formula":"(((lv*2)-16)+(1)d(max(1,(iq/5))))","spells":[41,42,43]},{"formula":"(((lv*2)-20)+(1)d(max(1,(iq/5))))","spells":[51,52,53]},{"formula":"(((lv*2)-24)+(1)d(max(1,(iq/5))))","spells":[61,62,63,64]},{"formula":"(((lv*2)-28)+(1)d(max(1,(iq/5))))","spells":[71,72,73]}],"lvupExps":[1100,1628,2409,3565,5276,7808,11556,17104,25314,37468],"mpMage":["min(9,max(1,((((lv*2)-(mlv*4))+(iq/6))+(1)d(3))))","min(9,((((lv*2)-(mlv*4))+(iq/6))+(1)d(3)))","min(9,((((lv*2)-(mlv*4))+(iq/6))+(1)d(3)))","min(9,((((lv*2)-(mlv*4))+(iq/6))+(1)d(3)))","min(9,((((lv*2)-(mlv*4))+(iq/6))+(1)d(3)))","min(9,((((lv*2)-(mlv*4))+(iq/6))+(1)d(3)))","min(9,((((lv*2)-(mlv*4))+(iq/6))+(1)d(3)))"],"mpPriest":["0","0","0","0","0","0","0"],"name":{"en":"Mage","jp":"魔法使い"},"needParam":{"agi":0,"iq":11,"luk":0,"pie":0,"str":0,"vit":0}},{"alignments":["G","N"],"baseAC":"10","baseWeapon":{"addStatusErrors":[],"attackMessages":{"en":[],"jp":[]},"attrLabels":[],"damage":"(1)d(3)","doubleLabels":[],"targetB":[],"targetF":["L1","L2"],"targetRange":"ToSingle"},"battleCommands":["Fight","Parry","Spell",{"formula":"min(95,max(((50+(5*lv))-(10*o.lv)),5))","kind":"Dispell"},"UseItem","Run"],"disarmTrapAbility":"agi","fightHitBonus":"((lv/3)+2)","fightTryCount":"1","hpFormula":"((lv)d(8)+(lv*max((vit-15),min((((-1*(vit=5))+vit)-5),0))))","id":"Priest","inspectTrapAbility":"agi","learningSpells":[{"formula":"max(1,(((lv*2)-4)+(1)d(max(1,(pie/5)))))","spells":[111,112,113,114,115]},{"formula":"(((lv*2)-8)+(1)d(max(1,(pie/5))))","spells":[121,122,123,124,201]},{"formula":"(((lv*2)-12)+(1)d(max(1,(pie/5))))","spells":[131,132,133,134]},{"formula":"(((lv*2)-16)+(1)d(max(1,(pie/5))))","spells":[141,142,143,144]},{"formula":"(((lv*2)-20)+(1)d(max(1,(pie/5))))","spells":[151,152,153,154,155,156]},{"formula":"(((lv*2)-24)+(1)d(max(1,(pie/5))))","spells":[161,162,163,164]},{"formula":"(((lv*2)-28)+(1)d(max(1,(pie/5))))","spells":[171,172]}],"lvupExps":[1050,1554,2300,3404,5038,7456,11035,16332,24172,35777],"mpMage":["0","0","0","0","0","0","0"],"mpPriest":["min(9,max(1,((((lv*2)-(mlv*4))+(pie/6))+(1)d(3))))","min(9,((((lv*2)-(mlv*4))+(pie/6))+(1)d(3)))","min(9,((((lv*2)-(mlv*4))+(pie/6))+(1)d(3)))","min(9,((((lv*2)-(mlv*4))+(pie/6))+(1)d(3)))","min(9,((((lv*2)-(mlv*4))+(pie/6))+(1)d(3)))","min(9,((((lv*2)-(mlv*4))+(pie/6))+(1)d(3)))","min(9,((((lv*2)-(mlv*4))+(pie/6))+(1)d(3)))"],"name":{"en":"Priest","jp":"僧侶"},"needParam":{"agi":0,"iq":0,"luk":0,"pie":11,"str":0,"vit":0}},{"alignments":["N","E"],"baseAC":"10","baseWeapon":{"addStatusErrors":[],"attackMessages":{"en":[],"jp":[]},"attrLabels":[],"damage":"(1)d(4)","doubleLabels":[],"targetB":[],"targetF":["L1","L2"],"targetRange":"ToSingle"},"battleCommands":["Fight","Parry","Hide","Ambush","Spell","UseItem","Run"],"disarmTrapAbility":"((((lv-7)+50)*100)/70)","fightHitBonus":"(lv/5)","fightTryCount":"1","hpFormula":"((lv)d(6)+(lv*max((vit-15),min((((-1*(vit=5))+vit)-5),0))))","id":"Thief","inspectTrapAbility":"min((agi*6),95)","learningSpells":[],"lvupExps":[900,1332,1971,2917,4318,6390,9458,13998,20718,30664],"mpMage":[],"mpPriest":[],"name":{"en":"Thief","jp":"盗賊"},"needParam":{"agi":11,"iq":0,"luk":0,"pie":0,"str":0,"vit":0}},{"alignments":["G","N"],"baseAC":"10","baseWeapon":{"addStatusErrors":[],"attackMessages":{"en":[],"jp":[]},"attrLabels":[],"damage":"(1)d(4)","doubleLabels":[],"targetB":[],"targetF":["L1","L2"],"targetRange":"ToSingle"},"battleCommands":["Fight","Parry","Spell",{"cmd":{"formula":"min(95,max((((50+(5*lv))-(10*o.lv))-20),5))","kind":"Dispell"},"kind":"EnableWhen","when":"(lv>=4)"},"UseItem","Run"],"disarmTrapAbility":"agi","fightHitBonus":"(lv/5)","fightTryCount":"1","hpFormula":"((lv)d(6)+(lv*max((vit-15),min((((-1*(vit=5))+vit)-5),0))))","id":"Bishop","identifyItemChance":"max(5,min(95,(50+((lv-itemLv)*5))))","inspectTrapAbility":"min(95,((lv*2)+(pie*2)))","learningSpells":[{"formula":"max(1,((lv-1)+(1)d(max(1,(iq/5)))))","spells":[11,12,13,14]},{"formula":"((lv-4)+(1)d(max(1,(iq/5))))","spells":[21,22]},{"formula":"((lv-7)+(1)d(max(1,(iq/5))))","spells":[31,32]},{"formula":"((lv-10)+(1)d(max(1,(iq/5))))","spells":[41,42,43]},{"formula":"((lv-13)+(1)d(max(1,(iq/5))))","spells":[51,52,53]},{"formula":"((lv-16)+(1)d(max(1,(iq/5))))","spells":[61,62,63,64]},{"formula":"((lv-19)+(1)d(max(1,(iq/5))))","spells":[71,72,73]},{"formula":"((lv-3)+(1)d(max(1,(pie/5))))","spells":[111,112,113,114,115]},{"formula":"((lv-6)+(1)d(max(1,(pie/5))))","spells":[121,122,123,124,201]},{"formula":"((lv-9)+(1)d(max(1,(pie/5))))","spells":[131,132,133,134]},{"formula":"((lv-12)+(1)d(max(1,(pie/5))))","spells":[141,142,143,144]},{"formula":"((lv-15)+(1)d(max(1,(pie/5))))","spells":[151,152,153,154,155,156]},{"formula":"((lv-18)+(1)d(max(1,(pie/5))))","spells":[161,162,163,164]},{"formula":"((lv-21)+(1)d(max(1,(pie/5))))","spells":[171,172]}],"lvupExps":[1200,1776,2628,3890,5757,8520,12610,18665,27625,40889],"mpMage":["min(9,max(1,(((lv-(mlv*3))+(iq/6))+(1)d(2))))","min(9,(((lv-(mlv*3))+(iq/6))+(1)d(2)))","min(9,(((lv-(mlv*3))+(iq/6))+(1)d(2)))","min(9,(((lv-(mlv*3))+(iq/6))+(1)d(2)))","min(9,(((lv-(mlv*3))+(iq/6))+(1)d(2)))","min(9,(((lv-(mlv*3))+(iq/6))+(1)d(2)))","min(9,(((lv-(mlv*3))+(iq/6))+(1)d(2)))"],"mpPriest":["min(9,((((lv-(mlv*3))-2)+(pie/6))+(1)d(2)))","min(9,((((lv-(mlv*3))-2)+(pie/6))+(1)d(2)))","min(9,((((lv-(mlv*3))-2)+(pie/6))+(1)d(2)))","min(9,((((lv-(mlv*3))-2)+(pie/6))+(1)d(2)))","min(9,((((lv-(mlv*3))-2)+(pie/6))+(1)d(2)))","min(9,((((lv-(mlv*3))-2)+(pie/6))+(1)d(2)))","min(9,((((lv-(mlv*3))-2)+(pie/6))+(1)d(2)))"],"name":{"en":"Bishop","jp":"司教"},"needParam":{"agi":0,"iq":12,"luk":0,"pie":12,"str":0,"vit":0}},{"alignments":["G","N"],"baseAC":"10","baseWeapon":{"addStatusErrors":[],"attackMessages":{"en":[],"jp":[]},"attrLabels":[],"damage":"(1)d(6)","doubleLabels":[],"targetB":[],"targetF":["L1","L2"],"targetRange":"ToSingle"},"battleCommands":["Fight","Parry","Spell","UseItem","Run"],"disarmTrapAbility":"agi","fightHitBonus":"((lv/3)+2)","fightTryCount":"min(((lv/5)+1),10)","hpFormula":"((lv)d(8)+(lv*max((vit-15),min((((-1*(vit=5))+vit)-5),0))))","id":"Samurai","inspectTrapAbility":"agi","learningSpells":[{"formula":"((lv-3)+(1)d(max(1,(iq/5))))","spells":[11,12,13,14]},{"formula":"((lv-6)+(1)d(max(1,(iq/5))))","spells":[21,22]},{"formula":"((lv-9)+(1)d(max(1,(iq/5))))","spells":[31,32]},{"formula":"((lv-12)+(1)d(max(1,(iq/5))))","spells":[41,42,43]},{"formula":"((lv-15)+(1)d(max(1,(iq/5))))","spells":[51,52,53]},{"formula":"((lv-18)+(1)d(max(1,(iq/5))))","spells":[61,62,63,64]},{"formula":"((lv-21)+(1)d(max(1,(iq/5))))","spells":[71,72,73]}],"lvupExps":[1150,1628,2378,3508,5178,7640,11276,16640,24552,36224],"mpMage":["min(9,((((lv-(mlv*3))-1)+(iq/6))+(1)d(2)))","min(9,((((lv-(mlv*3))-1)+(iq/6))+(1)d(2)))","min(9,((((lv-(mlv*3))-1)+(iq/6))+(1)d(2)))","min(9,((((lv-(mlv*3))-1)+(iq/6))+(1)d(2)))","min(9,((((lv-(mlv*3))-1)+(iq/6))+(1)d(2)))","min(9,((((lv-(mlv*3))-1)+(iq/6))+(1)d(2)))","min(9,((((lv-(mlv*3))-1)+(iq/6))+(1)d(2)))"],"mpPriest":["0","0","0","0","0","0","0"],"name":{"en":"Samurai","jp":"侍"},"needParam":{"agi":11,"iq":10,"luk":0,"pie":9,"str":14,"vit":14}},{"alignments":["G"],"baseAC":"10","baseWeapon":{"addStatusErrors":[],"attackMessages":{"en":[],"jp":[]},"attrLabels":[],"damage":"(1)d(4)","doubleLabels":[],"targetB":[],"targetF":["L1","L2"],"targetRange":"ToSingle"},"battleCommands":["Fight","Parry","Spell",{"cmd":{"formula":"min(95,max((((50+(5*lv))-(10*o.lv))-40),5))","kind":"Dispell"},"kind":"EnableWhen","when":"(lv>=9)"},"UseItem","Run"],"disarmTrapAbility":"agi","fightHitBonus":"((lv/3)+2)","fightTryCount":"min(((lv/5)+1),10)","hpFormula":"((lv)d(10)+(lv*max((vit-15),min((((-1*(vit=5))+vit)-5),0))))","id":"Lord","inspectTrapAbility":"agi","learningSpells":[{"formula":"((lv-3)+(1)d(max(1,(pie/5))))","spells":[111,112,113,114,115]},{"formula":"((lv-6)+(1)d(max(1,(pie/5))))","spells":[121,122,123,124,201]},{"formula":"((lv-9)+(1)d(max(1,(pie/5))))","spells":[131,132,133,134]},{"formula":"((lv-12)+(1)d(max(1,(pie/5))))","spells":[141,142,143,144]},{"formula":"((lv-15)+(1)d(max(1,(pie/5))))","spells":[151,152,153,154,155,156]},{"formula":"((lv-18)+(1)d(max(1,(pie/5))))","spells":[161,162,163,164]},{"formula":"((lv-21)+(1)d(max(1,(pie/5))))","spells":[171,172]}],"lvupExps":[1250,1800,2592,3732,5374,7738,11142,16044,23103,33268],"mpMage":["0","0","0","0","0","0","0"],"mpPriest":["min(9,((((lv-(mlv*3))-1)+(pie/6))+(1)d(2)))","min(9,((((lv-(mlv*3))-1)+(pie/6))+(1)d(2)))","min(9,((((lv-(mlv*3))-1)+(pie/6))+(1)d(2)))","min(9,((((lv-(mlv*3))-1)+(pie/6))+(1)d(2)))","min(9,((((lv-(mlv*3))-1)+(pie/6))+(1)d(2)))","min(9,((((lv-(mlv*3))-1)+(pie/6))+(1)d(2)))","min(9,((((lv-(mlv*3))-1)+(pie/6))+(1)d(2)))"],"name":{"en":"Lord","jp":"君主"},"needParam":{"agi":14,"iq":12,"luk":14,"pie":12,"str":15,"vit":15}},{"alignments":["E"],"baseAC":"(10-(lv/3))","baseWeapon":{"addStatusErrors":[],"attackMessages":{"en":[],"jp":[]},"attrLabels":[],"damage":"(2)d(2)","doubleLabels":[],"targetB":[],"targetF":["L1","L2"],"targetRange":"ToSingle"},"battleCommands":["Fight","Parry","Hide","Ambush","Spell","UseItem","Run"],"disarmTrapAbility":"((((lv-7)+50)*100)/70)","fightHitBonus":"((lv/3)+2)","fightTryCount":"min(((lv/5)+2),10)","hpFormula":"((lv)d(6)+(lv*max((vit-15),min((((-1*(vit=5))+vit)-5),0))))","id":"Ninja","inspectTrapAbility":"min((agi*4),95)","learningSpells":[],"lvupExps":[1400,2072,3066,4538,6717,9940,14711,21773,32225,47692],"mpMage":[],"mpPriest":[],"name":{"en":"Ninja","jp":"忍者"},"needParam":{"agi":15,"iq":17,"luk":16,"pie":15,"str":15,"vit":16}}]
+[
+  {
+    "alignments": ["G", "N", "E"],
+    "baseAC": "10",
+    "baseWeapon": {
+      "addStatusErrors": [],
+      "attackMessages": {
+        "en": [],
+        "jp": []
+      },
+      "attrLabels": [],
+      "damage": "(2)d(2)",
+      "doubleLabels": [],
+      "targetB": [],
+      "targetF": ["L1", "L2"],
+      "targetRange": "ToSingle"
+    },
+    "battleCommands": ["Fight", "Parry", "Spell", "UseItem", "Run"],
+    "disarmTrapAbility": "agi",
+    "fightHitBonus": "((lv/3)+2)",
+    "fightTryCount": "min(((lv/5)+1),10)",
+    "hpFormula": "((lv)d(10)+(lv*max((vit-15),min((((-1*(vit=5))+vit)-5),0))))",
+    "id": "Fighter",
+    "inspectTrapAbility": "agi",
+    "learningSpells": [],
+    "lvupExps": [1000, 1480, 2190, 3241, 4797, 7100, 10508, 15553, 23021, 34076],
+    "mpMage": [],
+    "mpPriest": [],
+    "name": {
+      "en": "Fighter",
+      "jp": "戦士"
+    },
+    "needParam": {
+      "agi": 0,
+      "iq": 0,
+      "luk": 0,
+      "pie": 0,
+      "str": 11,
+      "vit": 0
+    }
+  },
+  {
+    "alignments": ["G", "N", "E"],
+    "baseAC": "10",
+    "baseWeapon": {
+      "addStatusErrors": [],
+      "attackMessages": {
+        "en": [],
+        "jp": []
+      },
+      "attrLabels": [],
+      "damage": "(1)d(2)",
+      "doubleLabels": [],
+      "targetB": [],
+      "targetF": ["L1", "L2"],
+      "targetRange": "ToSingle"
+    },
+    "battleCommands": ["Fight", "Parry", "Spell", "UseItem", "Run"],
+    "disarmTrapAbility": "agi",
+    "fightHitBonus": "(lv/5)",
+    "fightTryCount": "1",
+    "hpFormula": "((lv)d(4)+(lv*max((vit-15),min((((-1*(vit=5))+vit)-5),0))))",
+    "id": "Mage",
+    "inspectTrapAbility": "agi",
+    "learningSpells": [
+      {
+        "formula": "max(1,(((lv*2)-4)+(1)d(max(1,(iq/5)))))",
+        "spells": [11, 12, 13, 14]
+      },
+      {
+        "formula": "(((lv*2)-8)+(1)d(max(1,(iq/5))))",
+        "spells": [21, 22]
+      },
+      {
+        "formula": "(((lv*2)-12)+(1)d(max(1,(iq/5))))",
+        "spells": [31, 32]
+      },
+      {
+        "formula": "(((lv*2)-16)+(1)d(max(1,(iq/5))))",
+        "spells": [41, 42, 43]
+      },
+      {
+        "formula": "(((lv*2)-20)+(1)d(max(1,(iq/5))))",
+        "spells": [51, 52, 53]
+      },
+      {
+        "formula": "(((lv*2)-24)+(1)d(max(1,(iq/5))))",
+        "spells": [61, 62, 63, 64]
+      },
+      {
+        "formula": "(((lv*2)-28)+(1)d(max(1,(iq/5))))",
+        "spells": [71, 72, 73]
+      }
+    ],
+    "lvupExps": [1100, 1628, 2409, 3565, 5276, 7808, 11556, 17104, 25314, 37468],
+    "mpMage": [
+      "min(9,max(1,((((lv*2)-(mlv*4))+(iq/6))+(1)d(3))))",
+      "min(9,((((lv*2)-(mlv*4))+(iq/6))+(1)d(3)))",
+      "min(9,((((lv*2)-(mlv*4))+(iq/6))+(1)d(3)))",
+      "min(9,((((lv*2)-(mlv*4))+(iq/6))+(1)d(3)))",
+      "min(9,((((lv*2)-(mlv*4))+(iq/6))+(1)d(3)))",
+      "min(9,((((lv*2)-(mlv*4))+(iq/6))+(1)d(3)))",
+      "min(9,((((lv*2)-(mlv*4))+(iq/6))+(1)d(3)))"
+    ],
+    "mpPriest": [
+      "0",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+    ],
+    "name": {
+      "en": "Mage",
+      "jp": "魔法使い"
+    },
+    "needParam": {
+      "agi": 0,
+      "iq": 11,
+      "luk": 0,
+      "pie": 0,
+      "str": 0,
+      "vit": 0
+    }
+  },
+  {
+    "alignments": ["G", "N"],
+    "baseAC": "10",
+    "baseWeapon": {
+      "addStatusErrors": [],
+      "attackMessages": {
+        "en": [],
+        "jp": []
+      },
+      "attrLabels": [],
+      "damage": "(1)d(3)",
+      "doubleLabels": [],
+      "targetB": [],
+      "targetF": ["L1", "L2"],
+      "targetRange": "ToSingle"
+    },
+    "battleCommands": [
+      "Fight",
+      "Parry",
+      "Spell",
+      {
+        "formula": "min(95,max(((50+(5*lv))-(10*o.lv)),5))",
+        "kind": "Dispell"
+      },
+      "UseItem",
+      "Run"
+    ],
+    "disarmTrapAbility": "agi",
+    "fightHitBonus": "((lv/3)+2)",
+    "fightTryCount": "1",
+    "hpFormula": "((lv)d(8)+(lv*max((vit-15),min((((-1*(vit=5))+vit)-5),0))))",
+    "id": "Priest",
+    "inspectTrapAbility": "agi",
+    "learningSpells": [
+      {
+        "formula": "max(1,(((lv*2)-4)+(1)d(max(1,(pie/5)))))",
+        "spells": [111, 112, 113, 114, 115]
+      },
+      {
+        "formula": "(((lv*2)-8)+(1)d(max(1,(pie/5))))",
+        "spells": [121, 122, 123, 124, 201]
+      },
+      {
+        "formula": "(((lv*2)-12)+(1)d(max(1,(pie/5))))",
+        "spells": [131, 132, 133, 134]
+      },
+      {
+        "formula": "(((lv*2)-16)+(1)d(max(1,(pie/5))))",
+        "spells": [141, 142, 143, 144]
+      },
+      {
+        "formula": "(((lv*2)-20)+(1)d(max(1,(pie/5))))",
+        "spells": [151, 152, 153, 154, 155, 156]
+      },
+      {
+        "formula": "(((lv*2)-24)+(1)d(max(1,(pie/5))))",
+        "spells": [161, 162, 163, 164]
+      },
+      {
+        "formula": "(((lv*2)-28)+(1)d(max(1,(pie/5))))",
+        "spells": [171, 172]
+      }
+    ],
+    "lvupExps": [1050, 1554, 2300, 3404, 5038, 7456, 11035, 16332, 24172, 35777],
+    "mpMage": [
+      "0",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+    ],
+    "mpPriest": [
+      "min(9,max(1,((((lv*2)-(mlv*4))+(pie/6))+(1)d(3))))",
+      "min(9,((((lv*2)-(mlv*4))+(pie/6))+(1)d(3)))",
+      "min(9,((((lv*2)-(mlv*4))+(pie/6))+(1)d(3)))",
+      "min(9,((((lv*2)-(mlv*4))+(pie/6))+(1)d(3)))",
+      "min(9,((((lv*2)-(mlv*4))+(pie/6))+(1)d(3)))",
+      "min(9,((((lv*2)-(mlv*4))+(pie/6))+(1)d(3)))",
+      "min(9,((((lv*2)-(mlv*4))+(pie/6))+(1)d(3)))"
+    ],
+    "name": {
+      "en": "Priest",
+      "jp": "僧侶"
+    },
+    "needParam": {
+      "agi": 0,
+      "iq": 0,
+      "luk": 0,
+      "pie": 11,
+      "str": 0,
+      "vit": 0
+    }
+  },
+  {
+    "alignments": ["N", "E"],
+    "baseAC": "10",
+    "baseWeapon": {
+      "addStatusErrors": [],
+      "attackMessages": {
+        "en": [],
+        "jp": []
+      },
+      "attrLabels": [],
+      "damage": "(1)d(4)",
+      "doubleLabels": [],
+      "targetB": [],
+      "targetF": ["L1", "L2"],
+      "targetRange": "ToSingle"
+    },
+    "battleCommands": [
+      "Fight",
+      "Parry",
+      "Hide",
+      "Ambush",
+      "Spell",
+      "UseItem",
+      "Run"
+    ],
+    "disarmTrapAbility": "((((lv-7)+50)*100)/70)",
+    "fightHitBonus": "(lv/5)",
+    "fightTryCount": "1",
+    "hpFormula": "((lv)d(6)+(lv*max((vit-15),min((((-1*(vit=5))+vit)-5),0))))",
+    "id": "Thief",
+    "inspectTrapAbility": "min((agi*6),95)",
+    "learningSpells": [],
+    "lvupExps": [900, 1332, 1971, 2917, 4318, 6390, 9458, 13998, 20718, 30664],
+    "mpMage": [],
+    "mpPriest": [],
+    "name": {
+      "en": "Thief",
+      "jp": "盗賊"
+    },
+    "needParam": {
+      "agi": 11,
+      "iq": 0,
+      "luk": 0,
+      "pie": 0,
+      "str": 0,
+      "vit": 0
+    }
+  },
+  {
+    "alignments": ["G", "N"],
+    "baseAC": "10",
+    "baseWeapon": {
+      "addStatusErrors": [],
+      "attackMessages": {
+        "en": [],
+        "jp": []
+      },
+      "attrLabels": [],
+      "damage": "(1)d(4)",
+      "doubleLabels": [],
+      "targetB": [],
+      "targetF": ["L1", "L2"],
+      "targetRange": "ToSingle"
+    },
+    "battleCommands": [
+      "Fight",
+      "Parry",
+      "Spell",
+      {
+        "cmd": {
+          "formula": "min(95,max((((50+(5*lv))-(10*o.lv))-20),5))",
+          "kind": "Dispell"
+        },
+        "kind": "EnableWhen",
+        "when": "(lv>=4)"
+      },
+      "UseItem",
+      "Run"
+    ],
+    "disarmTrapAbility": "agi",
+    "fightHitBonus": "(lv/5)",
+    "fightTryCount": "1",
+    "hpFormula": "((lv)d(6)+(lv*max((vit-15),min((((-1*(vit=5))+vit)-5),0))))",
+    "id": "Bishop",
+    "identifyItemChance": "max(5,min(95,(50+((lv-itemLv)*5))))",
+    "inspectTrapAbility": "min(95,((lv*2)+(pie*2)))",
+    "learningSpells": [
+      {
+        "formula": "max(1,((lv-1)+(1)d(max(1,(iq/5)))))",
+        "spells": [11, 12, 13, 14]
+      },
+      {
+        "formula": "((lv-4)+(1)d(max(1,(iq/5))))",
+        "spells": [21, 22]
+      },
+      {
+        "formula": "((lv-7)+(1)d(max(1,(iq/5))))",
+        "spells": [31, 32]
+      },
+      {
+        "formula": "((lv-10)+(1)d(max(1,(iq/5))))",
+        "spells": [41, 42, 43]
+      },
+      {
+        "formula": "((lv-13)+(1)d(max(1,(iq/5))))",
+        "spells": [51, 52, 53]
+      },
+      {
+        "formula": "((lv-16)+(1)d(max(1,(iq/5))))",
+        "spells": [61, 62, 63, 64]
+      },
+      {
+        "formula": "((lv-19)+(1)d(max(1,(iq/5))))",
+        "spells": [71, 72, 73]
+      },
+      {
+        "formula": "((lv-3)+(1)d(max(1,(pie/5))))",
+        "spells": [111, 112, 113, 114, 115]
+      },
+      {
+        "formula": "((lv-6)+(1)d(max(1,(pie/5))))",
+        "spells": [121, 122, 123, 124, 201]
+      },
+      {
+        "formula": "((lv-9)+(1)d(max(1,(pie/5))))",
+        "spells": [131, 132, 133, 134]
+      },
+      {
+        "formula": "((lv-12)+(1)d(max(1,(pie/5))))",
+        "spells": [141, 142, 143, 144]
+      },
+      {
+        "formula": "((lv-15)+(1)d(max(1,(pie/5))))",
+        "spells": [151, 152, 153, 154, 155, 156]
+      },
+      {
+        "formula": "((lv-18)+(1)d(max(1,(pie/5))))",
+        "spells": [161, 162, 163, 164]
+      },
+      {
+        "formula": "((lv-21)+(1)d(max(1,(pie/5))))",
+        "spells": [171, 172]
+      }
+    ],
+    "lvupExps": [1200, 1776, 2628, 3890, 5757, 8520, 12610, 18665, 27625, 40889],
+    "mpMage": [
+      "min(9,max(1,(((lv-(mlv*3))+(iq/6))+(1)d(2))))",
+      "min(9,(((lv-(mlv*3))+(iq/6))+(1)d(2)))",
+      "min(9,(((lv-(mlv*3))+(iq/6))+(1)d(2)))",
+      "min(9,(((lv-(mlv*3))+(iq/6))+(1)d(2)))",
+      "min(9,(((lv-(mlv*3))+(iq/6))+(1)d(2)))",
+      "min(9,(((lv-(mlv*3))+(iq/6))+(1)d(2)))",
+      "min(9,(((lv-(mlv*3))+(iq/6))+(1)d(2)))"
+    ],
+    "mpPriest": [
+      "min(9,((((lv-(mlv*3))-2)+(pie/6))+(1)d(2)))",
+      "min(9,((((lv-(mlv*3))-2)+(pie/6))+(1)d(2)))",
+      "min(9,((((lv-(mlv*3))-2)+(pie/6))+(1)d(2)))",
+      "min(9,((((lv-(mlv*3))-2)+(pie/6))+(1)d(2)))",
+      "min(9,((((lv-(mlv*3))-2)+(pie/6))+(1)d(2)))",
+      "min(9,((((lv-(mlv*3))-2)+(pie/6))+(1)d(2)))",
+      "min(9,((((lv-(mlv*3))-2)+(pie/6))+(1)d(2)))"
+    ],
+    "name": {
+      "en": "Bishop",
+      "jp": "司教"
+    },
+    "needParam": {
+      "agi": 0,
+      "iq": 12,
+      "luk": 0,
+      "pie": 12,
+      "str": 0,
+      "vit": 0
+    }
+  },
+  {
+    "alignments": ["G", "N"],
+    "baseAC": "10",
+    "baseWeapon": {
+      "addStatusErrors": [],
+      "attackMessages": {
+        "en": [],
+        "jp": []
+      },
+      "attrLabels": [],
+      "damage": "(1)d(6)",
+      "doubleLabels": [],
+      "targetB": [],
+      "targetF": ["L1", "L2"],
+      "targetRange": "ToSingle"
+    },
+    "battleCommands": ["Fight", "Parry", "Spell", "UseItem", "Run"],
+    "disarmTrapAbility": "agi",
+    "fightHitBonus": "((lv/3)+2)",
+    "fightTryCount": "min(((lv/5)+1),10)",
+    "hpFormula": "((lv)d(8)+(lv*max((vit-15),min((((-1*(vit=5))+vit)-5),0))))",
+    "id": "Samurai",
+    "inspectTrapAbility": "agi",
+    "learningSpells": [
+      {
+        "formula": "((lv-3)+(1)d(max(1,(iq/5))))",
+        "spells": [11, 12, 13, 14]
+      },
+      {
+        "formula": "((lv-6)+(1)d(max(1,(iq/5))))",
+        "spells": [21, 22]
+      },
+      {
+        "formula": "((lv-9)+(1)d(max(1,(iq/5))))",
+        "spells": [31, 32]
+      },
+      {
+        "formula": "((lv-12)+(1)d(max(1,(iq/5))))",
+        "spells": [41, 42, 43]
+      },
+      {
+        "formula": "((lv-15)+(1)d(max(1,(iq/5))))",
+        "spells": [51, 52, 53]
+      },
+      {
+        "formula": "((lv-18)+(1)d(max(1,(iq/5))))",
+        "spells": [61, 62, 63, 64]
+      },
+      {
+        "formula": "((lv-21)+(1)d(max(1,(iq/5))))",
+        "spells": [71, 72, 73]
+      }
+    ],
+    "lvupExps": [1150, 1628, 2378, 3508, 5178, 7640, 11276, 16640, 24552, 36224],
+    "mpMage": [
+      "min(9,((((lv-(mlv*3))-1)+(iq/6))+(1)d(2)))",
+      "min(9,((((lv-(mlv*3))-1)+(iq/6))+(1)d(2)))",
+      "min(9,((((lv-(mlv*3))-1)+(iq/6))+(1)d(2)))",
+      "min(9,((((lv-(mlv*3))-1)+(iq/6))+(1)d(2)))",
+      "min(9,((((lv-(mlv*3))-1)+(iq/6))+(1)d(2)))",
+      "min(9,((((lv-(mlv*3))-1)+(iq/6))+(1)d(2)))",
+      "min(9,((((lv-(mlv*3))-1)+(iq/6))+(1)d(2)))"
+    ],
+    "mpPriest": [
+      "0",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+    ],
+    "name": {
+      "en": "Samurai",
+      "jp": "侍"
+    },
+    "needParam": {
+      "agi": 11,
+      "iq": 10,
+      "luk": 0,
+      "pie": 9,
+      "str": 14,
+      "vit": 14
+    }
+  },
+  {
+    "alignments": ["G"],
+    "baseAC": "10",
+    "baseWeapon": {
+      "addStatusErrors": [],
+      "attackMessages": {
+        "en": [],
+        "jp": []
+      },
+      "attrLabels": [],
+      "damage": "(1)d(4)",
+      "doubleLabels": [],
+      "targetB": [],
+      "targetF": ["L1", "L2"],
+      "targetRange": "ToSingle"
+    },
+    "battleCommands": [
+      "Fight",
+      "Parry",
+      "Spell",
+      {
+        "cmd": {
+          "formula": "min(95,max((((50+(5*lv))-(10*o.lv))-40),5))",
+          "kind": "Dispell"
+        },
+        "kind": "EnableWhen",
+        "when": "(lv>=9)"
+      },
+      "UseItem",
+      "Run"
+    ],
+    "disarmTrapAbility": "agi",
+    "fightHitBonus": "((lv/3)+2)",
+    "fightTryCount": "min(((lv/5)+1),10)",
+    "hpFormula": "((lv)d(10)+(lv*max((vit-15),min((((-1*(vit=5))+vit)-5),0))))",
+    "id": "Lord",
+    "inspectTrapAbility": "agi",
+    "learningSpells": [
+      {
+        "formula": "((lv-3)+(1)d(max(1,(pie/5))))",
+        "spells": [111, 112, 113, 114, 115]
+      },
+      {
+        "formula": "((lv-6)+(1)d(max(1,(pie/5))))",
+        "spells": [121, 122, 123, 124, 201]
+      },
+      {
+        "formula": "((lv-9)+(1)d(max(1,(pie/5))))",
+        "spells": [131, 132, 133, 134]
+      },
+      {
+        "formula": "((lv-12)+(1)d(max(1,(pie/5))))",
+        "spells": [141, 142, 143, 144]
+      },
+      {
+        "formula": "((lv-15)+(1)d(max(1,(pie/5))))",
+        "spells": [151, 152, 153, 154, 155, 156]
+      },
+      {
+        "formula": "((lv-18)+(1)d(max(1,(pie/5))))",
+        "spells": [161, 162, 163, 164]
+      },
+      {
+        "formula": "((lv-21)+(1)d(max(1,(pie/5))))",
+        "spells": [171, 172]
+      }
+    ],
+    "lvupExps": [1250, 1800, 2592, 3732, 5374, 7738, 11142, 16044, 23103, 33268],
+    "mpMage": [
+      "0",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+    ],
+    "mpPriest": [
+      "min(9,((((lv-(mlv*3))-1)+(pie/6))+(1)d(2)))",
+      "min(9,((((lv-(mlv*3))-1)+(pie/6))+(1)d(2)))",
+      "min(9,((((lv-(mlv*3))-1)+(pie/6))+(1)d(2)))",
+      "min(9,((((lv-(mlv*3))-1)+(pie/6))+(1)d(2)))",
+      "min(9,((((lv-(mlv*3))-1)+(pie/6))+(1)d(2)))",
+      "min(9,((((lv-(mlv*3))-1)+(pie/6))+(1)d(2)))",
+      "min(9,((((lv-(mlv*3))-1)+(pie/6))+(1)d(2)))"
+    ],
+    "name": {
+      "en": "Lord",
+      "jp": "君主"
+    },
+    "needParam": {
+      "agi": 14,
+      "iq": 12,
+      "luk": 14,
+      "pie": 12,
+      "str": 15,
+      "vit": 15
+    }
+  },
+  {
+    "alignments": ["E"],
+    "baseAC": "(10-(lv/3))",
+    "baseWeapon": {
+      "addStatusErrors": [],
+      "attackMessages": {
+        "en": [],
+        "jp": []
+      },
+      "attrLabels": [],
+      "damage": "(2)d(2)",
+      "doubleLabels": [],
+      "targetB": [],
+      "targetF": ["L1", "L2"],
+      "targetRange": "ToSingle"
+    },
+    "battleCommands": [
+      "Fight",
+      "Parry",
+      "Hide",
+      "Ambush",
+      "Spell",
+      "UseItem",
+      "Run"
+    ],
+    "disarmTrapAbility": "((((lv-7)+50)*100)/70)",
+    "fightHitBonus": "((lv/3)+2)",
+    "fightTryCount": "min(((lv/5)+2),10)",
+    "hpFormula": "((lv)d(6)+(lv*max((vit-15),min((((-1*(vit=5))+vit)-5),0))))",
+    "id": "Ninja",
+    "inspectTrapAbility": "min((agi*4),95)",
+    "learningSpells": [],
+    "lvupExps": [1400, 2072, 3066, 4538, 6717, 9940, 14711, 21773, 32225, 47692],
+    "mpMage": [],
+    "mpPriest": [],
+    "name": {
+      "en": "Ninja",
+      "jp": "忍者"
+    },
+    "needParam": {
+      "agi": 15,
+      "iq": 17,
+      "luk": 16,
+      "pie": 15,
+      "str": 15,
+      "vit": 16
+    }
+  }
+]

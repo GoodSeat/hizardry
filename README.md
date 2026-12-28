@@ -63,9 +63,6 @@ stack exec -- hizardry-exe -- --pack scenarios/mini_crypt mini_crypt.hizpack
 
 # 任意の暗号鍵を指定してパック化する場合
 stack exec -- hizardry-exe -- --pack scenarios/mini_crypt mini_crypt.hizpack my-custom-key
-
-# 内蔵シナリオ1（『忘却の星鐘』）を外部シナリオパックとして書き出す
-stack exec -- hizardry-exe -- --export-scenario1 scenarios/echoes_of_the_endless
 ```
 
 ---
@@ -386,7 +383,7 @@ MCP 経由で AI が操作している画面・入力ログ・戦闘メッセー
 
 | カテゴリ | ツール名 | 役割 |
 |---|---|---|
-| **シナリオ制作・管理** | `list_scenarios` | 利用可能なシナリオ一覧（内蔵 / `scenarios/` 配下のディレクトリ・`.hizpack`）を取得 |
+| **シナリオ制作・管理** | `list_scenarios` | 利用可能なシナリオ一覧（`scenarios/` 配下のディレクトリ・`.hizpack`）を取得 |
 | | `validate_scenario` | 指定シナリオをディスクから読み込み、構文エラーや ID 参照漏れ（warnings）を即時検証 |
 | | `pack_scenario` | 平文シナリオディレクトリ（JSON・AA・画像・テクスチャ・音声）を暗号化 `.hizpack` へ一括梱包 |
 | **セッション・入力** | `start_game` | ゲームをメモリ上で開始／再開（`scenarioPath`, `key` 指定で**ホットリロード・動的切替**、`seed`, `language`, `debugMode`, `autoSkipWait`, `logWaitMode`, `loadFile` 指定可） |

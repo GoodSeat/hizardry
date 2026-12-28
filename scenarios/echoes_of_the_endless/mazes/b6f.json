@@ -1,1 +1,45 @@
-{"encounters":[{"enemies":[69,70,71,72,75,76,90],"maxDist":12,"prob":4},{"enemies":[73,74,81,83,85,91,93,94],"prob":5}],"flagPatches":[],"generator":{"exclude":[[0,0],[0,5],[5,0],[-15,-10]],"landmarkNotices":[{"notices":["Up"],"x":0,"y":0},{"notices":["Down"],"x":12,"y":-7}],"periodX":5,"periodY":5,"type":"periodic_solid_pillars"},"infinite":true,"name":{"en":"B6F: Boundless Field","jp":"B6F: 無辺の記憶野"},"roomBattles":[],"theme":"boundless_memory","z":5}
+{
+  "encounters": [
+    {
+      "enemies": [69, 70, 71, 72, 75, 76, 90],
+      "maxDist": 12,
+      "prob": 4
+    },
+    {
+      "enemies": [73, 74, 81, 83, 85, 91, 93, 94],
+      "prob": 5
+    }
+  ],
+  "flagPatches": [],
+  "generator": {
+    "exclude": [
+      [0, 0],
+      [0, 5],
+      [5, 0],
+      [-15, -10]
+    ],
+    "landmarkNotices": [
+      {
+        "notices": ["Up"],
+        "x": 0,
+        "y": 0
+      },
+      {
+        "notices": ["Down"],
+        "x": 12,
+        "y": -7
+      }
+    ],
+    "periodX": 5,
+    "periodY": 5,
+    "type": "periodic_solid_pillars"
+  },
+  "infinite": true,
+  "name": {
+    "en": "B6F: Boundless Field",
+    "jp": "B6F: 無辺の記憶野"
+  },
+  "roomBattles": [],
+  "theme": "boundless_memory",
+  "z": 5
+}

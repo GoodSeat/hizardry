@@ -1,6 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Data.ScenarioLoader
   ( LoadedScenario(..)
+  , defaultScenarioPath
   , loadScenarioFromPath
   , loadScenarioFromStore
   , validateScenarioData
@@ -46,6 +47,10 @@ import Engine.Utils (evFlag, switchL)
 -- ==========================================================================
 -- Public API
 -- ==========================================================================
+
+-- | Default scenario directory loaded when no @--scenario@ argument is given.
+defaultScenarioPath :: FilePath
+defaultScenarioPath = "scenarios/echoes_of_the_endless"
 
 data LoadedScenario = LoadedScenario
   { loadedScenario      :: !Scenario
