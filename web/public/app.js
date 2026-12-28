@@ -395,11 +395,11 @@
 
   const PLACE_LABELS = {
     InCastle: "城下町 (Castle)",
-    "Gilgamesh'sTavern": "ギルガメッシュの酒場",
-    "Adventure'sInn": "冒険者の宿",
-    "Boltac'sTradingPost": "ボルタック商店",
-    TempleOfCant: "カント寺院",
-    InEdgeOfTown: "街はずれ (Edge of Town)",
+    Tavern: "酒場 (Tavern)",
+    Inn: "冒険者の宿 (Inn)",
+    TradingPost: "商店 (Trading Post)",
+    Temple: "寺院 (Temple)",
+    InEdgeOfTown: "町外れ (Edge of Town)",
     TrainingGrounds: "訓練場 (Training Grounds)",
     EnteringMaze: "迷宮へ...",
     InMaze: "迷宮探索",
@@ -572,7 +572,7 @@
 
   function renderGui2dView(frame, place, world, wopt, ev, disp, opts, use3d = false) {
     const pName = place.name || "";
-    elPlaceLabel.textContent = PLACE_LABELS[pName] || pName;
+    elPlaceLabel.textContent = frame.placeLabel || PLACE_LABELS[pName] || pName;
     if (frame.mazeView && frame.mazeView.floorName) {
       elFloorLabel.textContent = frame.mazeView.floorName;
     } else {

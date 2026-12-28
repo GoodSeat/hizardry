@@ -38,37 +38,39 @@ checkCastleReturnEvent next = GameAuto $ do
 castleMenu :: GameMachine
 castleMenu = GameAuto $ do
     notnull <- not . null . party <$> world
-    msg <- switchL (EnJp msgENG msgJPN)
+    tn      <- asks (scenarioTownNames . scenarioOption)
+    tavName <- switchL (townTavern tn)
+    innName <- switchL (townInn tn)
+    shpName <- switchL (townTradingPost tn)
+    tmpName <- switchL (townTemple tn)
+    edgName <- switchL (townEdgeOfTown tn)
+    let fmtOpt k lbl = case lbl of
+          (c:cs) | toLower c == toLower k -> "^" ++ [toUpper k] ++ ")" ++ cs
+          _                               -> "^" ++ [toUpper k] ++ ")" ++ lbl
+        msg = message $ fmtOpt 'G' tavName ++ "\n"
+                     ++ fmtOpt 'A' innName ++ "\n"
+                     ++ fmtOpt 'B' shpName ++ "\n"
+                     ++ fmtOpt 'T' tmpName ++ "\n"
+                     ++ fmtOpt 'E' edgName ++ " `[`E`S`C`]\n"
     run $ selectWhenEsc msg [(Key "e", inEdgeOfTown, True)
-                            ,(Key "g", inGilgamesh'sTavern, True)
-                            ,(Key "a", inAdventure'sInn, notnull)
-                            ,(Key "b", inBoltac'sTradingPost, notnull)
-                            ,(Key "t", inTempleOfCant, notnull)
+                            ,(Key "g", inTavern, True)
+                            ,(Key "a", inInn, notnull)
+                            ,(Key "b", inTradingPost, notnull)
+                            ,(Key "t", inTemple, notnull)
                             ]
-  where
-    msgENG = message $ "^G)ilgamesh's Tavern\n"
-                    ++ "^A)dventure's Inn\n"
-                    ++ "^B)oltac's Trading Post\n"
-                    ++ "^T)emple of Cant\n"
-                    ++ "^E)dge of Town `[`E`S`C`]\n"
-    msgJPN = message $ "^G)ギルガメッシュの酒場\n"
-                    ++ "^A)冒険者の宿\n"
-                    ++ "^B)ボルタック商店\n"
-                    ++ "^T)カント寺院\n"
-                    ++ "^E)町外れ `[`E`S`C`]\n"
 
 -- =======================================================================
 
-inGilgamesh'sTavern :: GameMachine
-inGilgamesh'sTavern = GameAuto $ do
-    movePlace Gilgamesh'sTavern
+inTavern :: GameMachine
+inTavern = GameAuto $ do
+    movePlace Tavern
     np  <- length . party <$> world
     msg <- switchL (EnJp msgENG msgJPN)
-    cmdsInspect <- cmdNumPartiesWhen $ bimap (inspectCharacter inGilgamesh'sTavern False) (const True)
+    cmdsInspect <- cmdNumPartiesWhen $ bimap (inspectCharacter inTavern False) (const True)
     run $ selectWhenEsc msg $ (Key "l", inCastle, True)
                             : (Key "a", selectCharacterAddToParty 0, np < 6)
                             : (Key "r", selectCharacterRemoveFromParty, np > 0)
-                            : (Key "d", with [divvyGold] inGilgamesh'sTavern, np > 0)
+                            : (Key "d", with [divvyGold] inTavern, np > 0)
                             : cmdsInspect
   where
     msgENG = message $ "^A)dd Character to Party\n"
@@ -104,24 +106,24 @@ selectCharacterAddToParty page = GameAuto $ do
       txt <- switchL $ EnJp "^#)Add to Party  ^N)ext list  ^P)revious list  ^L)eave `[`E`S`C`]\n\n"
                             "^#)加える  ^N)次のリスト  ^P)前のリスト  ^L)離れる `[`E`S`C`]\n\n"
       let msg = txt ++ unlines (toShow <$> zip [1..] cs)
-      let lst = (Key "l", inGilgamesh'sTavern)
+      let lst = (Key "l", inTavern)
               : (Key "n", selectCharacterAddToParty $ page + 1)
               : (Key "p", selectCharacterAddToParty $ page - 1)
               : cmdNums (length cs) (\i -> if canAdd (cs !! (i - 1)) then addParty (ids' !! (i - 1))
                                                                      else selectCharacterAddToParty page)
-      run $ if np >= 6 || null ids then inGilgamesh'sTavern else selectEsc (message msg) lst
+      run $ if np >= 6 || null ids then inTavern else selectEsc (message msg) lst
   where
     addParty id = with [addCharacterToParty id] (selectCharacterAddToParty page)
 
 selectCharacterRemoveFromParty :: GameMachine
 selectCharacterRemoveFromParty = GameAuto $ do
     cs <- party <$> world
-    if null cs then run inGilgamesh'sTavern
+    if null cs then run inTavern
     else do
       cmds <- cmdNumPartiesID $ \(_, cid) -> removeParty cid
       txt <- switchL $ EnJp "^#)Remove from Party    ^L)eave `[`E`S`C`]"
                             "^#)パーティから外す    ^L)離れる `[`E`S`C`]"
-      run $ selectEsc (message txt) $ (Key "l", inGilgamesh'sTavern) : cmds
+      run $ selectEsc (message txt) $ (Key "l", inTavern) : cmds
   where
     removeParty cid = GameAuto $ do
       w <- world
@@ -131,13 +133,13 @@ selectCharacterRemoveFromParty = GameAuto $ do
 
 -- =======================================================================
 
-inAdventure'sInn :: GameMachine
-inAdventure'sInn = GameAuto $ do
-    movePlace Adventure'sInn
+inInn :: GameMachine
+inInn = GameAuto $ do
+    movePlace Inn
     msg  <- switchL (EnJp msgENG msgJPN)
     cmds <- cmdNumPartiesID $ \(_, i) -> GameAuto $ do
         c <- characterByID i
-        run $ if mustGotoTemple c then inAdventure'sInn else selectStayPlan i
+        run $ if mustGotoTemple c then inInn else selectStayPlan i
     run $ selectEsc msg $ (Key "l", inCastle) : cmds
   where
     msgENG = message $ "Who will stay?\n\n"
@@ -173,7 +175,7 @@ selectStayPlan id = GameAuto $ do
                         ++ plansTxt ++ "\n"
                         ++ "^P)集金する\n"
                         ++ "^L)離れる `[`E`S`C`]\n"
-        lst = [(Key "l", inAdventure'sInn)
+        lst = [(Key "l", inInn)
               ,(Key "p", with [poolGoldTo id] (selectStayPlan id))]
               ++ [ ( Key (map toLower (innPlanKey p))
                    , sleep id (innPlanHealPerWeek p) (innPlanCostPerWeek p) (innPlanDaysPerTick p) False )
@@ -229,13 +231,13 @@ doLvup id = GameAuto $ do
 
 -- =======================================================================
 
-inBoltac'sTradingPost :: GameMachine
-inBoltac'sTradingPost = GameAuto $ do
-    movePlace Boltac'sTradingPost
+inTradingPost :: GameMachine
+inTradingPost = GameAuto $ do
+    movePlace TradingPost
     msg  <- switchL (EnJp msgENG msgJPN)
     cmds <- cmdNumPartiesID $ \(_, i) -> GameAuto $ do
         c <- characterByID i
-        run $ if mustGotoTemple c then inBoltac'sTradingPost else selectShopAction i
+        run $ if mustGotoTemple c then inTradingPost else selectShopAction i
     run $ selectEsc msg $ (Key "l", inCastle) : cmds
   where
     msgENG = message $ "Who will enter?\n\n"
@@ -266,7 +268,7 @@ selectShopAction id = GameAuto $ do
                         ++ "^U)解呪\n\n"
                         ++ "^P)集金する\n"
                         ++ "^L)離れる `[`E`S`C`]\n"
-        lst = [(Key "l", inBoltac'sTradingPost)
+        lst = [(Key "l", inTradingPost)
               ,(Key "p", with [poolGoldTo id] (selectShopAction id))
               ,(Key "b", buyItem id 0 True)
               ,(Key "s", sellItem id)
@@ -548,9 +550,9 @@ doUncurse cid pos val toMsg = GameAuto $ do
 
 -- =======================================================================
 
-inTempleOfCant :: GameMachine
-inTempleOfCant = GameAuto $ do
-    movePlace TempleOfCant
+inTemple :: GameMachine
+inTemple = GameAuto $ do
+    movePlace Temple
     ids <- filterM (fmap mustGotoTemple . characterByID) . inTavernMember =<< world
     txt1 <- switchL (EnJp "Nobody in the tavern needs a cure." "救いを必要とする者はいません。")
     msg  <- switchL (EnJp msgENG msgJPN)
@@ -559,7 +561,7 @@ inTempleOfCant = GameAuto $ do
     else do
       cmds <- cmdNumPartiesID $ \(_, i) -> GameAuto $ do 
           c <- characterByID i
-          run $ if mustGotoTemple c then inTempleOfCant
+          run $ if mustGotoTemple c then inTemple
                                     else selectCureTarget i 0
       run $ selectEsc (message msg) $ (Key "l", inCastle) : cmds
   where
@@ -584,7 +586,7 @@ selectCureTarget id page = GameAuto $ do
       let ids' = take 9 . drop (page * 9) $ ids
       cs  <- mapM characterByID ids'
       let msg = message $ txt1 ++ unlines (toShow <$> zip [1..] cs)
-          lst = (Key "l", inTempleOfCant)
+          lst = (Key "l", inTemple)
               : (Key "n", selectCureTarget id $ page + 1)
               : (Key "p", selectCureTarget id $ page - 1)
               : cmdNums (length cs) (\i -> cureCharacter id (ids' !! (i - 1)))

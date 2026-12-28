@@ -85,6 +85,7 @@ import Engine.GameAuto
   , ScenarioOption(..)
   , isInteractiveEvent
   , nextInputType
+  , placeDisplayName
   , resolveInputMode
   , resolveUIMode
   , runGameState
@@ -687,6 +688,7 @@ serializeUiFrame cfg sess = do
     , "pictureImagePath" .= jMaybe JStr picImagePath
     , "cuiScreen"        .= JStr cuiScreen
     , "cuiScreenSgr"     .= JStr cuiScreenSgr
+    , "placeLabel"       .= jMaybe JStr (placeDisplayName (scenarioTownNames (scenarioOption s)) (language opt) (place w))
     , "world"            .= serializeWorld s w
     , "mazeView"         .= mazeJ
     , "statusScreen"     .= statusJ
@@ -808,10 +810,10 @@ resolvePlaceBackground :: AssetManifest -> Place -> Maybe FilePath
 resolvePlaceBackground scM pl = do
   vid <- case pl of
     InCastle              -> Just BgCastle
-    Gilgamesh'sTavern     -> Just BgTavern
-    Adventure'sInn        -> Just BgInn
-    Boltac'sTradingPost   -> Just BgTradingPost
-    TempleOfCant          -> Just BgTemple
+    Tavern                -> Just BgTavern
+    Inn                   -> Just BgInn
+    TradingPost           -> Just BgTradingPost
+    Temple                -> Just BgTemple
     InEdgeOfTown          -> Just BgEdgeOfTown
     EnteringMaze          -> Just BgEdgeOfTown
     TrainingGrounds       -> Just BgTrainingGrounds

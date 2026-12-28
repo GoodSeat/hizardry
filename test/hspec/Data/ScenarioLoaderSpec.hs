@@ -420,6 +420,46 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
           let sBadInit = (loadedScenario ls) { scenarioFormulas = sf { initiativeFormula = parse' "age + 1" } }
           validateScenarioData sBadInit (loadedInitWorld ls) `shouldSatisfy` any ("age" `isInfixOf`)
 
+    it "loads custom townNames from scenario.json and renders them in Castle menu, falling back to generic defaults" $ do
+      eStore <- openDirectoryStore "scenarios/mini_crypt"
+      baseStore <- case eStore of
+        Left err -> expectationFailure err >> error "unreachable"
+        Right st -> return st
+      -- Default mini_crypt omits townNames -> uses trademark-free engine defaults
+      resDef <- loadScenarioFromStore inCastle baseStore
+      case resDef of
+        Left err -> expectationFailure err
+        Right ls -> do
+          let tn = scenarioTownNames (scenarioOption (loadedScenario ls))
+          townTavern tn `shouldBe` EnJp "Guild Tavern" "冒険者の酒場"
+          townTemple tn `shouldBe` EnJp "Temple" "寺院"
+      -- Custom townNames override facility labels in scenario.json and Castle menu
+      let customJson = TE.encodeUtf8 $ T.pack $
+            "{\"id\":\"CustomTown\",\"townNames\":{\"tavern\":{\"en\":\"Rusty Flagon\",\"jp\":\"錆びたジョッキ亭\"},\"temple\":{\"en\":\"Sun Shrine\",\"jp\":\"太陽の聖堂\"}}}"
+          customStore = baseStore
+            { packReadFile = \p ->
+                if normalizeRelPath p == "scenario.json"
+                  then return (Right customJson)
+                  else packReadFile baseStore p
+            }
+      resCustom <- loadScenarioFromStore inCastle customStore
+      case resCustom of
+        Left err -> expectationFailure err
+        Right ls -> do
+          let s  = loadedScenario ls
+              w0 = initWorld (loadedInitWorld ls) 1 False
+              stepUntilMsg w gm =
+                let (ev, w1, nxt) = stepGame s w gm
+                in case ev of
+                     SaveGame _ _ -> stepUntilMsg w1 (nxt Clock)
+                     General d    -> fromMaybe "" (messageBox d)
+                     _            -> ""
+              msg = stepUntilMsg w0 inCastle
+          msg `shouldContain` "錆びたジョッキ亭"
+          msg `shouldContain` "太陽の聖堂"
+          -- Unspecified entries fall back to generic defaults
+          msg `shouldContain` "商店"
+
   describe "Scenario discovery & pretty JSON export (P2-3)" $ do
     it "discovers scenarios/echoes_of_the_endless first with no duplicate built-in entry" $ do
       entries <- discoverScenarios "scenarios"

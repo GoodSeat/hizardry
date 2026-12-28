@@ -61,12 +61,50 @@ resolveInputMode caps frontendModes pref =
             (m:_) -> m
             []    -> DirectKey
 
+data TownNames = TownNames {
+      townCastle          :: !(LanguageSet String)
+    , townTavern          :: !(LanguageSet String)
+    , townInn             :: !(LanguageSet String)
+    , townTradingPost     :: !(LanguageSet String)
+    , townTemple          :: !(LanguageSet String)
+    , townEdgeOfTown      :: !(LanguageSet String)
+    , townTrainingGrounds :: !(LanguageSet String)
+    } deriving (Show, Eq)
+
+defaultTownNames :: TownNames
+defaultTownNames = TownNames {
+      townCastle          = EnJp "Castle"           "城下町"
+    , townTavern          = EnJp "Guild Tavern"     "冒険者の酒場"
+    , townInn             = EnJp "Adventurer's Inn" "冒険者の宿"
+    , townTradingPost     = EnJp "Bazaar & Shop"    "商店"
+    , townTemple          = EnJp "Temple"           "寺院"
+    , townEdgeOfTown      = EnJp "Edge of Town"     "町外れ"
+    , townTrainingGrounds = EnJp "Training Grounds" "訓練場"
+    }
+
+placeDisplayName :: TownNames -> Language -> Place -> Maybe String
+placeDisplayName tn lang pl = case pl of
+    InCastle        -> Just (pick (townCastle tn))
+    Tavern          -> Just (pick (townTavern tn))
+    Inn             -> Just (pick (townInn tn))
+    TradingPost     -> Just (pick (townTradingPost tn))
+    Temple          -> Just (pick (townTemple tn))
+    InEdgeOfTown    -> Just (pick (townEdgeOfTown tn))
+    TrainingGrounds -> Just (pick (townTrainingGrounds tn))
+    Camping _ t     -> Just (if null t then pick (EnJp "Camp" "キャンプ") else t)
+    _               -> Nothing
+  where
+    pick (En a)      = a
+    pick (Jp a)      = a
+    pick (EnJp e j)  = if lang == ENG then e else j
+
 data ScenarioOption = ScenarioOption {
       enableEffectDumapic   :: [Spell.CheckLocationType]
     , enableMinimapType     :: [MiniMapType]
     , enableItemCompendium  :: !Bool
     , enableEnemyCompendium :: !Bool
     , scenarioCapabilities  :: !ScenarioCapabilities
+    , scenarioTownNames     :: !TownNames
     }
       
 

@@ -126,10 +126,10 @@ initWorld i seed debugMode = World {
 }
 
 data Place  = InCastle
-            | Gilgamesh'sTavern 
-            | Adventure'sInn
-            | Boltac'sTradingPost 
-            | TempleOfCant 
+            | Tavern
+            | Inn
+            | TradingPost
+            | Temple
             | InEdgeOfTown
             | TrainingGrounds
             | EnteringMaze

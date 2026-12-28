@@ -424,10 +424,10 @@ makeLiveFrameWith sess ev w inputLabel screenTxt screenSgr evJson note isWait = 
       picFn  = sessPicOf sess
       pName = case place w of
         InCastle               -> "InCastle"
-        Gilgamesh'sTavern      -> "Gilgamesh'sTavern"
-        Adventure'sInn         -> "Adventure'sInn"
-        Boltac'sTradingPost    -> "Boltac'sTradingPost"
-        TempleOfCant           -> "TempleOfCant"
+        Tavern                 -> "Tavern"
+        Inn                    -> "Inn"
+        TradingPost            -> "TradingPost"
+        Temple                 -> "Temple"
         InEdgeOfTown           -> "InEdgeOfTown"
         TrainingGrounds        -> "TrainingGrounds"
         EnteringMaze           -> "EnteringMaze"
@@ -520,6 +520,7 @@ makeLiveFrameWith sess ev w inputLabel screenTxt screenSgr evJson note isWait = 
     , "screen"     .= JStr screenTxt
     , "screenSgr"  .= JStr screenSgr
     , "place"      .= JStr pName
+    , "placeLabel" .= jMaybe JStr (GA.placeDisplayName (GA.scenarioTownNames (GA.scenarioOption s)) (language (worldOption w)) (place w))
     , "pos"        .= JStr posStr
     , "time"       .= jIntVal (globalTime w)
     , "inputCount" .= jIntVal (length (sessInputLog sess))

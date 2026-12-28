@@ -193,10 +193,10 @@ serializePosition p = JObj
 serializePlace :: Place -> JValue
 serializePlace p = case p of
   InCastle               -> JObj ["name" .= JStr "InCastle"]
-  Gilgamesh'sTavern      -> JObj ["name" .= JStr "Gilgamesh'sTavern"]
-  Adventure'sInn         -> JObj ["name" .= JStr "Adventure'sInn"]
-  Boltac'sTradingPost    -> JObj ["name" .= JStr "Boltac'sTradingPost"]
-  TempleOfCant           -> JObj ["name" .= JStr "TempleOfCant"]
+  Tavern                 -> JObj ["name" .= JStr "Tavern"]
+  Inn                    -> JObj ["name" .= JStr "Inn"]
+  TradingPost            -> JObj ["name" .= JStr "TradingPost"]
+  Temple                 -> JObj ["name" .= JStr "Temple"]
   InEdgeOfTown           -> JObj ["name" .= JStr "InEdgeOfTown"]
   TrainingGrounds        -> JObj ["name" .= JStr "TrainingGrounds"]
   EnteringMaze           -> JObj ["name" .= JStr "EnteringMaze"]

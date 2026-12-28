@@ -198,10 +198,10 @@ resolveAudioBgm scM rtpM _ np typ =
     EventBGMOnce key -> Just (Left  (resolveEventPath False key))
     Ambient          -> case np of
       InCastle              -> toEither <$> lookupDefault "castle"
-      Gilgamesh'sTavern     -> toEither <$> lookupDefault "tavern"
-      Adventure'sInn        -> toEither <$> lookupDefault "inn"
-      Boltac'sTradingPost   -> toEither <$> lookupDefault "shop"
-      TempleOfCant          -> toEither <$> lookupDefault "temple"
+      Tavern                -> toEither <$> lookupDefault "tavern"
+      Inn                   -> toEither <$> lookupDefault "inn"
+      TradingPost           -> toEither <$> lookupDefault "shop"
+      Temple                -> toEither <$> lookupDefault "temple"
       InEdgeOfTown          -> toEither <$> lookupDefault "edge_of_town"
       TrainingGrounds       -> toEither <$> lookupDefault "training"
       EnteringMaze          -> Just (Left "")

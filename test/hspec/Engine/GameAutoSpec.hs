@@ -21,7 +21,7 @@ testScenario :: Scenario
 testScenario = initScenario InitScenario
   { initScenarioName        = "RecoveryTest"
   , initScenarioVersion     = [1, 0, 0, 0]
-  , initScenarioOption      = ScenarioOption [] [] True True defaultCapabilities
+  , initScenarioOption      = ScenarioOption [] [] True True defaultCapabilities defaultTownNames
   , initEnteringMazeMessage = ""
   , initRaces               = []
   , initJobs                = []

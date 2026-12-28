@@ -19,6 +19,7 @@ import Engine.GameAuto
   , Event(None)
   , defaultFormulas
   , defaultCapabilities
+  , defaultTownNames
   , runGameState
   , stepGame
   )
@@ -74,7 +75,7 @@ testScenario :: Scenario
 testScenario = initScenario InitScenario
   { initScenarioName        = "TestScenario"
   , initScenarioVersion     = [1, 0, 0, 0]
-  , initScenarioOption      = ScenarioOption [] [] True True defaultCapabilities
+  , initScenarioOption      = ScenarioOption [] [] True True defaultCapabilities defaultTownNames
   , initEnteringMazeMessage = ""
   , initRaces               = [testRace]
   , initJobs                = [testJob]
@@ -128,7 +129,7 @@ mkWorld payer target = World
   , worldOption     = defaultWorldOption { language = ENG }
   , allCharacters   = Map.fromList [(CharacterID 1, payer), (CharacterID 2, target)]
   , party           = [CharacterID 1]
-  , place           = TempleOfCant
+  , place           = Temple
   , roomBattled     = []
   , partyLight      = 0
   , partyLight'     = 0

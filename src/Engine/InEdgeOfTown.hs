@@ -5,7 +5,7 @@ import Control.Monad (join)
 import Control.Monad.State (modify, put, gets)
 import Control.Monad.Reader (asks)
 import Data.List (sort, sortOn, elemIndex, intersperse)
-import Data.Char (toLower)
+import Data.Char (toLower, toUpper)
 import Data.Maybe (fromJust)
 import Text.Read (readMaybe)
 import qualified Data.Map as Map
@@ -25,6 +25,24 @@ inEdgeOfTown :: GameMachine
 inEdgeOfTown = with [movePlace InEdgeOfTown] $ autoSaveToSlot0 $ GameAuto $ do
     notnull  <- not . null . party <$> world
     toCastle <- home
+    tn       <- asks (scenarioTownNames . scenarioOption)
+    trName   <- switchL (townTrainingGrounds tn)
+    csName   <- switchL (townCastle tn)
+    let fmtOpt k lbl = case lbl of
+          (c:cs) | toLower c == toLower k -> "^" ++ [toUpper k] ++ ")" ++ cs
+          _                               -> "^" ++ [toUpper k] ++ ")" ++ lbl
+        msgENG = message $ "^M)aze\n"
+                        ++ fmtOpt 'T' trName ++ "\n"
+                        ++ "^R)estart an \"OUT\" Party\n"
+                        ++ "^U)tilities\n"
+                        ++ "^L)eave Game\n"
+                        ++ "Return to the " ++ fmtOpt 'C' csName ++ " `[`E`S`C`]\n"
+        msgJPN = message $ "^M)迷宮\n"
+                        ++ fmtOpt 'T' trName ++ "\n"
+                        ++ "^R)迷宮内パーティの冒険の再開\n"
+                        ++ "^U)ユーティリティ\n"
+                        ++ "^L)ゲームを終える\n"
+                        ++ fmtOpt 'C' csName ++ "に戻る `[`E`S`C`]\n"
     msg      <- switchL (EnJp msgENG msgJPN)
     run $ selectWhenEsc msg [(Key "c", toCastle, True)
                             ,(Key "m", enteringMaze, notnull)
@@ -33,19 +51,6 @@ inEdgeOfTown = with [movePlace InEdgeOfTown] $ autoSaveToSlot0 $ GameAuto $ do
                             ,(Key "l", exitGame, True)
                             ,(Key "u", utilities, True)
                             ]
-  where
-    msgENG = message $ "^M)aze\n"
-                    ++ "^T)raining Grounds\n"
-                    ++ "^R)estart an \"OUT\" Party\n"
-                    ++ "^U)tilities\n"
-                    ++ "^L)eave Game\n"
-                    ++ "Return to the ^C)astle `[`E`S`C`]\n"
-    msgJPN = message $ "^M)迷宮\n"
-                    ++ "^T)訓練場\n"
-                    ++ "^R)迷宮内パーティの冒険の再開\n"
-                    ++ "^U)ユーティリティ\n"
-                    ++ "^L)ゲームを終える\n"
-                    ++ "^C)城下町に戻る `[`E`S`C`]\n"
 
 -- =======================================================================
 

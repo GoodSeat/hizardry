@@ -58,7 +58,7 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
   it "resolves Engine RTP backgrounds for town places when scenario manifest is empty" $ do
     resolvePlaceBackground emptyAssetManifest InCastle
       `shouldBe` Just "res/backgrounds/inCastle.jpg"
-    resolvePlaceBackground emptyAssetManifest Gilgamesh'sTavern
+    resolvePlaceBackground emptyAssetManifest Tavern
       `shouldBe` Just "res/backgrounds/inTavern.jpg"
     resolvePlaceBackground emptyAssetManifest TotalAnnihilation
       `shouldBe` Just "res/backgrounds/annihilation.jpg"

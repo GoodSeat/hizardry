@@ -244,6 +244,7 @@ encodeScenarioMeta :: InitScenario -> InitWorld -> Aeson.Value
 encodeScenarioMeta is iw =
   let opt  = initScenarioOption is
       caps = scenarioCapabilities opt
+      tn   = scenarioTownNames opt
       fms  = initScenarioFormulas is
       uiTag UICui   = "cui" :: String
       uiTag UIGui2D = "gui2d"
@@ -274,6 +275,15 @@ encodeScenarioMeta is iw =
         , "minimapModes"    .= map show (enableMinimapType opt)
         , "itemCompendium"  .= enableItemCompendium opt
         , "enemyCompendium" .= enableEnemyCompendium opt
+        ]
+    , "townNames"           .= Aeson.object
+        [ "castle"          .= encodeLang (townCastle tn)
+        , "tavern"          .= encodeLang (townTavern tn)
+        , "inn"             .= encodeLang (townInn tn)
+        , "tradingPost"     .= encodeLang (townTradingPost tn)
+        , "temple"          .= encodeLang (townTemple tn)
+        , "edgeOfTown"      .= encodeLang (townEdgeOfTown tn)
+        , "trainingGrounds" .= encodeLang (townTrainingGrounds tn)
         ]
     , "formulas"            .= Aeson.object
         [ "invokeTrapInspectProb"   .= show (invokeTrapInspectProb fms)

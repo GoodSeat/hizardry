@@ -447,10 +447,10 @@ parseCoord v = do
 encodePlace :: Place -> Aeson.Value
 encodePlace pl = case pl of
   InCastle                      -> Aeson.object ["kind" .= ("InCastle" :: String)]
-  Gilgamesh'sTavern             -> Aeson.object ["kind" .= ("Gilgamesh'sTavern" :: String)]
-  Adventure'sInn                -> Aeson.object ["kind" .= ("Adventure'sInn" :: String)]
-  Boltac'sTradingPost           -> Aeson.object ["kind" .= ("Boltac'sTradingPost" :: String)]
-  TempleOfCant                  -> Aeson.object ["kind" .= ("TempleOfCant" :: String)]
+  Tavern                        -> Aeson.object ["kind" .= ("Tavern" :: String)]
+  Inn                           -> Aeson.object ["kind" .= ("Inn" :: String)]
+  TradingPost                   -> Aeson.object ["kind" .= ("TradingPost" :: String)]
+  Temple                        -> Aeson.object ["kind" .= ("Temple" :: String)]
   InEdgeOfTown                  -> Aeson.object ["kind" .= ("InEdgeOfTown" :: String)]
   TrainingGrounds               -> Aeson.object ["kind" .= ("TrainingGrounds" :: String)]
   EnteringMaze                  -> Aeson.object ["kind" .= ("EnteringMaze" :: String)]
@@ -465,10 +465,14 @@ parsePlace = Aeson.withObject "Place" $ \o -> do
   k <- o .:? "kind" .!= ("InCastle" :: String)
   case k of
     "InCastle"            -> pure InCastle
-    "Gilgamesh'sTavern"   -> pure Gilgamesh'sTavern
-    "Adventure'sInn"      -> pure Adventure'sInn
-    "Boltac'sTradingPost" -> pure Boltac'sTradingPost
-    "TempleOfCant"        -> pure TempleOfCant
+    "Tavern"              -> pure Tavern
+    "Gilgamesh'sTavern"   -> pure Tavern
+    "Inn"                 -> pure Inn
+    "Adventure'sInn"      -> pure Inn
+    "TradingPost"         -> pure TradingPost
+    "Boltac'sTradingPost" -> pure TradingPost
+    "Temple"              -> pure Temple
+    "TempleOfCant"        -> pure Temple
     "InEdgeOfTown"        -> pure InEdgeOfTown
     "TrainingGrounds"     -> pure TrainingGrounds
     "EnteringMaze"        -> pure EnteringMaze

@@ -318,6 +318,36 @@
     "itemCompendium": true,
     "minimapModes": ["Disable", "Normal", "AlwaysN"]
   },
+  "townNames": {
+    "castle": {
+      "en": "Castle",
+      "jp": "城下町"
+    },
+    "edgeOfTown": {
+      "en": "Edge of Town",
+      "jp": "町外れ"
+    },
+    "inn": {
+      "en": "Adventure's Inn",
+      "jp": "冒険者の宿"
+    },
+    "tavern": {
+      "en": "Gilgamesh's Tavern",
+      "jp": "ギルガメッシュの酒場"
+    },
+    "temple": {
+      "en": "Temple of Cant",
+      "jp": "カント寺院"
+    },
+    "tradingPost": {
+      "en": "Boltac's Trading Post",
+      "jp": "ボルタック商店"
+    },
+    "trainingGrounds": {
+      "en": "Training Grounds",
+      "jp": "訓練場"
+    }
+  },
   "shopItems": {
     "1": 10,
     "10": 10,

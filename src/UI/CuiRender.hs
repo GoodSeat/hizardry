@@ -199,15 +199,7 @@ rendering rm picOf s mMsg fMsg cMsg cid' picInf ve w = rm (debugMode w) $
       in show l ++ ") " ++ nAll ++ " " ++ ename ++ replicate (max 1 (43 - len ename)) ' '  ++ " (" ++ nActive ++ ")"
     itemDefOf = (Map.!) (Engine.GameAuto.items s)
     locationText = if isJust cid' then "" else
-                   case place w of InCastle            -> choiceLang w $ EnJp "Castle"                "城下町"
-                                   Gilgamesh'sTavern   -> choiceLang w $ EnJp "Gilgamesh's Tavern"    "ギルガメッシュの酒場"
-                                   Adventure'sInn      -> choiceLang w $ EnJp "Adventure's Inn"       "冒険者の宿"
-                                   Boltac'sTradingPost -> choiceLang w $ EnJp "Boltac's Trading Post" "ボルタック商店"
-                                   TempleOfCant        -> choiceLang w $ EnJp "Temple of Cant"        "カント寺院"
-                                   InEdgeOfTown        -> choiceLang w $ EnJp "Edge of Town"          "町外れ"
-                                   TrainingGrounds     -> choiceLang w $ EnJp "Training Grounds"      "訓練場"
-                                   Camping _ t         -> if null t then choiceLang w $ EnJp "Camp" "キャンプ" else t
-                                   _ -> []
+                   maybe "" id (placeDisplayName (scenarioTownNames (scenarioOption s)) (language (worldOption w)) (place w))
     msgTrans = if null locationText then id else translate (0, 1)
 
     minimapScreen = case minimapType (worldOption w) of
@@ -522,10 +514,10 @@ scene (Camping p _)           w onLight superLight = do
           d   <- dungeonView p w onLight superLight False
           return $ msg <> d
 scene InCastle                _ _       _          = const $ translate (0, 2) city2
-scene Gilgamesh'sTavern       _ _       _          = const $ translate (1, 2) tavern
-scene Adventure'sInn          _ _       _          = const $ translate (1, 2) inn
-scene Boltac'sTradingPost     _ _       _          = const $ translate (1, 2) tradingPost
-scene TempleOfCant            _ _       _          = const $ translate (1, 2) temple
+scene Tavern                  _ _       _          = const $ translate (1, 2) tavern
+scene Inn                     _ _       _          = const $ translate (1, 2) inn
+scene TradingPost             _ _       _          = const $ translate (1, 2) tradingPost
+scene Temple                  _ _       _          = const $ translate (1, 2) temple
 scene InEdgeOfTown            _ _       _          = const $ translate (1, 2) edgeOfTown
 scene EnteringMaze            w onLight superLight = scene InEdgeOfTown w onLight superLight
 scene TrainingGrounds         _ _       _          = const $ translate (1, 4) trainingGrounds

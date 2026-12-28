@@ -1104,10 +1104,10 @@ const html = `<!DOCTYPE html>
 
   const PLACE_LABELS = {
     InCastle: "城下町",
-    "Gilgamesh'sTavern": "ギルガメッシュの酒場",
-    "Adventure'sInn": "冒険者の宿",
-    "Boltac'sTradingPost": "ボルタック商店",
-    TempleOfCant: "カント寺院",
+    Tavern: "酒場",
+    Inn: "冒険者の宿",
+    TradingPost: "商店",
+    Temple: "寺院",
     InEdgeOfTown: "町外れ",
     TrainingGrounds: "訓練場",
     EnteringMaze: "迷宮入口",
@@ -1142,8 +1142,9 @@ const html = `<!DOCTYPE html>
   }
 
   const TOWN_PLACES = new Set([
-    "InCastle", "Gilgamesh'sTavern", "Adventure'sInn",
-    "Boltac'sTradingPost", "TempleOfCant", "InEdgeOfTown", "TrainingGrounds"
+    "InCastle", "Tavern", "Inn",
+    "TradingPost", "Temple", "InEdgeOfTown", "TrainingGrounds",
+    "Gilgamesh'sTavern", "Adventure'sInn", "Boltac'sTradingPost", "TempleOfCant"
   ]);
   const MAZE_PLACES = new Set(["InMaze", "Camping", "FindTreasureChest", "EnteringMaze"]);
 
@@ -1237,7 +1238,7 @@ const html = `<!DOCTYPE html>
     const mv = g && g.mazeView;
     const eff = (g && g.effects) || null;
 
-    $("guiPlaceLabel").textContent = PLACE_LABELS[pName] || pName || "—";
+    $("guiPlaceLabel").textContent = f.placeLabel || PLACE_LABELS[pName] || pName || "—";
     $("guiFloorLabel").textContent = (mv && mv.floorName) ? mv.floorName : "";
     $("guiInputTag").textContent = (f.isWait ? "WAIT " : "") + "[" + (f.input || "") + "]";
 

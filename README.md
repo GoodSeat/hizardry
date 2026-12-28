@@ -191,7 +191,7 @@ scenarios/<シナリオ名>/
 ```
 
 - **Capability Negotiation**: `capabilities.uiModes` に `["cui"]` のみ指定すると、CUI 専用ギミック（AA 合成など）を持つシナリオとして GUI 側でも自動的に CUI ビューへロックされます。
-- **`formulas` / `innPlans`**: 上記4式に加え、寺院蘇生確率・祈祷料（`templeResurrectDeadProb`, `templeResurrectAshProb`, `templeFeeDead`, `templeFeeAsh`, `templeFeeStoned`, `templeFeeParalysis`）、先制・隠れる・イニシアチブ・STR 補正（`partySurpriseProb`, `enemySurpriseProb`, `hideSucceedProb`, `initiativeFormula`, `strHitBonus`, `strDamageBonus`）、宿屋プラン（`innPlans`）をすべて任意で上書きできます（省略時は原作準拠の既定値が使われます）。
+- **`formulas` / `innPlans` / `townNames`**: 上記4式に加え、寺院蘇生確率・祈祷料（`templeResurrectDeadProb`, `templeResurrectAshProb`, `templeFeeDead`, `templeFeeAsh`, `templeFeeStoned`, `templeFeeParalysis`）、先制・隠れる・イニシアチブ・STR 補正（`partySurpriseProb`, `enemySurpriseProb`, `hideSucceedProb`, `initiativeFormula`, `strHitBonus`, `strDamageBonus`）、宿屋プラン（`innPlans`）、街・各施設の表示名（`townNames`: `castle` / `tavern` / `inn` / `tradingPost` / `temple` / `edgeOfTown` / `trainingGrounds`）をすべて任意で上書きできます（省略時は既定値が使われます）。
 
 #### 4.2 `races.json` / `jobs.json`
 - **`races.json`**: `id`, `name` (`{ "en": "...", "jp": "..." }`), `baseParam` (`str/iq/pie/vit/agi/luk`), `maxParam`, `resistError`（状態異常耐性マップ）, `vsEffectLabels`

@@ -701,7 +701,8 @@ parseScenarioMeta = Aeson.withObject "ScenarioMeta" $ \o -> do
   emsg   <- o .:? "enteringMazeMessage" .!= ("\n\n  *** " ++ sid ++ " ***\n\n\n")
   ekey   <- o .:? "encKey"              .!= ""
   caps   <- o .:? "capabilities" >>= maybe (pure defaultCapabilities) parseCapabilities
-  opt    <- o .:? "options"      >>= maybe (pure (defaultScenarioOpt caps)) (parseScenarioOpt caps)
+  tn     <- o .:? "townNames"    >>= maybe (pure defaultTownNames) parseTownNames
+  opt    <- o .:? "options"      >>= maybe (pure (defaultScenarioOpt caps tn)) (parseScenarioOpt caps tn)
   forms0 <- o .:? "formulas"     >>= maybe (pure defaultFormulas) parseFormulas
   mInn   <- o .:? "innPlans"     >>= mapM (Aeson.withArray "InnPlans" (mapM parseInnPlan . foldr (:) []))
   let forms = case mInn of
@@ -717,14 +718,28 @@ parseScenarioMeta = Aeson.withObject "ScenarioMeta" $ \o -> do
     , smInitialParty = iParty, smInitialTavern = iTav, smInitialChars = iChars
     }
 
-defaultScenarioOpt :: ScenarioCapabilities -> ScenarioOption
-defaultScenarioOpt caps = ScenarioOption
+defaultScenarioOpt :: ScenarioCapabilities -> TownNames -> ScenarioOption
+defaultScenarioOpt caps tn = ScenarioOption
   { enableEffectDumapic   = [Spell.OnlyCoord, Spell.ViewMap]
   , enableMinimapType     = [Disable, Normal, AlwaysN]
   , enableItemCompendium  = True
   , enableEnemyCompendium = True
   , scenarioCapabilities  = caps
+  , scenarioTownNames     = tn
   }
+
+parseTownNames :: Aeson.Value -> AesonT.Parser TownNames
+parseTownNames = Aeson.withObject "TownNames" $ \o -> do
+  let d = defaultTownNames
+      optLang k def = o .:? k >>= maybe (pure def) parseLang
+  TownNames
+    <$> optLang "castle"          (townCastle d)
+    <*> optLang "tavern"          (townTavern d)
+    <*> optLang "inn"             (townInn d)
+    <*> optLang "tradingPost"     (townTradingPost d)
+    <*> optLang "temple"          (townTemple d)
+    <*> optLang "edgeOfTown"      (townEdgeOfTown d)
+    <*> optLang "trainingGrounds" (townTrainingGrounds d)
 
 parseCapabilities :: Aeson.Value -> AesonT.Parser ScenarioCapabilities
 parseCapabilities = Aeson.withObject "Capabilities" $ \o -> do
@@ -756,8 +771,8 @@ parseCapabilities = Aeson.withObject "Capabilities" $ \o -> do
     parseIn "CursorMenu"  = pure CursorMenu
     parseIn other         = fail ("Unknown InputMode: " ++ other)
 
-parseScenarioOpt :: ScenarioCapabilities -> Aeson.Value -> AesonT.Parser ScenarioOption
-parseScenarioOpt caps = Aeson.withObject "ScenarioOptions" $ \o -> do
+parseScenarioOpt :: ScenarioCapabilities -> TownNames -> Aeson.Value -> AesonT.Parser ScenarioOption
+parseScenarioOpt caps tn = Aeson.withObject "ScenarioOptions" $ \o -> do
   dums <- o .:? "dumapicModes"    .!= ["OnlyCoord", "ViewMap"]
   mms  <- o .:? "minimapModes"    .!= ["Disable", "Normal", "AlwaysN"]
   ic   <- o .:? "itemCompendium"  .!= True
@@ -770,6 +785,7 @@ parseScenarioOpt caps = Aeson.withObject "ScenarioOptions" $ \o -> do
     , enableItemCompendium  = ic
     , enableEnemyCompendium = ec
     , scenarioCapabilities  = caps
+    , scenarioTownNames     = tn
     }
 
 parseInnPlan :: Aeson.Value -> AesonT.Parser InnPlan

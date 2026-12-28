@@ -19,6 +19,7 @@ import Engine.GameAuto
   , Event(None)
   , defaultFormulas
   , defaultCapabilities
+  , defaultTownNames
   , runGameState
   )
 import Engine.InBattle (distributeBattleExp, rollInitiative)
@@ -74,7 +75,7 @@ testScenario :: Scenario
 testScenario = initScenario InitScenario
   { initScenarioName        = "TestScenario"
   , initScenarioVersion     = [1, 0, 0, 0]
-  , initScenarioOption      = ScenarioOption [] [] True True defaultCapabilities
+  , initScenarioOption      = ScenarioOption [] [] True True defaultCapabilities defaultTownNames
   , initEnteringMazeMessage = ""
   , initRaces               = [testRace]
   , initJobs                = [testJob]
