@@ -43,7 +43,7 @@ import Text.Read (readMaybe)
 import Data.PlayEvent (Event (..), Input (..))
 import Data.SaveData (loadWorldJson, saveWorldJson)
 import Data.World (Seed, World)
-import Engine.GameAuto (GameMachine, Scenario (..), saveContextOf, stepGame)
+import Engine.GameAuto (GameMachine, RecoveryState (..), Scenario (..), isInteractiveEvent, saveContextOf, stepGameRecover)
 
 -- ==========================================================================
 -- Types & Defaults
@@ -207,12 +207,16 @@ inspectSaveStatus dir appVer s = do
 
 -- | Purely replay recorded real-time inputs from an AutoSave state (mirrors Engine.GameAuto.loadGame).
 replayInputsPure :: Scenario -> World -> GameMachine -> [Input] -> (Event, World, GameMachine)
-replayInputsPure s = go None
+replayInputsPure s = go None Nothing
   where
-    go e0 w g []     = (e0, w, g)
-    go _  w g (i:is) =
-      let (e1, w', next') = stepGame s w g
-      in go e1 w' (next' i) is
+    go e0 _    w g []     = (e0, w, g)
+    go e0 mRec w g (i:is) =
+      let (e1, w', next', didErr) = stepGameRecover s w g mRec
+          eu = case e1 of Resume f -> f e0; _ -> e1
+          mRec' = if not didErr && isInteractiveEvent eu
+                    then Just (RecoveryState eu w' next')
+                    else mRec
+      in go eu mRec' w' (next' i) is
 
 -- ==========================================================================
 -- Scenario Discovery (for CUI Title Screen Scenario Picker)

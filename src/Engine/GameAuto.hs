@@ -240,26 +240,42 @@ runGameE :: Event        -- ^ initial event.
          -> World        -- ^ current environment.
          -> GameMachine  -- ^ target GameMachine.
          -> IO World
-runGameE ei render cmd updateBackupList saving loading s = runGame' True ei
+runGameE ei render cmd updateBackupList saving loading s = runGameEWithRec Nothing ei render cmd updateBackupList saving loading s
+
+runGameEWithRec :: Maybe RecoveryState
+                -> Event        -- ^ initial event.
+                -> DisplayIO    -- ^ renderer of game.
+                -> InputIO      -- ^ input command.
+                -> UpdateBackUpList
+                -> SavingGame
+                -> LoadingGame
+                -> Scenario     -- ^ game scenario.
+                -> World        -- ^ current environment.
+                -> GameMachine  -- ^ target GameMachine.
+                -> IO World
+runGameEWithRec initRec ei render cmd updateBackupList saving loading s = runGame' True initRec ei
   where
-    runGame' loadBackupList e0 w g = do
+    runGame' loadBackupList mRec e0 w g = do
         wp <- if not loadBackupList then return w else do
                 ls <- updateBackupList s 
                 return $ w { backUpSlotInfo = ls }
-        let (e1, w', next') = stepGame s wp g
+        let (e1, w', next', didErr) = stepGameRecover s wp g mRec
         case e1 of
           Exit -> return w'
           _ -> do
             let isENG = language (worldOption w') == ENG
-            (wn, emsg) <- case e1 of SaveGame i tag -> do
-                                       wh <- saving i tag s w'
-                                       return $ case wh of Just wh' -> (wh', "")
-                                                           Nothing  -> (w' , if isENG then "* Failed to save data *" else "* データのセーブに失敗しました *")
-                                     LoadGame i     -> do
-                                       wh <- loading i s
-                                       return $ case wh of Just wh' -> (wh', "")
-                                                           Nothing  -> (w' , if isENG then "* Failed to load data *" else "* データのロードに失敗しました *")
-                                     _              -> return (w', "")
+            (wn, emsg, loaded) <- case e1 of
+              SaveGame i tag -> do
+                wh <- saving i tag s w'
+                return $ case wh of
+                  Just wh' -> (wh', "", False)
+                  Nothing  -> (w' , if isENG then "* Failed to save data *" else "* データのセーブに失敗しました *", False)
+              LoadGame i -> do
+                wh <- loading i s
+                return $ case wh of
+                  Just wh' -> (wh', "", True)
+                  Nothing  -> (w' , if isENG then "* Failed to load data *" else "* データのロードに失敗しました *", False)
+              _ -> return (w', "", False)
 
             let e2 | not (null emsg) = changeFlashTime emsg 3000 e0
                    | otherwise       = case e1 of Resume f -> f e0
@@ -269,11 +285,15 @@ runGameE ei render cmd updateBackupList saving loading s = runGame' True ei
             let (needUpdateBackupList, eu) = case e2 of SaveGame _ _ -> (True , e0) -- use before event for display.
                                                         LoadGame _   -> (True , e0) -- use before event for display.
                                                         _            -> (False, e2)
+            let mRec'
+                  | loaded                              = Nothing
+                  | not didErr && isInteractiveEvent eu = Just (RecoveryState eu wn next')
+                  | otherwise                           = mRec
             render eu wn
 
             i <- cmd itype
             let w'' = wn { debugMessage = show i : debugMessage wn }
-            runGame' needUpdateBackupList eu w'' (next' i)
+            runGame' needUpdateBackupList mRec' eu w'' (next' i)
 
 loadGame :: [Input]
          -> DisplayIO   -- ^ renderer of game.
@@ -285,21 +305,82 @@ loadGame :: [Input]
          -> World       -- ^ initial environment.
          -> GameMachine -- ^ initial GameMachine.
          -> IO World
-loadGame = loadGameE None
+loadGame = loadGameE None Nothing
   where
-    loadGameE e0 [] render cmd update saving loading s w g = runGameE e0 render cmd update saving loading s w g
-    loadGameE _  (i:is) render cmd update saving loading s w g = do
-        let (e, w', next') = stepGame s w g
-        loadGameE e is render cmd update saving loading s w' (next' i)
+    loadGameE e0 mRec [] render cmd update saving loading s w g =
+        runGameEWithRec mRec e0 render cmd update saving loading s w g
+    loadGameE e0 mRec (i:is) render cmd update saving loading s w g = do
+        let (e1, w', next', didErr) = stepGameRecover s w g mRec
+            eu = case e1 of Resume f -> f e0; _ -> e1
+            mRec' = if not didErr && isInteractiveEvent eu
+                      then Just (RecoveryState eu w' next')
+                      else mRec
+        loadGameE eu mRec' is render cmd update saving loading s w' (next' i)
 
+
+-- | Last known good interactive state that can be restored if a later step
+--   raises a runtime GameState error (e.g., invalid formula or missing ID).
+data RecoveryState = RecoveryState
+  { recEvent :: !Event
+  , recWorld :: !World
+  , recNext  :: !(Input -> GameMachine)
+  }
+
+-- | Whether an Event waits for user interaction (and is therefore a safe
+--   checkpoint to roll back to on a later runtime error).
+isInteractiveEvent :: Event -> Bool
+isInteractiveEvent Exit           = False
+isInteractiveEvent (SaveGame _ _) = False
+isInteractiveEvent (LoadGame _)   = False
+isInteractiveEvent None           = False
+isInteractiveEvent e              = case nextInputType e of
+  WaitClock _ -> False
+  _           -> True
+
+formatRuntimeError :: World -> String -> String
+formatRuntimeError w msg =
+  if language (worldOption w) == ENG
+    then "Runtime error occurred:\n" ++ msg ++ "\n\n(Press any key to return to the previous state.)"
+    else "実行時エラーが発生しました:\n" ++ msg ++ "\n\n(何かキーを押すと直前の状態に戻ります)"
+
+-- | Step a GameMachine, preserving the Either error so callers can recover
+--   instead of terminating the game.
+stepGameEither :: Scenario
+               -> World
+               -> GameMachine
+               -> Either String (Event, World, Input -> GameMachine)
+stepGameEither s w g =
+  let (res, w') = runGameState s w $ run g
+  in case res of
+       Left msg     -> Left msg
+       Right (e, n) -> Right (e, w', n)
+
+-- | Step a GameMachine with automatic rollback to a previous RecoveryState on
+--   runtime error. Returns (event, world, nextFn, didError).
+stepGameRecover :: Scenario
+                -> World
+                -> GameMachine
+                -> Maybe RecoveryState
+                -> (Event, World, Input -> GameMachine, Bool)
+stepGameRecover s w g mRec = case stepGameEither s w g of
+  Right (e, w', n) -> (e, w', n, False)
+  Left msg ->
+    let errMsg = formatRuntimeError w msg
+    in case mRec of
+         Just rec ->
+           let restore = GameAuto $ return (recEvent rec, recNext rec)
+               wBack   = (recWorld rec) { debugMessage = ("[Error] " ++ msg) : debugMessage (recWorld rec) }
+           in (message errMsg, wBack, const restore, True)
+         Nothing ->
+           let fallback = scenarioHome s
+               wBack    = w { debugMessage = ("[Error] " ++ msg) : debugMessage w }
+           in (message errMsg, wBack, const fallback, True)
 
 stepGame :: Scenario
          -> World
          -> GameMachine
          -> (Event, World, Input -> GameMachine)
-stepGame s w g = let (res, w') = runGameState s w $ run g in case res of
-    Left msg     -> let end = GameAuto $ return (Exit, const g) in (message msg, w', const end)
-    Right (e, n) -> (e, w', n)
+stepGame s w g = let (e, w', n, _) = stepGameRecover s w g Nothing in (e, w', n)
 
 
 nextInputType :: Event -> InputType

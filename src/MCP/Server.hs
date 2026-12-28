@@ -39,7 +39,7 @@ import Data.SaveData (saveWorldJson, loadWorldJson)
 import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath, resolveScenarioPic)
 import Data.ScenarioPack (PackStore, defaultPackKey, packDirectoryToHizpack)
 import Data.World
-import Engine.GameAuto (GameMachine, Scenario (..), nextInputType, stepGame)
+import Engine.GameAuto (GameMachine, RecoveryState (..), Scenario (..), isInteractiveEvent, nextInputType, stepGameRecover)
 import qualified Engine.GameAuto as GA
 import Engine.InCastle (inCastle)
 import Engine.InEdgeOfTown (inEdgeOfTown)
@@ -88,6 +88,7 @@ data GameSession = GameSession
   , sessInputLog      :: ![Input]
   , sessExited        :: !Bool
   , sessVirtualSlots  :: !(Map.Map Int World)
+  , sessRecovery      :: !(Maybe RecoveryState)
   }
 
 data ServerState = ServerState
@@ -290,6 +291,7 @@ initNewSession cfg mScPath packKey mSeed mLang dbg autoSkip waitMode mLoadPath =
                 , sessInputLog      = []
                 , sessExited        = False
                 , sessVirtualSlots  = Map.empty
+                , sessRecovery      = Nothing
                 }
           (sess1, _, _) <- stepToNextState True sess0 startMachine None
           return (Right sess1)
@@ -309,7 +311,7 @@ stepToNextState allowSkip sess0 g0 prevEv = go 0 sess0 g0 prevEv [] []
   where
     s = sessScenario sess0
     go steps sess g e0 acc snaps =
-      let (e1, w', nextFn) = stepGame s (sessWorld sess) g
+      let (e1, w', nextFn, didErr) = stepGameRecover s (sessWorld sess) g (sessRecovery sess)
       in case e1 of
         Exit ->
           let sess' = sess
@@ -322,15 +324,15 @@ stepToNextState allowSkip sess0 g0 prevEv = go 0 sess0 g0 prevEv [] []
                 }
           in return (sess', reverse (serializeEvent Exit : acc), reverse snaps)
         _ -> do
-          let (wn, slots', emsg) = case e1 of
+          let (wn, slots', emsg, loaded) = case e1 of
                 SaveGame slot _ ->
                   let sl = Map.insert slot w' (sessVirtualSlots sess)
-                  in (w', sl, "")
+                  in (w', sl, "", False)
                 LoadGame slot ->
                   case Map.lookup slot (sessVirtualSlots sess) of
-                    Just loaded -> (loaded, sessVirtualSlots sess, "")
-                    Nothing     -> (w', sessVirtualSlots sess, "* no virtual save in slot " ++ show slot ++ " *")
-                _ -> (w', sessVirtualSlots sess, "")
+                    Just loadedW -> (loadedW, sessVirtualSlots sess, "", True)
+                    Nothing      -> (w', sessVirtualSlots sess, "* no virtual save in slot " ++ show slot ++ " *", False)
+                _ -> (w', sessVirtualSlots sess, "", False)
               e2
                 | not (null emsg) = changeFlashTime emsg 3000 e0
                 | otherwise = case e1 of
@@ -340,6 +342,10 @@ stepToNextState allowSkip sess0 g0 prevEv = go 0 sess0 g0 prevEv [] []
                 SaveGame _ _ -> e0
                 LoadGame _   -> e0
                 _            -> e2
+              rec'
+                | loaded                              = Nothing
+                | not didErr && isInteractiveEvent eu = Just (RecoveryState eu wn nextFn)
+                | otherwise                           = sessRecovery sess
               sess' = sess
                 { sessWorld        = wn
                 , sessMachine      = g
@@ -348,6 +354,7 @@ stepToNextState allowSkip sess0 g0 prevEv = go 0 sess0 g0 prevEv [] []
                 , sessNextFn       = nextFn
                 , sessExited       = False
                 , sessVirtualSlots = slots'
+                , sessRecovery     = rec'
                 }
               itype = nextInputType e2
               shouldSkip = allowSkip && sessAutoSkipWait sess && steps < maxAutoWaitSteps && case itype of

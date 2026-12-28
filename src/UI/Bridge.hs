@@ -79,15 +79,17 @@ import Data.ScenarioPack (PackStore(..), encodeBase64, normalizeRelPath)
 import Data.World
 import Engine.GameAuto
   ( GameMachine
+  , RecoveryState(..)
   , Scenario(..)
   , ScenarioCapabilities(..)
   , ScenarioOption(..)
+  , isInteractiveEvent
   , nextInputType
   , resolveInputMode
   , resolveUIMode
   , runGameState
   , saveContextOf
-  , stepGame
+  , stepGameRecover
   )
 import Engine.InCastle (inCastle)
 import Engine.InEdgeOfTown (inEdgeOfTown)
@@ -139,6 +141,7 @@ data BridgeSession = BridgeSession
   , bsClientInputs   :: ![InputMode]
   , bsLastBgmPath    :: !(Maybe String)
   , bsSaveNotice     :: !(Maybe String)
+  , bsRecovery       :: !(Maybe RecoveryState)
   }
 
 -- ==========================================================================
@@ -285,6 +288,7 @@ initBridgeSessionWithMode cfg clientUIs clientIns mSeed reqMode mLang = do
         , bsClientInputs  = if null clientIns then [DirectKey, CursorMenu] else clientIns
         , bsLastBgmPath   = Nothing
         , bsSaveNotice    = Nothing
+        , bsRecovery      = Nothing
         }
   case reqMode of
     StartResume
@@ -316,7 +320,7 @@ advanceMachine cfg sess0 gm prevEv = go (0 :: Int) sess0 gm prevEv
       | steps > 32 = return sess
       | otherwise =
           let s = bsScenario sess
-              (ev, wn, nextFn) = stepGame s (bsWorld sess) g
+              (ev, wn, nextFn, didErr) = stepGameRecover s (bsWorld sess) g (bsRecovery sess)
           in case ev of
             Exit -> return sess
               { bsWorld        = wn
@@ -343,32 +347,41 @@ advanceMachine cfg sess0 gm prevEv = go (0 :: Int) sess0 gm prevEv
             LoadGame slot -> do
               mRes <- loadSlotData (bcSaveDir cfg) slot s
               slots <- updateBackUpList (bcSaveDir cfg) s
-              wNext <- case mRes of
+              (wNext, loaded) <- case mRes of
                 Just (wLoaded, sed) -> do
                   resetRtsdLog (bcSaveDir cfg) appVer s sed
                   appendRtsdInput (bcSaveDir cfg) s Clock
-                  return (wLoaded { backUpSlotInfo = slots })
+                  return (wLoaded { backUpSlotInfo = slots }, True)
                 Nothing ->
-                  return (wn { backUpSlotInfo = slots })
+                  return (wn { backUpSlotInfo = slots }, False)
               let sess' = sess
                     { bsWorld      = wNext
                     , bsSaveNotice = Just ("Loaded slot " ++ show slot)
+                    , bsRecovery   = if loaded then Nothing else bsRecovery sess
                     }
               go (steps + 1) sess' (nextFn Clock) e0
             Resume f ->
               let eu = f e0
+                  rec' = if not didErr && isInteractiveEvent eu
+                           then Just (RecoveryState eu wn nextFn)
+                           else bsRecovery sess
               in return sess
                 { bsWorld        = wn
                 , bsCurrentEvent = eu
                 , bsNextFn       = nextFn
                 , bsExited       = False
+                , bsRecovery     = rec'
                 }
             _ ->
-              return sess
+              let rec' = if not didErr && isInteractiveEvent ev
+                           then Just (RecoveryState ev wn nextFn)
+                           else bsRecovery sess
+              in return sess
                 { bsWorld        = wn
                 , bsCurrentEvent = ev
                 , bsNextFn       = nextFn
                 , bsExited       = False
+                , bsRecovery     = rec'
                 }
 
 isWaitClockEvent :: Event -> Bool
