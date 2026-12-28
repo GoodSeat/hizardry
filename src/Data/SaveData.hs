@@ -27,9 +27,7 @@ import qualified Data.IntMap.Strict as IntMap
 import Data.Maybe (fromMaybe)
 import qualified Data.Set as Set
 import qualified Data.Text as T
-import qualified Data.Text.Encoding as TE
 import Data.Time (getCurrentTime, formatTime, defaultTimeLocale)
-import Data.Word (Word8)
 import System.Directory (renameFile, removeFile, doesFileExist)
 import System.IO.Error (tryIOError)
 import System.Random (mkStdGen, randomIO)
@@ -60,7 +58,7 @@ data SaveContext = SaveContext
   }
 
 -- ==========================================================================
--- File I/O (Atomic Save & Auto-Detecting JSON / Legacy Load)
+-- File I/O (Atomic JSON Save & Load)
 -- ==========================================================================
 
 -- | Save World as UTF-8 JSON with atomic temp-file replacement.
@@ -82,7 +80,7 @@ saveWorldJson ctx w path = do
       renameFile tmpPath path
   return (w { randomGen = mkStdGen r }, r)
 
--- | Load World from either JSON save format or legacy "### section ###" format.
+-- | Load World from UTF-8 JSON save format.
 --   Uses strict ByteString read so the file handle is closed immediately on Windows.
 loadWorldJson :: SaveContext -> FilePath -> IO (Either String (World, Seed))
 loadWorldJson ctx path = do
@@ -106,40 +104,7 @@ encodeWorldJson ctx seed mSavedAt w =
     ++ [ "world" .= encodeWorldObj seed w ]
 
 decodeWorldJson :: SaveContext -> LBS.ByteString -> Either String (World, Seed)
-decodeWorldJson ctx raw =
-  case firstNonSpaceByte raw of
-    Just 0x7B -> decodeJsonSave ctx raw -- '{' => JSON save format
-    _         -> decodeLegacySave ctx raw
-
-firstNonSpaceByte :: LBS.ByteString -> Maybe Word8
-firstNonSpaceByte bs =
-  case LBS.uncons (LBS.dropWhile isAsciiSpace bs) of
-    Nothing     -> Nothing
-    Just (b, _) -> Just b
-  where
-    isAsciiSpace b = b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D
-
-decodeLegacySave :: SaveContext -> LBS.ByteString -> Either String (World, Seed)
-decodeLegacySave ctx raw = do
-  let txt0 = case TE.decodeUtf8' (LBS.toStrict raw) of
-               Right t -> T.unpack t
-               Left  _ -> map (toEnum . fromEnum) (LBS.unpack raw)
-      txt  = filter (/= '\r') txt0
-  (w, seed) <- buildWorld (lines txt)
-  -- Refresh legacy characters' Race/Job definitions from current Scenario when IDs match
-  let chars' = Map.map (refreshLegacyCharacter ctx) (allCharacters w)
-  Right (w { allCharacters = chars' }, seed)
-
-refreshLegacyCharacter :: SaveContext -> Character.Character -> Character.Character
-refreshLegacyCharacter ctx c =
-  let r' = fromMaybe (Character.race c) $
-             find (\r -> Character.raceID r == Character.raceID (Character.race c)) (saveRaces ctx)
-      j' = fromMaybe (Character.job c) $
-             find (\j -> Character.jobID j == Character.jobID (Character.job c)) (saveJobs ctx)
-  in c { Character.race = r', Character.job = j' }
-
-decodeJsonSave :: SaveContext -> LBS.ByteString -> Either String (World, Seed)
-decodeJsonSave ctx raw = do
+decodeWorldJson ctx raw = do
   val0 <- Aeson.eitherDecode raw
   val1 <- migrateSaveValue val0
   AesonT.parseEither (parseRoot ctx) val1

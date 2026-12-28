@@ -5,10 +5,6 @@ import PreludeL
 import System.Random (StdGen, mkStdGen)
 import qualified Data.Map as Map
 import qualified Data.IntMap.Strict as IntMap
-import Text.Read (readMaybe)
-import Data.List (isPrefixOf, isSuffixOf, dropWhileEnd, groupBy)
-import Data.Char (isSpace)
-import Data.Maybe (mapMaybe)
 
 import Data.Primitive
 import Data.Maze
@@ -188,87 +184,5 @@ defaultWorldOption = WorldOption {
     }
 
 type Seed = Int
-
--- | Parse legacy @### section ###@ save format into a ('World', 'Seed').
---   Retained read-only for backward-compatible migration in 'Data.SaveData';
---   all new saves use UTF-8 JSON via 'Data.SaveData.saveWorldJson'.
-buildWorld :: [String] -> Either String (World, Seed)
-buildWorld ls = do
-    let sections = parseSections ls
-    
-    rGenInt      <- readSection sections "randomGen"
-    guide        <- readSection sections "guideOn"
-    status       <- readSection sections "statusOn"
-    option       <- readSection sections "worldOption"
-    pParty       <- readSection sections "party"
-    pPlace       <- readSection sections "place"
-    pRoomBattled <- readSection sections "roomBattled"
-    pLight       <- readSection sections "partyLight"
-    pLight'      <- readSection sections "partyLight'"
-    pDelta       <- readSection sections "partyParamDelta"
-    pVisit       <- readSection sections "visitHitory"
-    pTavern      <- readSection sections "inTavernMember"
-    pMaze        <- readSection sections "inMazeMember"
-    pShop        <- readSection sections "shopItems"
-    pChars       <- readSection sections "allCharacters"
-    gTime        <- readSection sections "globalTime"
-    pFlags       <- readSection sections "eventFlags" :: Either String [Int]
-    pDebug       <- readSection sections "debugMode"
-    pItemComp    <- readSectionDefault sections "itemCompendium"  Map.empty
-    pEnemyComp   <- readSectionDefault sections "enemyCompendium" Map.empty
-
-    return (World {
-        randomGen       = mkStdGen rGenInt,
-        guideOn         = guide,
-        statusOn        = status,
-        worldOption     = option,
-        party           = pParty,
-        place           = pPlace,
-        roomBattled     = pRoomBattled,
-        partyLight      = pLight,
-        partyLight'     = pLight',
-        partyParamDelta = pDelta,
-        visitHitory     = pVisit,
-        inTavernMember  = pTavern,
-        inMazeMember    = pMaze,
-        shopItems       = pShop,
-        allCharacters   = pChars,
-        globalTime      = gTime,
-        itemCompendium  = pItemComp,
-        enemyCompendium = pEnemyComp,
-        eventFlags      = eventFlagsFromList pFlags,
-        debugMode       = pDebug,
-        debugMessage    = [],
-        backUpSlotInfo  = []  -- MEMO:this is auto created in playing.
-    }, rGenInt)
-
-parseSections :: [String] -> Map.Map String String
-parseSections ls = Map.fromList $ mapMaybe processGroup (groupBy (\_ b -> not $ isHeader b) ls)
-  where
-    isHeader :: String -> Bool
-    isHeader l = "### " `isPrefixOf` l && " ###" `isSuffixOf` l
-    processGroup :: [String] -> Maybe (String, String)
-    processGroup [] = Nothing
-    processGroup (header:content) =
-      if isHeader header then 
-        let sectionName = take (length header - 8) $ drop 4 header
-        in Just (sectionName, unlines content)
-      else Nothing
-
-readSection :: Read a => Map.Map String String -> String -> Either String a
-readSection sections key = do
-    contentStr <- Map.lookup key sections `orError` ("Save data corrupted: missing section " ++ key)
-    readMaybe (trim contentStr) `orError` ("Save data corrupted: cannot parse section " ++ key)
-  where
-    trim :: String -> String
-    trim = dropWhileEnd isSpace . dropWhile isSpace
-    orError :: Maybe a -> String -> Either String a
-    orError Nothing  msg = Left msg
-    orError (Just a) _   = Right a
-
-readSectionDefault :: Read a => Map.Map String String -> String -> a -> Either String a
-readSectionDefault sections key defVal = case Map.lookup key sections of
-    Nothing -> Right defVal
-    Just _  -> readSection sections key
 
 
