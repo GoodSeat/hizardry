@@ -17,7 +17,7 @@ import qualified Data.Aeson.Types as AesonT
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as LBS
 import Data.Char (toLower)
-import Data.List (isPrefixOf, isSuffixOf, sortOn)
+import Data.List (isPrefixOf, isSuffixOf, sortOn, stripPrefix)
 import qualified Data.Map as Map
 import Data.Maybe (fromMaybe)
 import qualified Data.Set as Set
@@ -27,7 +27,7 @@ import Text.Read (readMaybe)
 
 import Control.CUI (Craphic, clip, diff, fromTextsA, translate, xor)
 
-import Data.Formula (Formula, parse')
+import Data.Formula (Formula, formulaConst, formulaVars, parse', parseStrict)
 import Data.Primitive
 import Data.Maze
 import qualified Data.Characters as Chara
@@ -212,7 +212,7 @@ loadScenarioFromStore homeMachine store = do
               , initShopItems       = smShopItems scMeta
               , initAllCharacters   = initChars
               }
-            warns = validateScenarioData finalS initW
+            warns = validateScenarioData finalS initW ++ validateMazeDefs finalS sortedMazes
         return LoadedScenario
           { loadedScenario      = finalS
           , loadedInitWorld     = initW
@@ -232,19 +232,244 @@ loadScenarioFromStore homeMachine store = do
       return (if b then x:rs else rs)
 
 -- ==========================================================================
--- Validator (Checks Broken ID References for Scenario Authors & AI)
+-- Validator (Checks Formulas, Spell Constraints & ID References)
 -- ==========================================================================
+
+varsBaseChara :: Set.Set String
+varsBaseChara = Set.fromList
+  ["lv", "hp", "maxhp", "age", "exp", "gold", "marks", "rips", "pos"]
+
+varsChara :: Set.Set String
+varsChara = Set.union varsBaseChara $ Set.fromList
+  ["ac", "str", "iq", "pie", "vit", "agi", "luc"]
+
+varsSO :: Set.Set String
+varsSO = Set.union varsChara (Set.map ("o." ++) varsChara)
+
+varsPartyFixed :: Set.Set String
+varsPartyFixed = Set.fromList
+  ["partySize", "enemyCount", "floor", "partyLvSum", "enemyLvSum", "demoralized"]
+
+isEvfVar :: String -> Bool
+isEvfVar s = case stripPrefix "evf." s of
+  Just rest -> case readMaybe rest :: Maybe Int of
+    Just n  -> n >= 0 && n <= 99
+    Nothing -> False
+  Nothing -> False
+
+isPartyVar :: String -> Bool
+isPartyVar v = Set.member v varsPartyFixed || isEvfVar v
+
+checkFormulaVars :: String -> (String -> Bool) -> Formula -> [String]
+checkFormulaVars ctx isValid f =
+  [ ctx ++ " references unknown variable '" ++ v ++ "' in formula: " ++ show f
+  | v <- formulaVars f
+  , not (isValid v)
+  ]
+
+checkFormulaStr :: String -> (String -> Bool) -> String -> [String]
+checkFormulaStr ctx isValid raw = case parseStrict raw of
+  Left err -> [ctx ++ " has formula syntax error in \"" ++ raw ++ "\": " ++ show err]
+  Right f  -> checkFormulaVars ctx isValid f
+
+isOpponentTarget :: Spell.TargetType -> Bool
+isOpponentTarget Spell.OpponentSingle = True
+isOpponentTarget Spell.OpponentGroup  = True
+isOpponentTarget Spell.OpponentAll    = True
+isOpponentTarget _                    = False
+
+isAllyOrPartyTarget :: Spell.TargetType -> Bool
+isAllyOrPartyTarget = not . isOpponentTarget
+
+validateSpellEffectAndTarget :: String -> Spell.TargetType -> Spell.Effect -> [Spell.CastPlace] -> Map.Map GameEventID GE.Define -> [String]
+validateSpellEffectAndTarget ctx tgt eff places evDB = concat
+  [ case eff of
+      Spell.Damage f ->
+        [ ctx ++ " uses Damage effect with non-opponent target " ++ show tgt | not (isOpponentTarget tgt) ]
+        ++ [ ctx ++ " enables Damage spell in InCamp (unsupported)" | Spell.InCamp `elem` places ]
+        ++ checkFormulaVars (ctx ++ " Damage") (`Set.member` varsSO) f
+      Spell.Cure f _ ->
+        [ ctx ++ " uses Cure effect with opponent target " ++ show tgt | isOpponentTarget tgt ]
+        ++ checkFormulaVars (ctx ++ " Cure") (`Set.member` varsSO) f
+      Spell.Resurrection hpF resList ->
+        [ ctx ++ " uses Resurrection effect with opponent target " ++ show tgt | isOpponentTarget tgt ]
+        ++ checkFormulaVars (ctx ++ " Resurrection hp") (`Set.member` varsSO) hpF
+        ++ concatMap (\(_, p) -> checkFormulaVars (ctx ++ " Resurrection prob") (`Set.member` varsSO) p) resList
+      Spell.ChangeParam ad _ _ ->
+        concatMap (\(nm, f) -> checkFormulaVars (ctx ++ " ChangeParam." ++ nm) (`Set.member` varsSO) f)
+          [ ("str", adStrength ad), ("iq", adIq ad), ("pie", adPiety ad)
+          , ("vit", adVitality ad), ("agi", adAgility ad), ("luc", adLuck ad), ("ac", adAC ad)
+          ]
+      Spell.AddStatusError entries ->
+        [ ctx ++ " uses AddStatusError effect with non-opponent target " ++ show tgt | not (isOpponentTarget tgt) ]
+        ++ concatMap (\(_, p, _) -> checkFormulaVars (ctx ++ " AddStatusError prob") (`Set.member` varsSO) p) entries
+      Spell.IdentifyTrap f ->
+        [ ctx ++ " enables IdentifyTrap spell in InCamp (unsupported)" | Spell.InCamp `elem` places ]
+        ++ checkFormulaVars (ctx ++ " IdentifyTrap") (`Set.member` varsChara) f
+      Spell.Event gid ->
+        [ ctx ++ " references missing GameEventID #" ++ show (mazeEventID gid) | not (Map.member gid evDB) ]
+      Spell.AddLight _ _    -> []
+      Spell.CheckLocation _ -> []
+      Spell.MoveLocation _  -> []
+  ]
 
 validateScenarioData :: Scenario -> InitWorld -> [String]
 validateScenarioData s iw = concat
-  [ [ "Enemy #" ++ show (enemyID eid) ++ " references unknown fixed backEnemyID #" ++ show bid
-    | (eid, edef) <- Map.toList (enemies s)
-    , Enemy.withBackProb edef > 0
-    , Just bid <- [readMaybe (show (Enemy.backEnemyID edef)) :: Maybe Int]
-    , bid > 0
-    , not (Map.member (EnemyID bid) (enemies s))
-    ]
-  , [ "EventMap at " ++ show coord ++ " references missing GameEventID #" ++ show (mazeEventID gid)
+  [ -- 1. ScenarioFormulas syntax and variable validation
+    let sf = scenarioFormulas s
+    in concat
+         [ checkFormulaStr "ScenarioFormulas.invokeTrapInspectProb" (`Set.member` varsChara) (invokeTrapInspectProb sf)
+         , checkFormulaStr "ScenarioFormulas.invokeTrapDisarmProb"  (`Set.member` varsChara) (invokeTrapDisarmProb sf)
+         , checkFormulaStr "ScenarioFormulas.fleeSucceedProb"       isPartyVar               (fleeSucceedProb sf)
+         , checkFormulaStr "ScenarioFormulas.changeAlignmentProb"   (`Set.member` varsChara) (changeAlignmentProb sf)
+         ]
+
+  , -- 2. Races formula validation
+    concat
+      [ checkFormulaVars ("Race " ++ Chara.raceID r ++ " initialBonus") (const False) (Chara.initialBonus r)
+      | r <- racies s
+      ]
+
+  , -- 3. Jobs references and formula validation
+    concat
+      [ let ctx = "Job " ++ Chara.jobID j
+            varsMlv    = Set.insert "mlv" varsChara
+            varsItemLv = Set.insert "itemLv" varsSO
+            checkCmd (Chara.Dispell f)        = checkFormulaVars (ctx ++ " Dispell") (`Set.member` varsSO) f
+            checkCmd (Chara.EnableWhen c f)   = checkFormulaVars (ctx ++ " EnableWhen") (`Set.member` varsChara) f ++ checkCmd c
+            checkCmd _                        = []
+            bw = Chara.baseWeaponAttr j
+        in concat
+             [ [ ctx ++ " learningSpells references missing SpellID #" ++ show (spellId sid)
+               | (_, sids) <- Chara.learningSpells j
+               , sid <- sids
+               , not (Map.member sid (Engine.GameAuto.spells s))
+               ]
+             , concatMap (\(f, _) -> checkFormulaVars (ctx ++ " learningSpells") (`Set.member` varsChara) f) (Chara.learningSpells j)
+             , checkFormulaVars (ctx ++ " inspectTrapAbility") (`Set.member` varsChara) (Chara.inspectTrapAbility j)
+             , checkFormulaVars (ctx ++ " disarmTrapAbility")  (`Set.member` varsChara) (Chara.disarmTrapAbility j)
+             , checkFormulaVars (ctx ++ " hpFormula")          (`Set.member` varsChara) (Chara.hpFormula j)
+             , checkFormulaVars (ctx ++ " baseAC")             (`Set.member` varsBaseChara) (Chara.baseAC j)
+             , checkFormulaVars (ctx ++ " fightTryCount")      (`Set.member` varsSO) (Chara.fightTryCount j)
+             , checkFormulaVars (ctx ++ " fightHitBonus")      (`Set.member` varsSO) (Chara.fightHitBonus j)
+             , maybe [] (checkFormulaVars (ctx ++ " identifyItemChance") (`Set.member` varsItemLv)) (Chara.identifyItemChance j)
+             , concatMap (checkFormulaVars (ctx ++ " mpFormula.mage")   (`Set.member` varsMlv)) (fst (Chara.mpFormula j))
+             , concatMap (checkFormulaVars (ctx ++ " mpFormula.priest") (`Set.member` varsMlv)) (snd (Chara.mpFormula j))
+             , checkFormulaVars (ctx ++ " baseWeapon.damage") (`Set.member` varsSO) (Item.damage bw)
+             , concatMap (\(p, _, _) -> checkFormulaVars (ctx ++ " baseWeapon.addStatusErrors") (`Set.member` varsSO) p) (Item.addStatusErrors bw)
+             , concatMap checkCmd (Chara.enableBattleCommands j)
+             ]
+      | j <- jobs s
+      ]
+
+  , -- 4. Spells level, effect x target, enableIn, Event ref, and formulas
+    concat
+      [ let ctx = "Spell #" ++ show (spellId sid) ++ " (" ++ Spell.name sp ++ ")"
+        in [ ctx ++ " has invalid level " ++ show (Spell.lv sp) ++ " (must be 1..7)"
+           | Spell.lv sp < 1 || Spell.lv sp > 7
+           ]
+           ++ validateSpellEffectAndTarget ctx (Spell.target sp) (Spell.effect sp) (Spell.enableIn sp) (mazeEvents s)
+      | (sid, sp) <- Map.toList (Engine.GameAuto.spells s)
+      ]
+
+  , -- 5. Items references and formulas
+    let jobIds = Set.fromList (map Chara.jobID (jobs s))
+        varsSOVal = Set.insert "value" varsSO
+        checkItemEff ctx Nothing = []
+        checkItemEff ctx (Just (eff, (_, brk))) =
+          (case eff of
+             Item.EqSpell sid ->
+               [ ctx ++ " references missing SpellID #" ++ show (spellId sid)
+               | not (Map.member sid (Engine.GameAuto.spells s))
+               ]
+             Item.Happens gid ->
+               [ ctx ++ " references missing GameEventID #" ++ show (mazeEventID gid)
+               | not (Map.member gid (mazeEvents s))
+               ])
+          ++ case brk of
+               Item.ChangeTo (ItemInf iid _) ->
+                 [ ctx ++ " ChangeTo references missing ItemID #" ++ show (itemId iid)
+                 | not (Map.member iid (Engine.GameAuto.items s))
+                 ]
+               Item.Lost -> []
+        checkUserType ctx (Item.Only js) =
+          [ ctx ++ " references unknown job '" ++ jid ++ "'" | jid <- js, not (Set.member jid jobIds) ]
+        checkUserType _ Item.All = []
+        checkBaseAttr ctx ba = concat
+          [ checkFormulaVars (ctx ++ " ac") (`Set.member` varsBaseChara) (Item.ac ba)
+          , checkFormulaVars (ctx ++ " st") (`Set.member` varsSO) (Item.st ba)
+          , checkFormulaVars (ctx ++ " at") (`Set.member` varsSO) (Item.at ba)
+          , concatMap (\(_, p) -> checkFormulaVars (ctx ++ " resistError") (`Set.member` varsSO) p) (Item.resistError ba)
+          , concatMap (\(_, f) -> checkFormulaVars (ctx ++ " vsEffectLabels") (`Set.member` varsSOVal) f) (Item.vsEffectLabels ba)
+          ]
+        checkEquipObj ctx Nothing = []
+        checkEquipObj ctx (Just eq) =
+          checkBaseAttr ctx (Item.equipBaseAttr eq)
+          ++ case eq of
+               Item.Weapon _ wa ->
+                 checkFormulaVars (ctx ++ " weapon.damage") (`Set.member` varsSO) (Item.damage wa)
+                 ++ concatMap (\(p, _, _) -> checkFormulaVars (ctx ++ " weapon.addStatusErrors") (`Set.member` varsSO) p) (Item.addStatusErrors wa)
+               _ -> []
+    in concat
+         [ let ctx = "Item #" ++ show (itemId iid)
+           in checkItemEff (ctx ++ " usingEffect") (Item.usingEffect idef)
+              ++ checkItemEff (ctx ++ " spEffect") (Item.spEffect idef)
+              ++ checkUserType (ctx ++ " enableToEquip") (Item.enableToEquip idef)
+              ++ checkUserType (ctx ++ " enableToUse")   (Item.enableToUse idef)
+              ++ checkEquipObj (ctx ++ " equip") (Item.equipType idef)
+         | (iid, idef) <- Map.toList (Engine.GameAuto.items s)
+         ]
+
+  , -- 6. Enemies references and formulas
+    let varsSOVal = Set.insert "value" varsSO
+        varsSONum = Set.insert "num" varsSO
+        checkAction ctx (Enemy.Fight _ dmg tgt ses) = concat
+          [ checkFormulaVars (ctx ++ " Fight.damage") (`Set.member` varsSO) dmg
+          , checkFormulaVars (ctx ++ " Fight.target") (const False) tgt
+          , concatMap (\(p, _, _) -> checkFormulaVars (ctx ++ " Fight.addStatusErrors") (`Set.member` varsSO) p) ses
+          ]
+        checkAction ctx (Enemy.Spelling f) =
+          checkFormulaVars (ctx ++ " Spelling.spellId") (const False) f
+          ++ [ ctx ++ " Spelling references missing SpellID #" ++ show sid
+             | Just sid <- [formulaConst f]
+             , not (Map.member (SpellID sid) (Engine.GameAuto.spells s))
+             ]
+        checkAction ctx (Enemy.Breath f _) =
+          checkFormulaVars (ctx ++ " Breath.damage") (`Set.member` varsSO) f
+        checkAction ctx (Enemy.CallBakup f) =
+          checkFormulaVars (ctx ++ " CallBakup.prob") (`Set.member` varsSONum) f
+        checkAction _ Enemy.Run = []
+    in concat
+         [ let ctx = "Enemy #" ++ show (enemyID eid)
+           in concat
+                [ [ ctx ++ " references unknown fixed backEnemyID #" ++ show bid
+                  | Enemy.withBackProb edef > 0
+                  , Just bid <- [formulaConst (Enemy.backEnemyID edef)]
+                  , bid > 0
+                  , not (Map.member (EnemyID bid) (enemies s))
+                  ]
+                , checkFormulaVars (ctx ++ " hpFormula")        (const False) (Enemy.hpFormula edef)
+                , checkFormulaVars (ctx ++ " numOfOccurrences") (const False) (Enemy.numOfOccurrences edef)
+                , checkFormulaVars (ctx ++ " dropGold")         (const False) (Enemy.dropGold edef)
+                , checkFormulaVars (ctx ++ " backEnemyID")      (const False) (Enemy.backEnemyID edef)
+                , concatMap (\(_, p) -> checkFormulaVars (ctx ++ " resistError") (`Set.member` varsSO) p) (Enemy.resistError edef)
+                , concatMap (\(_, f) -> checkFormulaVars (ctx ++ " vsEffectLabels") (`Set.member` varsSOVal) f) (Enemy.vsEffectLabels edef)
+                , concat
+                    [ checkFormulaVars (ctx ++ " dropItem") (const False) f
+                      ++ [ ctx ++ " dropItem references missing ItemID #" ++ show iid
+                         | prob > 0
+                         , Just iid <- [formulaConst f]
+                         , not (Map.member (ItemID iid) (Engine.GameAuto.items s))
+                         ]
+                    | (prob, f) <- Enemy.dropItem edef
+                    ]
+                , concatMap (checkAction ctx) (Enemy.actions edef)
+                ]
+         | (eid, edef) <- Map.toList (enemies s)
+         ]
+
+  , -- 7. Event map hooks & recursive GameEvent validation
+    [ "EventMap at " ++ show coord ++ " references missing GameEventID #" ++ show (mazeEventID gid)
     | (coord, gid) <- Map.toList (eventMap s)
     , not (Map.member gid (mazeEvents s))
     ]
@@ -260,20 +485,143 @@ validateScenarioData s iw = concat
     | Just gid <- [castleReturnEvent s]
     , not (Map.member gid (mazeEvents s))
     ]
-  , [ "Initial tavern/party references missing CharacterID #" ++ show (characterId cid)
-    | cid <- initParty iw ++ initInTavernMember iw
+  , let jobIds = Set.fromList (map Chara.jobID (jobs s))
+        checkCond ctx (GE.PartyHasItem iid _) =
+          [ ctx ++ " PartyHasItem references missing ItemID #" ++ show (itemId iid)
+          | not (Map.member iid (Engine.GameAuto.items s))
+          ]
+        checkCond ctx (GE.LeaderKnowSpell sid) =
+          [ ctx ++ " LeaderKnowSpell references missing SpellID #" ++ show (spellId sid)
+          | not (Map.member sid (Engine.GameAuto.spells s))
+          ]
+        checkCond ctx (GE.AnyOneKnowSpell sid) =
+          [ ctx ++ " AnyOneKnowSpell references missing SpellID #" ++ show (spellId sid)
+          | not (Map.member sid (Engine.GameAuto.spells s))
+          ]
+        checkCond ctx (GE.LeaderIsJobOf js) =
+          [ ctx ++ " LeaderIsJobOf references unknown job '" ++ jid ++ "'" | jid <- js, not (Set.member jid jobIds) ]
+        checkCond ctx (GE.AnyOneIsJobOf js) =
+          [ ctx ++ " AnyOneIsJobOf references unknown job '" ++ jid ++ "'" | jid <- js, not (Set.member jid jobIds) ]
+        checkCond ctx (GE.FormulaCheckParty f)  = checkFormulaVars (ctx ++ " FormulaCheckParty")  isPartyVar f
+        checkCond ctx (GE.FormulaCheckLeader f) = checkFormulaVars (ctx ++ " FormulaCheckLeader") (`Set.member` varsChara) f
+        checkCond ctx (GE.And cs) = concatMap (checkCond ctx) cs
+        checkCond ctx (GE.Or  cs) = concatMap (checkCond ctx) cs
+        checkCond _   _           = []
+
+        checkEv ctx ev = case ev of
+          GE.Select _ _ bs          -> concatMap (checkEv ctx . snd) bs
+          GE.Ask _ _ bs             -> concatMap (checkEv ctx . snd) bs
+          GE.SelectC _ _ _ bs       -> concatMap (checkEv ctx . snd) bs
+          GE.AskC _ _ _ bs          -> concatMap (checkEv ctx . snd) bs
+          GE.SelectT _ _ _ bs       -> concatMap (checkEv ctx . snd) bs
+          GE.AskT _ _ _ bs          -> concatMap (checkEv ctx . snd) bs
+          GE.SelectRandom _ _ _ bs  -> concatMap (checkEv ctx . snd) bs
+          GE.SelectItem _ _ bs      -> concatMap (\(mf, sub) ->
+              maybe [] (\f -> checkFormulaVars (ctx ++ " SelectItem") (`Set.member` varsChara) f
+                ++ [ ctx ++ " SelectItem references missing ItemID #" ++ show iid
+                   | Just iid <- [formulaConst f], not (Map.member (ItemID iid) (Engine.GameAuto.items s))
+                   ]) mf
+              ++ checkEv ctx sub) bs
+          GE.Switch cases           -> concatMap (\(c, sub) -> checkCond ctx c ++ checkEv ctx sub) cases
+          GE.GetItem _ f _ subs     -> checkFormulaVars (ctx ++ " GetItem") (`Set.member` varsChara) f
+            ++ [ ctx ++ " GetItem references missing ItemID #" ++ show iid
+               | Just iid <- [formulaConst f], not (Map.member (ItemID iid) (Engine.GameAuto.items s))
+               ]
+            ++ concatMap (checkEv ctx) subs
+          GE.LostItem _ f subs      -> checkFormulaVars (ctx ++ " LostItem") (`Set.member` varsChara) f
+            ++ [ ctx ++ " LostItem references missing ItemID #" ++ show iid
+               | Just iid <- [formulaConst f], not (Map.member (ItemID iid) (Engine.GameAuto.items s))
+               ]
+            ++ concatMap (checkEv ctx) subs
+          GE.GetGold _ f            -> checkFormulaVars (ctx ++ " GetGold") (`Set.member` varsChara) f
+          GE.LostGold _ f subs      -> checkFormulaVars (ctx ++ " LostGold") (`Set.member` varsChara) f ++ concatMap (checkEv ctx) subs
+          GE.SetGold _ f            -> checkFormulaVars (ctx ++ " SetGold") (`Set.member` varsChara) f
+          GE.ChangeHP _ f           -> checkFormulaVars (ctx ++ " ChangeHP") (`Set.member` varsChara) f
+          GE.ChangeMP _ _ _ f       -> checkFormulaVars (ctx ++ " ChangeMP") (`Set.member` varsChara) f
+          GE.ChangeLevel _ f        -> checkFormulaVars (ctx ++ " ChangeLevel") (`Set.member` varsChara) f
+          GE.ChangeJob _ jid        -> [ ctx ++ " ChangeJob references unknown job '" ++ jid ++ "'" | not (Set.member jid jobIds) ]
+          GE.LearningSpell _ f      -> checkFormulaVars (ctx ++ " LearningSpell") (`Set.member` varsChara) f
+            ++ [ ctx ++ " LearningSpell references missing SpellID #" ++ show sid
+               | Just sid <- [formulaConst f], not (Map.member (SpellID sid) (Engine.GameAuto.spells s))
+               ]
+          GE.ForgetSpell _ sid      ->
+            [ ctx ++ " ForgetSpell references missing SpellID #" ++ show (spellId sid)
+            | not (Map.member sid (Engine.GameAuto.spells s))
+            ]
+          GE.ChangeEventFlag idx f  ->
+            [ ctx ++ " ChangeEventFlag has negative flag index " ++ show idx | idx < 0 ]
+            ++ checkFormulaVars (ctx ++ " ChangeEventFlag") isPartyVar f
+          GE.StartBattle f onW onR  -> checkFormulaVars (ctx ++ " StartBattle") isPartyVar f
+            ++ [ ctx ++ " StartBattle references missing EnemyID #" ++ show eid
+               | Just eid <- [formulaConst f], not (Map.member (EnemyID eid) (enemies s))
+               ]
+            ++ checkEv ctx onW ++ checkEv ctx onR
+          GE.AsSpell sid            ->
+            [ ctx ++ " AsSpell references missing SpellID #" ++ show (spellId sid)
+            | not (Map.member sid (Engine.GameAuto.spells s))
+            ]
+          GE.ApplySpellEffect t eff -> validateSpellEffectAndTarget (ctx ++ " ApplySpellEffect") t eff [] (mazeEvents s)
+          GE.Reference refGid       ->
+            [ ctx ++ " Reference points to missing GameEventID #" ++ show (mazeEventID refGid)
+            | not (Map.member refGid (mazeEvents s))
+            ]
+          GE.Events subs            -> concatMap (checkEv ctx) subs
+          _                         -> []
+    in concat
+         [ checkEv ("GameEvent #" ++ show (mazeEventID gid)) edef
+         | (gid, edef) <- Map.toList (mazeEvents s)
+         ]
+
+  , -- 8. InitWorld references
+    [ "Initial tavern/party/maze references missing CharacterID #" ++ show (characterId cid)
+    | cid <- initParty iw ++ initInTavernMember iw ++ map fst (initInMazeMember iw)
     , not (Map.member cid (initAllCharacters iw))
     ]
   , [ "Shop references missing ItemID #" ++ show (itemId iid)
     | iid <- Map.keys (initShopItems iw)
     , not (Map.member iid (Engine.GameAuto.items s))
     ]
-  , [ "Job " ++ Chara.jobID j ++ " learningSpells references missing SpellID #" ++ show (spellId sid)
-    | j <- jobs s
-    , (_, sids) <- Chara.learningSpells j
-    , sid <- sids
-    , not (Map.member sid (Engine.GameAuto.spells s))
-    ]
+  , concat
+      [ [ "Initial Character #" ++ show (characterId cid) ++ " owns missing ItemID #" ++ show (itemId (itemID inf))
+        | inf <- Chara.items ch
+        , not (Map.member (itemID inf) (Engine.GameAuto.items s))
+        ]
+        ++ [ "Initial Character #" ++ show (characterId cid) ++ " knows missing SpellID #" ++ show (spellId sid)
+           | sid <- Chara.spells ch
+           , not (Map.member sid (Engine.GameAuto.spells s))
+           ]
+      | (cid, ch) <- Map.toList (initAllCharacters iw)
+      ]
+  ]
+
+validateMazeDefs :: Scenario -> [MazeDef] -> [String]
+validateMazeDefs s mds = concat
+  [ let ctx = "Maze z=" ++ show (mdZ md)
+    in concat
+         [ [ ctx ++ " encounter references missing EnemyID #" ++ show (enemyID eid)
+           | er <- mdEncounters md
+           , eid <- erEnemies er
+           , not (Map.member eid (enemies s))
+           ]
+         , [ ctx ++ " encounter has prob > 0 but empty enemies list"
+           | er <- mdEncounters md
+           , erProb er > 0 && null (erEnemies er)
+           ]
+         , [ ctx ++ " roomBattle at (" ++ show (rbX rb) ++ "," ++ show (rbY rb) ++ ") references missing EnemyID #" ++ show (enemyID eid)
+           | rb <- mdRoomBattles md
+           , eid <- rbEnemies rb
+           , not (Map.member eid (enemies s))
+           ]
+         , [ ctx ++ " roomBattle at (" ++ show (rbX rb) ++ "," ++ show (rbY rb) ++ ") has prob > 0 but empty enemies list"
+           | rb <- mdRoomBattles md
+           , rbProb rb > 0 && null (rbEnemies rb)
+           ]
+         , [ ctx ++ " flagPatch has negative flagIndex " ++ show (fpFlagIndex fp)
+           | fp <- mdFlagPatches md
+           , fpFlagIndex fp < 0
+           ]
+         ]
+  | md <- mds
   ]
 
 -- ==========================================================================
@@ -434,8 +782,10 @@ parseLangList :: Aeson.Value -> AesonT.Parser (LanguageSet [String])
 parseLangList = Aeson.withObject "LanguageSetList" $ \o ->
   EnJp <$> (o .:? "en" .!= []) <*> (o .:? "jp" .!= [])
 
-parseFormula :: String -> Formula
-parseFormula = parse'
+parseFormulaP :: String -> AesonT.Parser Formula
+parseFormulaP s = case parseStrict s of
+  Right f  -> pure f
+  Left err -> fail ("Invalid formula \"" ++ s ++ "\": " ++ show err)
 
 parseParam :: Aeson.Value -> AesonT.Parser Parameter
 parseParam = Aeson.withObject "Parameter" $ \o ->
@@ -446,13 +796,13 @@ parseParam = Aeson.withObject "Parameter" $ \o ->
 parseAdParam :: Aeson.Value -> AesonT.Parser AdParam
 parseAdParam = Aeson.withObject "AdParam" $ \o ->
   AdParam
-    <$> (parseFormula <$> (o .:? "str" .!= "0"))
-    <*> (parseFormula <$> (o .:? "iq"  .!= "0"))
-    <*> (parseFormula <$> (o .:? "pie" .!= "0"))
-    <*> (parseFormula <$> (o .:? "vit" .!= "0"))
-    <*> (parseFormula <$> (o .:? "agi" .!= "0"))
-    <*> (parseFormula <$> (o .:? "luk" .!= "0"))
-    <*> (parseFormula <$> (o .:? "ac"  .!= "0"))
+    <$> (o .:? "str" .!= "0" >>= parseFormulaP)
+    <*> (o .:? "iq"  .!= "0" >>= parseFormulaP)
+    <*> (o .:? "pie" .!= "0" >>= parseFormulaP)
+    <*> (o .:? "vit" .!= "0" >>= parseFormulaP)
+    <*> (o .:? "agi" .!= "0" >>= parseFormulaP)
+    <*> (o .:? "luk" .!= "0" >>= parseFormulaP)
+    <*> (o .:? "ac"  .!= "0" >>= parseFormulaP)
     <*> (o .:? "name" .!= "")
 
 parseTerm :: Aeson.Value -> AesonT.Parser Term
@@ -561,7 +911,7 @@ parseRace = Aeson.withObject "Race" $ \o ->
     <*> (o .: "name" >>= parseLang)
     <*> (o .: "initialParam" >>= parseParam)
     <*> (o .: "maxParam"     >>= parseParam)
-    <*> (parseFormula <$> (o .:? "initialBonus" .!= "1d6"))
+    <*> (o .:? "initialBonus" .!= "1d6" >>= parseFormulaP)
 
 parseJob :: Aeson.Value -> AesonT.Parser Chara.Job
 parseJob = Aeson.withObject "Job" $ \o -> do
@@ -571,18 +921,18 @@ parseJob = Aeson.withObject "Job" $ \o -> do
   aligns  <- mapM (\s -> maybe (fail ("Bad alignment: " ++ s)) pure (readMaybe s)) alStrs
   cmdRaw  <- o .:? "battleCommands" .!= []
   cmds    <- mapM parseBattleCommand cmdRaw
-  insp    <- parseFormula <$> (o .:? "inspectTrapAbility" .!= "agi")
-  disarm  <- parseFormula <$> (o .:? "disarmTrapAbility"  .!= "agi")
+  insp    <- o .:? "inspectTrapAbility" .!= "agi" >>= parseFormulaP
+  disarm  <- o .:? "disarmTrapAbility"  .!= "agi" >>= parseFormulaP
   needP   <- o .:? "needParam" >>= maybe (pure emptyParam) parseParam
   baseW   <- o .:? "baseWeapon" >>= maybe (pure defaultBaseWeapon) parseWeaponAttr
-  ftc     <- parseFormula <$> (o .:? "fightTryCount" .!= "1")
-  fhb     <- parseFormula <$> (o .:? "fightHitBonus" .!= "lv/5")
-  bac     <- parseFormula <$> (o .:? "baseAC"        .!= "10")
-  idCh    <- fmap parseFormula <$> (o .:? "identifyItemChance")
+  ftc     <- o .:? "fightTryCount" .!= "1"    >>= parseFormulaP
+  fhb     <- o .:? "fightHitBonus" .!= "lv/5" >>= parseFormulaP
+  bac     <- o .:? "baseAC"        .!= "10"   >>= parseFormulaP
+  idCh    <- o .:? "identifyItemChance" >>= mapM parseFormulaP
   exps    <- o .: "lvupExps"
-  hpf     <- parseFormula <$> (o .: "hpFormula")
-  mpM     <- map parseFormula <$> (o .:? "mpMage"   .!= [])
-  mpP     <- map parseFormula <$> (o .:? "mpPriest" .!= [])
+  hpf     <- o .: "hpFormula" >>= parseFormulaP
+  mpM     <- o .:? "mpMage"   .!= [] >>= mapM parseFormulaP
+  mpP     <- o .:? "mpPriest" .!= [] >>= mapM parseFormulaP
   learnR  <- o .:? "learningSpells" .!= []
   learns  <- mapM parseLearning learnR
   pure Chara.Job
@@ -596,9 +946,9 @@ parseJob = Aeson.withObject "Job" $ \o -> do
     , Chara.learningSpells = learns
     }
   where
-    defaultBaseWeapon = Item.WeaponAttr [L1, L2] [] (parseFormula "1d2") [] [] [] (EnJp [] []) Item.ToSingle
+    defaultBaseWeapon = Item.WeaponAttr [L1, L2] [] (parse' "1d2") [] [] [] (EnJp [] []) Item.ToSingle
     parseLearning = Aeson.withObject "LearningSpell" $ \lo ->
-      (,) <$> (parseFormula <$> (lo .: "formula")) <*> (map SpellID <$> (lo .: "spells"))
+      (,) <$> (lo .: "formula" >>= parseFormulaP) <*> (map SpellID <$> (lo .: "spells"))
 
 parseBattleCommand :: Aeson.Value -> AesonT.Parser Chara.BattleCommand
 parseBattleCommand (Aeson.String "Fight")   = pure Chara.Fight
@@ -611,8 +961,8 @@ parseBattleCommand (Aeson.String "UseItem") = pure Chara.UseItem
 parseBattleCommand v = Aeson.withObject "BattleCommand" (\o -> do
   k <- o .: "kind"
   case (k :: String) of
-    "Dispell"    -> Chara.Dispell . parseFormula <$> (o .: "formula")
-    "EnableWhen" -> Chara.EnableWhen <$> (o .: "cmd" >>= parseBattleCommand) <*> (parseFormula <$> (o .: "when"))
+    "Dispell"    -> Chara.Dispell <$> (o .: "formula" >>= parseFormulaP)
+    "EnableWhen" -> Chara.EnableWhen <$> (o .: "cmd" >>= parseBattleCommand) <*> (o .: "when" >>= parseFormulaP)
     other        -> fail ("Unknown BattleCommand: " ++ other)) v
 
 -- ==========================================================================
@@ -644,13 +994,13 @@ parseSpellEffect :: Aeson.Value -> AesonT.Parser Spell.Effect
 parseSpellEffect = Aeson.withObject "SpellEffect" $ \o -> do
   k <- o .: "kind"
   case (k :: String) of
-    "Damage"        -> Spell.Damage . parseFormula <$> (o .: "formula")
-    "Cure"          -> Spell.Cure <$> (parseFormula <$> (o .:? "formula" .!= "0"))
+    "Damage"        -> Spell.Damage <$> (o .: "formula" >>= parseFormulaP)
+    "Cure"          -> Spell.Cure <$> (o .:? "formula" .!= "0" >>= parseFormulaP)
                                   <*> (o .:? "cureStatuses" .!= [] >>= mapM parseStatusError)
     "Resurrection"  -> Spell.Resurrection
-                         <$> (parseFormula <$> (o .:? "formula" .!= "1"))
+                         <$> (o .:? "formula" .!= "1" >>= parseFormulaP)
                          <*> (o .:? "targets" .!= [] >>= mapM (Aeson.withObject "ResT" $ \ro ->
-                               (,) <$> (ro .: "status" >>= parseStatusError) <*> (parseFormula <$> (ro .: "prob"))))
+                               (,) <$> (ro .: "status" >>= parseStatusError) <*> (ro .: "prob" >>= parseFormulaP)))
     "ChangeParam"   -> Spell.ChangeParam
                          <$> (o .: "adParam" >>= parseAdParam)
                          <*> (o .: "term"    >>= parseTerm)
@@ -658,7 +1008,7 @@ parseSpellEffect = Aeson.withObject "SpellEffect" $ \o -> do
     "AddStatusError" -> Spell.AddStatusError
                           <$> (o .: "entries" >>= mapM (Aeson.withObject "AddSE" $ \so ->
                                 (,,) <$> (so .: "status" >>= parseStatusError)
-                                     <*> (parseFormula <$> (so .: "prob"))
+                                     <*> (so .: "prob" >>= parseFormulaP)
                                      <*> (so .:? "message" >>= maybe (pure (EnJp "" "")) parseLang)))
     "AddLight"      -> Spell.AddLight <$> (o .: "time") <*> (o .:? "super" .!= False)
     "CheckLocation" -> do
@@ -667,7 +1017,7 @@ parseSpellEffect = Aeson.withObject "SpellEffect" $ \o -> do
     "MoveLocation"  -> do
       m <- o .:? "mode" .!= ("ViewMap" :: String)
       Spell.MoveLocation <$> maybe (fail ("Bad CheckLocationType: " ++ m)) pure (readMaybe m)
-    "IdentifyTrap"  -> Spell.IdentifyTrap . parseFormula <$> (o .: "formula")
+    "IdentifyTrap"  -> Spell.IdentifyTrap <$> (o .: "formula" >>= parseFormulaP)
     "Event"         -> Spell.Event . GameEventID <$> (o .: "eventId")
     other           -> fail ("Unknown Spell.Effect kind: " ++ other)
 
@@ -745,9 +1095,9 @@ parseEquipObject = Aeson.withObject "EquipObject" $ \o -> do
 parseEquipBaseAttr :: Aeson.Value -> AesonT.Parser Item.EquipBaseAttr
 parseEquipBaseAttr = Aeson.withObject "EquipBaseAttr" $ \o ->
   Item.EquipBaseAttr
-    <$> (parseFormula <$> (o .:? "ac" .!= "0"))
-    <*> (parseFormula <$> (o .:? "st" .!= "0"))
-    <*> (parseFormula <$> (o .:? "at" .!= "0"))
+    <$> (o .:? "ac" .!= "0" >>= parseFormulaP)
+    <*> (o .:? "st" .!= "0" >>= parseFormulaP)
+    <*> (o .:? "at" .!= "0" >>= parseFormulaP)
     <*> (map EnemyLabel <$> (o .:? "resistLabels" .!= []))
     <*> (o .:? "resistError"    .!= [] >>= mapM parseResistError)
     <*> (o .:? "vsEffectLabels" .!= [] >>= mapM parseVsEffect)
@@ -756,7 +1106,7 @@ parseWeaponAttr :: Aeson.Value -> AesonT.Parser Item.WeaponAttr
 parseWeaponAttr = Aeson.withObject "WeaponAttr" $ \o -> do
   tf   <- o .:? "targetF" .!= ["L1", "L2"] >>= mapM parseEnemyLine
   tb   <- o .:? "targetB" .!= []           >>= mapM parseEnemyLine
-  dmg  <- parseFormula <$> (o .:? "damage" .!= "1d4")
+  dmg  <- o .:? "damage" .!= "1d4" >>= parseFormulaP
   dbl  <- map EnemyLabel  <$> (o .:? "doubleLabels" .!= [])
   atr  <- map EffectLabel <$> (o .:? "attrLabels"   .!= [])
   ase  <- o .:? "addStatusErrors" .!= [] >>= mapM parseAddStatusError
@@ -767,15 +1117,15 @@ parseWeaponAttr = Aeson.withObject "WeaponAttr" $ \o -> do
 
 parseResistError :: Aeson.Value -> AesonT.Parser (StatusError, Formula)
 parseResistError = Aeson.withObject "ResistError" $ \o ->
-  (,) <$> (o .: "status" >>= parseStatusError) <*> (parseFormula <$> (o .: "prob"))
+  (,) <$> (o .: "status" >>= parseStatusError) <*> (o .: "prob" >>= parseFormulaP)
 
 parseVsEffect :: Aeson.Value -> AesonT.Parser (EffectLabel, Formula)
 parseVsEffect = Aeson.withObject "VsEffect" $ \o ->
-  (,) <$> (EffectLabel <$> (o .: "label")) <*> (parseFormula <$> (o .: "formula"))
+  (,) <$> (EffectLabel <$> (o .: "label")) <*> (o .: "formula" >>= parseFormulaP)
 
 parseAddStatusError :: Aeson.Value -> AesonT.Parser (Formula, StatusError, [EffectLabel])
 parseAddStatusError = Aeson.withObject "AddStatusError" $ \o ->
-  (,,) <$> (parseFormula <$> (o .: "prob"))
+  (,,) <$> (o .: "prob" >>= parseFormulaP)
        <*> (o .: "status" >>= parseStatusError)
        <*> (map EffectLabel <$> (o .:? "labels" .!= []))
 
@@ -792,12 +1142,12 @@ parseEnemyDB = Aeson.withArray "Enemies" $ \arr -> do
     pic   <- o .:? "pic"              >>= maybe (pure Null) parsePictureInf
     upic  <- o .:? "picUndetermined"  >>= maybe (pure Null) parsePictureInf
     elv   <- o .:? "lv"               .!= 1
-    hpf   <- parseFormula <$> (o .:? "hpFormula" .!= "1d4")
+    hpf   <- o .:? "hpFormula" .!= "1d4" >>= parseFormulaP
     epar  <- o .:? "param"            >>= maybe (pure (Enemy.param Enemy.emptyDefine)) parseParam
     eac   <- o .:? "ac"               .!= 10
     eexp  <- o .:? "exp"              .!= 10
     frp   <- o .:? "friendlyProb"     .!= 0
-    occ   <- parseFormula <$> (o .:? "numOfOccurrences" .!= "1")
+    occ   <- o .:? "numOfOccurrences" .!= "1" >>= parseFormulaP
     hpt   <- o .:? "healPerTurn"      .!= 0
     mfp   <- o .:? "moveFrontProb"    .!= 0
     resE  <- o .:? "resistError"      .!= [] >>= mapM parseResistError
@@ -805,10 +1155,10 @@ parseEnemyDB = Aeson.withArray "Enemies" $ \arr -> do
     atrs  <- map EnemyLabel <$> (o .:? "attrLabels" .!= [])
     acts  <- o .:? "actions"          .!= [] >>= mapM parseEnemyAction
     drops <- o .:? "dropItem"         .!= [] >>= mapM (Aeson.withObject "Drop" $ \do' ->
-               (,) <$> (do' .: "prob") <*> (parseFormula <$> (do' .: "itemId")))
-    gold  <- parseFormula <$> (o .:? "dropGold" .!= "0")
+               (,) <$> (do' .: "prob") <*> (do' .: "itemId" >>= parseFormulaP))
+    gold  <- o .:? "dropGold" .!= "0" >>= parseFormulaP
     wbp   <- o .:? "withBackProb"     .!= 0
-    bid   <- parseFormula <$> (o .:? "backEnemyID" .!= "0")
+    bid   <- o .:? "backEnemyID" .!= "0" >>= parseFormulaP
     enRun <- o .:? "enableRun"        .!= True
     bgm   <- o .:? "enemyBGM"
     pure (eid, Enemy.emptyDefine
@@ -832,13 +1182,13 @@ parseEnemyAction v = Aeson.withObject "EnemyAction" (\o -> do
   case (k :: String) of
     "Fight"     -> Enemy.Fight
                      <$> (o .:? "count"  .!= 1)
-                     <*> (parseFormula <$> (o .: "damage"))
-                     <*> (parseFormula <$> (o .:? "target" .!= "1d3"))
+                     <*> (o .: "damage" >>= parseFormulaP)
+                     <*> (o .:? "target" .!= "1d3" >>= parseFormulaP)
                      <*> (o .:? "addStatusErrors" .!= [] >>= mapM parseAddStatusError)
-    "Spelling"  -> Enemy.Spelling  . parseFormula <$> (o .: "spellId")
-    "Breath"    -> Enemy.Breath    <$> (parseFormula <$> (o .: "damage"))
+    "Spelling"  -> Enemy.Spelling  <$> (o .: "spellId" >>= parseFormulaP)
+    "Breath"    -> Enemy.Breath    <$> (o .: "damage"  >>= parseFormulaP)
                                    <*> (map EffectLabel <$> (o .:? "labels" .!= []))
-    "CallBakup" -> Enemy.CallBakup . parseFormula <$> (o .: "prob")
+    "CallBakup" -> Enemy.CallBakup <$> (o .: "prob"    >>= parseFormulaP)
     "Run"       -> pure Enemy.Run
     other       -> fail ("Unknown Enemy.Action: " ++ other)) v
 
@@ -893,29 +1243,29 @@ parseGameEvent = Aeson.withObject "GameEvent" $ \o -> do
     "SelectRandom"    -> GE.SelectRandom <$> (o .: "count") <*> (o .: "text" >>= parseLang) <*> (o .:? "pic" >>= mapM parsePictureInf) <*> (o .: "choices" >>= mapM parseRandomChoice)
     "Switch"          -> GE.Switch <$> (o .: "cases" >>= mapM parseSwitchCase)
     "GetItem"         -> GE.GetItem <$> (o .:? "target" .!= "Leader" >>= parseTargetType)
-                                    <*> (parseFormula <$> (o .: "itemId"))
+                                    <*> (o .: "itemId" >>= parseFormulaP)
                                     <*> (o .:? "identified" .!= True)
                                     <*> (o .:? "onResult" .!= [] >>= mapM parseGameEvent)
     "LostItem"        -> GE.LostItem <$> (o .:? "target" .!= "Leader" >>= parseTargetType)
-                                     <*> (parseFormula <$> (o .: "itemId"))
+                                     <*> (o .: "itemId" >>= parseFormulaP)
                                      <*> (o .:? "onResult" .!= [] >>= mapM parseGameEvent)
     "StripItems"      -> GE.StripItems <$> (o .:? "target" .!= "All" >>= parseTargetType)
                                        <*> (o .:? "includeDead" .!= False)
-    "GetGold"         -> GE.GetGold  <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (parseFormula <$> (o .: "amount"))
-    "LostGold"        -> GE.LostGold <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (parseFormula <$> (o .: "amount")) <*> (o .:? "onResult" .!= [] >>= mapM parseGameEvent)
-    "SetGold"         -> GE.SetGold  <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (parseFormula <$> (o .: "amount"))
-    "ChangeHP"        -> GE.ChangeHP <$> (o .:? "target" .!= "All"    >>= parseTargetType) <*> (parseFormula <$> (o .: "amount"))
+    "GetGold"         -> GE.GetGold  <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (o .: "amount" >>= parseFormulaP)
+    "LostGold"        -> GE.LostGold <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (o .: "amount" >>= parseFormulaP) <*> (o .:? "onResult" .!= [] >>= mapM parseGameEvent)
+    "SetGold"         -> GE.SetGold  <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (o .: "amount" >>= parseFormulaP)
+    "ChangeHP"        -> GE.ChangeHP <$> (o .:? "target" .!= "All"    >>= parseTargetType) <*> (o .: "amount" >>= parseFormulaP)
     "ChangeMP"        -> GE.ChangeMP <$> (o .:? "target" .!= "All"    >>= parseTargetType)
                                      <*> (o .: "spellKind" >>= parseSpellKind)
                                      <*> (o .: "levels")
-                                     <*> (parseFormula <$> (o .: "amount"))
-    "ChangeLevel"     -> GE.ChangeLevel <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (parseFormula <$> (o .: "delta"))
+                                     <*> (o .: "amount" >>= parseFormulaP)
+    "ChangeLevel"     -> GE.ChangeLevel <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (o .: "delta" >>= parseFormulaP)
     "ChangeJob"       -> GE.ChangeJob   <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (o .: "jobId")
-    "LearningSpell"   -> GE.LearningSpell <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (parseFormula <$> (o .: "spellId"))
+    "LearningSpell"   -> GE.LearningSpell <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (o .: "spellId" >>= parseFormulaP)
     "ForgetSpell"     -> GE.ForgetSpell   <$> (o .:? "target" .!= "Leader" >>= parseTargetType) <*> (SpellID <$> (o .: "spellId"))
     "GiveTitle"       -> GE.GiveTitle     <$> (o .:? "target" .!= "All"    >>= parseTargetType) <*> (o .: "title" >>= parseLang)
     "RemoveTitle"     -> GE.RemoveTitle   <$> (o .:? "target" .!= "All"    >>= parseTargetType) <*> (o .: "title" >>= parseLang)
-    "ChangeEventFlag" -> GE.ChangeEventFlag <$> (o .: "index") <*> (parseFormula <$> (o .: "value"))
+    "ChangeEventFlag" -> GE.ChangeEventFlag <$> (o .: "index") <*> (o .: "value" >>= parseFormulaP)
     "ChangeLeader"    -> do
       ps <- o .: "pos"
       case (ps :: String) of
@@ -926,7 +1276,7 @@ parseGameEvent = Aeson.withObject "GameEvent" $ \o -> do
         "B5" -> pure (GE.ChangeLeader B5)
         "B6" -> pure (GE.ChangeLeader B6)
         _    -> fail ("Bad PartyPos: " ++ ps)
-    "StartBattle"     -> GE.StartBattle <$> (parseFormula <$> (o .: "enemyId"))
+    "StartBattle"     -> GE.StartBattle <$> (o .: "enemyId" >>= parseFormulaP)
                                         <*> (o .:? "onWin" >>= maybe (pure GE.End) parseGameEvent)
                                         <*> (o .:? "onRun" >>= maybe (pure GE.End) parseGameEvent)
     "DismissEnemies"  -> GE.DismissEnemies <$> (o .:? "withRewards" .!= False)
@@ -951,7 +1301,7 @@ parseGameEvent = Aeson.withObject "GameEvent" $ \o -> do
     parseBranch = Aeson.withObject "Branch" $ \bo ->
       (,) <$> (bo .: "match") <*> (bo .: "event" >>= parseGameEvent)
     parseItemBranch = Aeson.withObject "ItemBranch" $ \bo ->
-      (,) <$> (fmap parseFormula <$> (bo .:? "itemId")) <*> (bo .: "event" >>= parseGameEvent)
+      (,) <$> (bo .:? "itemId" >>= mapM parseFormulaP) <*> (bo .: "event" >>= parseGameEvent)
     parseRandomChoice = Aeson.withObject "RandomChoice" $ \co ->
       (,) <$> (co .: "label" >>= parseLang) <*> (co .: "event" >>= parseGameEvent)
     parseSwitchCase = Aeson.withObject "SwitchCase" $ \co ->
@@ -993,8 +1343,8 @@ parseCondition v = Aeson.withObject "Condition" (\o -> do
     "AnyOneKnowSpell"        -> GE.AnyOneKnowSpell . SpellID <$> (o .: "spellId")
     "LeaderIsJobOf"          -> GE.LeaderIsJobOf <$> (o .: "jobs")
     "AnyOneIsJobOf"          -> GE.AnyOneIsJobOf <$> (o .: "jobs")
-    "FormulaCheckParty"      -> GE.FormulaCheckParty  . parseFormula <$> (o .: "formula")
-    "FormulaCheckLeader"     -> GE.FormulaCheckLeader . parseFormula <$> (o .: "formula")
+    "FormulaCheckParty"      -> GE.FormulaCheckParty  <$> (o .: "formula" >>= parseFormulaP)
+    "FormulaCheckLeader"     -> GE.FormulaCheckLeader <$> (o .: "formula" >>= parseFormulaP)
     "And"                    -> GE.And <$> (o .: "conditions" >>= mapM parseCondition)
     "Or"                     -> GE.Or  <$> (o .: "conditions" >>= mapM parseCondition)
     other                    -> fail ("Unknown Condition kind: " ++ other)) v

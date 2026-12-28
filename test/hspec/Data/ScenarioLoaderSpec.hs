@@ -10,12 +10,18 @@ import System.Directory (doesFileExist, removeFile)
 import Test.Hspec
 
 import Data.Maybe (fromMaybe)
+import Data.List (isInfixOf)
+import Data.Formula (parse')
 import Data.Primitive
 import Data.Maze
 import Data.World
 import Data.Manifest
 import Data.PlayEvent (Event(..), Display(..), Input(..))
 import qualified Data.Characters as Chara
+import qualified Data.Enemies as Enemy
+import qualified Data.GameEvent as GE
+import qualified Data.Items as Item
+import qualified Data.Spells as Spell
 import Data.ScenarioPack
 import Data.ScenarioLoader
 import Engine.GameAuto
@@ -233,3 +239,133 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
           scenarioName (loadedScenario ls) `shouldBe` "EchoesOfTheEndless"
           loadedWarnings ls `shouldBe` []
           Map.size (enemies (loadedScenario ls)) `shouldBe` 115
+
+  describe "Enhanced Scenario Validator (formulas, spell constraints, all ID refs)" $ do
+    it "detects formula syntax errors, unknown variables (e.g. luk vs luc), and out-of-range evf" $ do
+      res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/mini_crypt"
+      case res of
+        Left err -> expectationFailure err
+        Right ls -> do
+          let s0 = loadedScenario ls
+              iw = loadedInitWorld ls
+              sBad = s0
+                { scenarioFormulas = (scenarioFormulas s0)
+                    { invokeTrapDisarmProb = "max(5, 70 - agi * 2 - luk)"
+                    , invokeTrapInspectProb = "10 +"
+                    , fleeSucceedProb = "evf.100 * 10"
+                    }
+                }
+              ws = validateScenarioData sBad iw
+          ws `shouldSatisfy` any ("luk" `isInfixOf`)
+          ws `shouldSatisfy` any ("syntax error" `isInfixOf`)
+          ws `shouldSatisfy` any ("evf.100" `isInfixOf`)
+
+    it "detects invalid spell level, effect x target mismatches, InCamp incompatibility, and missing event ref" $ do
+      res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/mini_crypt"
+      case res of
+        Left err -> expectationFailure err
+        Right ls -> do
+          let s0 = loadedScenario ls
+              iw = loadedInitWorld ls
+              badSpells = Map.fromList
+                [ (SpellID 901, Spell.Define "badDmgTgt" Spell.M 1 [] Spell.AllySingle (Spell.Damage (parse' "1d6")) [Spell.InBattle] (EnJp "" ""))
+                , (SpellID 902, Spell.Define "badDmgCamp" Spell.M 8 [] Spell.OpponentSingle (Spell.Damage (parse' "1d6")) [Spell.InCamp] (EnJp "" ""))
+                , (SpellID 903, Spell.Define "badCureTgt" Spell.P 1 [] Spell.OpponentGroup (Spell.Cure (parse' "1d6") []) [Spell.InBattle] (EnJp "" ""))
+                , (SpellID 904, Spell.Define "badStatusTgt" Spell.M 1 [] Spell.AllyAll (Spell.AddStatusError [(Sleep, parse' "50", EnJp "" "")]) [Spell.InBattle] (EnJp "" ""))
+                , (SpellID 905, Spell.Define "badTrapCamp" Spell.P 1 [] Spell.Party (Spell.IdentifyTrap (parse' "50")) [Spell.InCamp] (EnJp "" ""))
+                , (SpellID 906, Spell.Define "badEvRef" Spell.M 1 [] Spell.Party (Spell.Event (GameEventID 99999)) [Spell.InBattle] (EnJp "" ""))
+                ]
+              sBad = s0 { Engine.GameAuto.spells = Map.union badSpells (Engine.GameAuto.spells s0) }
+              ws = validateScenarioData sBad iw
+          ws `shouldSatisfy` any (\w -> "901" `isInfixOf` w && "non-opponent" `isInfixOf` w)
+          ws `shouldSatisfy` any (\w -> "902" `isInfixOf` w && "invalid level" `isInfixOf` w)
+          ws `shouldSatisfy` any (\w -> "902" `isInfixOf` w && "InCamp" `isInfixOf` w)
+          ws `shouldSatisfy` any (\w -> "903" `isInfixOf` w && "opponent target" `isInfixOf` w)
+          ws `shouldSatisfy` any (\w -> "904" `isInfixOf` w && "non-opponent" `isInfixOf` w)
+          ws `shouldSatisfy` any (\w -> "905" `isInfixOf` w && "InCamp" `isInfixOf` w)
+          ws `shouldSatisfy` any (\w -> "906" `isInfixOf` w && "99999" `isInfixOf` w)
+
+    it "detects broken ID references in enemies, items, and nested events" $ do
+      res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/mini_crypt"
+      case res of
+        Left err -> expectationFailure err
+        Right ls -> do
+          let s0 = loadedScenario ls
+              iw = loadedInitWorld ls
+              badEnemy = Enemy.emptyDefine
+                { Enemy.actions = [Enemy.Spelling (parse' "9991")]
+                , Enemy.dropItem = [(50, parse' "9992")]
+                }
+              badItem = Item.Define
+                { Item.name = EnJp "Broken" "壊れた品"
+                , Item.nameUndetermined = EnJp "?" "?"
+                , Item.itemType = Item.Misc
+                , Item.usingEffect = Just (Item.EqSpell (SpellID 9993), (10, Item.ChangeTo (ItemInf (ItemID 9994) True)))
+                , Item.spEffect = Just (Item.Happens (GameEventID 9995), (100, Item.Lost))
+                , Item.attributes = []
+                , Item.equipType = Nothing
+                , Item.valueInShop = 10
+                , Item.enableToEquip = Item.Only ["NonExistentJob"]
+                , Item.enableToUse = Item.All
+                , Item.itemLv = 1
+                , Item.itemInformation = (EnJp "" "", Null)
+                }
+              badEvent = GE.Switch
+                [ ( GE.PartyHasItem (ItemID 9996) True
+                  , GE.Events
+                      [ GE.Reference (GameEventID 9997)
+                      , GE.StartBattle (parse' "9998") GE.End GE.End
+                      , GE.ChangeJob GE.Leader "GhostJob"
+                      ]
+                  )
+                , ( GE.FormulaCheckLeader (parse' "typo_var * 100")
+                  , GE.AsSpell (SpellID 9999)
+                  )
+                ]
+              sBad = s0
+                { enemies    = Map.insert (EnemyID 900) badEnemy (enemies s0)
+                , Engine.GameAuto.items = Map.insert (ItemID 900) badItem (Engine.GameAuto.items s0)
+                , mazeEvents = Map.insert (GameEventID 900) badEvent (mazeEvents s0)
+                }
+              ws = validateScenarioData sBad iw
+          ws `shouldSatisfy` any ("9991" `isInfixOf`)
+          ws `shouldSatisfy` any ("9992" `isInfixOf`)
+          ws `shouldSatisfy` any ("9993" `isInfixOf`)
+          ws `shouldSatisfy` any ("9994" `isInfixOf`)
+          ws `shouldSatisfy` any ("9995" `isInfixOf`)
+          ws `shouldSatisfy` any ("NonExistentJob" `isInfixOf`)
+          ws `shouldSatisfy` any ("9996" `isInfixOf`)
+          ws `shouldSatisfy` any ("9997" `isInfixOf`)
+          ws `shouldSatisfy` any ("9998" `isInfixOf`)
+          ws `shouldSatisfy` any ("GhostJob" `isInfixOf`)
+          ws `shouldSatisfy` any ("typo_var" `isInfixOf`)
+          ws `shouldSatisfy` any ("9999" `isInfixOf`)
+
+    it "rejects malformed JSON formulas cleanly at load time and validates maze encounter EnemyIDs" $ do
+      eStore <- openDirectoryStore "scenarios/mini_crypt"
+      baseStore <- case eStore of
+        Left err -> expectationFailure err >> error "unreachable"
+        Right st -> return st
+      -- 1) Malformed formula in enemies.json returns Left instead of crashing
+      let badFormulaStore = baseStore
+            { packReadFile = \p ->
+                if normalizeRelPath p == "enemies.json"
+                  then return (Right (BS8.pack "[{\"id\":1,\"name\":{\"en\":\"Bug\",\"jp\":\"バグ\"},\"hpFormula\":\"3d8+\"}]"))
+                  else packReadFile baseStore p
+            }
+      badRes <- loadScenarioFromStore inCastle badFormulaStore
+      case badRes of
+        Left err -> err `shouldContain` "Invalid formula"
+        Right _  -> expectationFailure "Expected Left for malformed formula"
+
+      -- 2) Maze encounter referencing missing EnemyID produces a validation warning
+      let badMazeStore = baseStore
+            { packReadFile = \p ->
+                if normalizeRelPath p == "mazes/b2f.json"
+                  then return (Right (BS8.pack "{\"z\":1,\"name\":{\"en\":\"B2F\",\"jp\":\"B2F\"},\"infinite\":true,\"encounters\":[{\"prob\":5,\"enemies\":[7777]}]}"))
+                  else packReadFile baseStore p
+            }
+      mazeRes <- loadScenarioFromStore inCastle badMazeStore
+      case mazeRes of
+        Left err -> expectationFailure err
+        Right ls -> loadedWarnings ls `shouldSatisfy` any ("7777" `isInfixOf`)

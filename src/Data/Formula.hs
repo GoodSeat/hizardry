@@ -2,12 +2,16 @@
 module Data.Formula (
       Formula
     , Data.Formula.parse
+    , parseStrict
     , parse'
     , evalFormula
+    , formulaVars
+    , formulaConst
 ) where
 
 import PreludeL
 import Prelude hiding (read)
+import Data.List (nub)
 import System.Random
 import Text.ParserCombinators.Parsec hiding (token)
 import Text.Parsec.Expr
@@ -38,9 +42,29 @@ main = do
 parse :: String -> Either ParseError Formula
 parse = Text.ParserCombinators.Parsec.parse cmpr ""
 
+-- | Strict formula parser that rejects trailing unparsed input.
+parseStrict :: String -> Either ParseError Formula
+parseStrict = Text.ParserCombinators.Parsec.parse (cmpr <* token eof) ""
+
 parse' :: String -> Formula
 parse' s = case Data.Formula.parse s of Right f -> f
                                         Left msg -> error $ show msg
+
+-- | Extract deduplicated variable names referenced in a Formula.
+formulaVars :: Formula -> [String]
+formulaVars = nub . go
+  where
+    go (Value _)       = []
+    go (Variable v)    = [v]
+    go (Operate _ a b) = go a ++ go b
+    go (Dice a b)      = go a ++ go b
+    go (MinOf a b)     = go a ++ go b
+    go (MaxOf a b)     = go a ++ go b
+
+-- | Return Just n when a Formula is a literal integer constant.
+formulaConst :: Formula -> Maybe Int
+formulaConst (Value n) = Just n
+formulaConst _         = Nothing
 
 -- ================================================================================
 --
