@@ -582,8 +582,8 @@ const html = `<!DOCTYPE html>
     max-height: 82%;
   }
   .enemy-sprite-img {
-    max-width: 250px;
-    max-height: 235px;
+    max-width: 245px;
+    max-height: 225px;
     object-fit: contain;
     filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.92)) drop-shadow(0 0 5px rgba(0, 0, 0, 0.7));
   }
@@ -602,22 +602,40 @@ const html = `<!DOCTYPE html>
     background: rgba(6, 8, 14, 0.45);
     border-radius: 6px;
   }
-  .enemy-lead-badge {
+  .enemy-roster-box {
     position: absolute;
-    top: 28px;
+    top: 26px;
     left: 50%;
     transform: translateX(-50%);
-    padding: 2px 12px;
-    border-radius: 999px;
-    background: rgba(8, 10, 18, 0.82);
-    border: 1px solid rgba(230, 194, 120, 0.55);
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    white-space: nowrap;
-    font-size: 12px;
-    color: #f3d796;
+    width: 536px;
+    max-width: calc(100% - 24px);
+    min-height: 92px;
+    padding: 7px 14px;
+    border-radius: 5px;
+    background: rgba(8, 10, 18, 0.86);
+    border: 1px solid rgba(230, 194, 120, 0.6);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.78);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-family: Consolas, "MS Gothic", monospace;
+    font-size: 13px;
+    line-height: 1.42;
+    pointer-events: none;
+    z-index: 12;
   }
+  .enemy-roster-row {
+    display: grid;
+    grid-template-columns: 24px 28px 1fr 48px;
+    align-items: center;
+    gap: 6px;
+    color: #f0f4ff;
+  }
+  .enemy-roster-row.enemy-roster-dim { opacity: 0.62; }
+  .er-line { color: var(--gold); font-weight: 700; }
+  .er-total { text-align: right; color: #f0b878; font-weight: 700; }
+  .er-name { color: #f3d796; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .er-active { text-align: right; color: #cfe0ff; }
   .pic-img {
     position: absolute;
     left: 50%;
@@ -972,6 +990,7 @@ const html = `<!DOCTYPE html>
             <canvas id="guiMaze3d" width="640" height="400" class="maze-canvas hidden"></canvas>
             <div id="guiHud3d" class="hud3d-badges hidden"></div>
             <div id="guiBattleLayer" class="battle-layer hidden"></div>
+            <div id="guiEnemyRoster" class="enemy-roster-box hidden"></div>
             <img id="guiPicImg" class="pic-img hidden" alt="Picture" />
             <pre id="guiPicAscii" class="pic-ascii hidden"></pre>
             <div id="guiFlashBanner" class="flash-banner hidden"></div>
@@ -1262,8 +1281,9 @@ const html = `<!DOCTYPE html>
       elBg.classList.add("hidden");
     }
 
-    // Lead enemy group composited over dungeon
+    // Lead enemy group sprite + CUI-style All-Groups Roster Box
     const elBattle = $("guiBattleLayer");
+    const elRoster = $("guiEnemyRoster");
     const enemyVis = (g && g.enemyVisuals) || [];
     if (pName === "InBattle" && enemyVis.length > 0) {
       const lead = enemyVis.find(x => x.aliveCount > 0) || enemyVis[0];
@@ -1282,14 +1302,21 @@ const html = `<!DOCTYPE html>
         pre.textContent = lead.ascii;
         stage.appendChild(pre);
       }
-      const badge = document.createElement("div");
-      badge.className = "enemy-lead-badge";
-      badge.innerHTML = '<span>' + esc(lead.displayName) + '</span><span>×' + lead.count + '</span>';
-      stage.appendChild(badge);
       elBattle.appendChild(stage);
       elBattle.classList.remove("hidden");
+
+      const rows = enemyVis.slice(0, 4).map((grp, gi) => {
+        const ln = grp.line ?? (gi + 1);
+        const tot = grp.count ?? 0;
+        const act = (grp.activeCount !== undefined && grp.activeCount !== null) ? grp.activeCount : (grp.aliveCount ?? tot);
+        const dimCls = act === 0 ? " enemy-roster-dim" : "";
+        return \`<div class="enemy-roster-row\${dimCls}"><span class="er-line">\${ln})</span><span class="er-total">\${tot}</span><span class="er-name">\${esc(grp.displayName || "")}</span><span class="er-active">(\${act})</span></div>\`;
+      }).join("");
+      elRoster.innerHTML = rows;
+      elRoster.classList.remove("hidden");
     } else {
       elBattle.classList.add("hidden");
+      elRoster.classList.add("hidden");
     }
 
     // NPC / Event picture overlay

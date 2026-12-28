@@ -283,7 +283,7 @@ html, body {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 6px 12px 6px;
+  padding: 6px 12px 10px;
   background: transparent;
   pointer-events: none;
   z-index: 8;
@@ -295,12 +295,12 @@ html, body {
   align-items: center;
   justify-content: flex-end;
   max-width: 72%;
-  max-height: 82%;
+  max-height: 76%;
 }
 
 .enemy-sprite-img {
-  max-width: 250px;
-  max-height: 235px;
+  max-width: 245px;
+  max-height: 225px;
   object-fit: contain;
   background: transparent;
   filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.92)) drop-shadow(0 0 5px rgba(0, 0, 0, 0.7));
@@ -324,33 +324,64 @@ html, body {
   border-radius: 6px;
 }
 
-.enemy-lead-badge {
+/* CUI-proportioned Fixed-Width Enemy Roster Box (shows all 1..4 groups + healthy count) */
+.enemy-roster-box {
   position: absolute;
-  top: 28px;
+  top: 26px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 2px 12px;
-  border-radius: 999px;
-  background: rgba(8, 10, 18, 0.8);
-  border: 1px solid rgba(230, 194, 120, 0.55);
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.7);
-}
-
-.enemy-lead-name {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--gold-bright);
-  letter-spacing: 0.4px;
-}
-
-.enemy-lead-count {
-  font-size: 11px;
+  width: 536px;
+  max-width: calc(100% - 24px);
+  min-height: 92px;
+  padding: 7px 14px;
+  border-radius: 5px;
+  background: rgba(8, 10, 18, 0.86);
+  border: 1px solid rgba(230, 194, 120, 0.6);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.78);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 2px;
   font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.42;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.enemy-roster-row {
+  display: grid;
+  grid-template-columns: 24px 28px 1fr 48px;
+  align-items: center;
+  gap: 6px;
+  color: #f0f4ff;
+}
+
+.enemy-roster-row.enemy-roster-dim {
+  opacity: 0.62;
+}
+
+.er-line {
+  color: var(--gold);
+  font-weight: 700;
+}
+
+.er-total {
+  text-align: right;
   color: #f0b878;
+  font-weight: 700;
+}
+
+.er-name {
+  color: var(--gold-bright);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.er-active {
+  text-align: right;
+  color: #cfe0ff;
 }
 
 .pic-img {

@@ -7,12 +7,12 @@
  * - Procedural stone/door/secret-door/floor/ceiling/stair textures + dynamic torchlight & floor-theme fog
  */
 (function (global) {
-  const CELL = 2.0;
-  const WALL_H = 2.0;
-  const EYE_Y = 1.0;
-  // Pull camera slightly back inside the current cell (matches 2D/CUI d=0..d=1 perspective at +-0.62 NDC)
-  // so left/right openings of the current cell are clearly visible instead of looking like adjacent walls!
-  const CAM_BACK = 0.62;
+  // Match 2D perspective distance: front wall at d=0 spans ~61% of viewport height (leaving ~78px of floor
+  // right in front of the wall so enemies stand grounded on the floor instead of floating against a close wall!)
+  const CELL = 2.2;
+  const WALL_H = 1.50;
+  const EYE_Y = 0.75;
+  const CAM_BACK = 0.86;
   const FOV_DEG = 64;
 
   const DIR_YAW = {
@@ -672,7 +672,7 @@
       const baseYaw = this.fromCam.yaw + shortestAngleDelta(this.fromCam.yaw, this.toCam.yaw) * t;
 
       const moved = (this.fromCam.x !== this.toCam.x || this.fromCam.z !== this.toCam.z);
-      const bob = moved && rawT < 1 ? Math.sin(rawT * Math.PI) * 0.055 : 0;
+      const bob = moved && rawT < 1 ? Math.sin(rawT * Math.PI) * 0.042 : 0;
 
       // Crisp 1:1 synced wall-bump / hit recoil (ends immediately when engine clears frameTrans ~80ms!)
       let yaw = baseYaw;
@@ -741,8 +741,9 @@
       const hasLight = Boolean(mv.onLight || mv.superLight);
       const flicker = 0.97 + 0.03 * Math.sin(now * 0.007) * Math.cos(now * 0.013);
       const torchPower = (hasLight ? 2.25 : 1.3) * flicker;
-      const fogNear = (theme.fogNear ?? 1.4) * (hasLight ? 1.55 : 0.95) + CAM_BACK;
-      const fogFar = (theme.fogFar ?? 5.5) * (hasLight ? 1.75 : 0.92) + CAM_BACK;
+      const cellScale = CELL / 2.0;
+      const fogNear = (theme.fogNear ?? 1.4) * cellScale * (hasLight ? 1.55 : 0.95) + CAM_BACK;
+      const fogFar = (theme.fogFar ?? 5.5) * cellScale * (hasLight ? 1.75 : 0.92) + CAM_BACK;
 
       // Bright misty themes (like B6F Boundless Field #dde5ef) get pale ethereal wall tint
       const fogLum = 0.299 * fogRgb[0] + 0.587 * fogRgb[1] + 0.114 * fogRgb[2];

@@ -61,6 +61,7 @@
   const elMaze3dCanvas = $("maze3dCanvas");
   const elHud3dBadges = $("hud3dBadges");
   const elBattleLayer = $("battleLayer");
+  const elEnemyRosterBox = $("enemyRosterBox");
   const elPicImg = $("picImgOverlay");
   const elPicAscii = $("picAsciiOverlay");
   const elFlashBanner = $("flashBanner");
@@ -198,6 +199,8 @@
     elMessageContent.textContent = "タイトルメニューから開始方法を選んでください。";
     elMenuList.innerHTML = "";
     elMenuList.classList.remove("menu-list-grid");
+    elEnemyRosterBox.classList.add("hidden");
+    elBattleLayer.classList.add("hidden");
     elCommandRaw.classList.add("hidden");
     elPhraseForm.classList.add("hidden");
     elConfirmBar.classList.add("hidden");
@@ -613,7 +616,7 @@
       elBgImage.classList.add("hidden");
     }
 
-    // 2. Battle Enemy Foreground Sprite (CUI-faithful: leading 1st group only, composited directly over dungeon!)
+    // 2. Battle Enemy Foreground Sprite (lead 1st group) + CUI-style All-Groups Roster Box
     const enemyVis = (frame.visual && frame.visual.enemyVisuals) || [];
     if (pName === "InBattle" && enemyVis.length > 0) {
       const lead = enemyVis.find((g) => g.aliveCount > 0) || enemyVis[0];
@@ -633,14 +636,27 @@
         pre.textContent = lead.ascii;
         stage.appendChild(pre);
       }
-      const badge = document.createElement("div");
-      badge.className = "enemy-lead-badge";
-      badge.innerHTML = `<span class="enemy-lead-name">${escapeHtml(lead.displayName)}</span><span class="enemy-lead-count">×${lead.count}</span>`;
-      stage.appendChild(badge);
       elBattleLayer.appendChild(stage);
       elBattleLayer.classList.remove("hidden");
+
+      // Render ALL enemy groups (up to 4 rows, CUI-proportioned box) with healthy/active count in parentheses
+      const rows = enemyVis.slice(0, 4).map((g, idx) => {
+        const lineNo = g.line ?? (idx + 1);
+        const total = g.count ?? 0;
+        const active = (g.activeCount !== undefined && g.activeCount !== null) ? g.activeCount : (g.aliveCount ?? total);
+        const dimCls = active === 0 ? " enemy-roster-dim" : "";
+        return `<div class="enemy-roster-row${dimCls}">
+          <span class="er-line">${lineNo})</span>
+          <span class="er-total">${total}</span>
+          <span class="er-name">${escapeHtml(g.displayName || "")}</span>
+          <span class="er-active">(${active})</span>
+        </div>`;
+      }).join("");
+      elEnemyRosterBox.innerHTML = rows;
+      elEnemyRosterBox.classList.remove("hidden");
     } else {
       elBattleLayer.classList.add("hidden");
+      elEnemyRosterBox.classList.add("hidden");
     }
 
     // 3. Picture Overlay (Events / NPCs: composited center-stage directly over dungeon/town background!)

@@ -820,8 +820,9 @@ serializeEnemyVisuals picFn mStore mScPath scM w (InBattle _ ess) =
           eid  = Enemy.id lead
           vid  = if det then EnemyPicAsset eid else EnemyUnidPicAsset eid
           pInf = if det then Enemy.pic def else Enemy.picUndetermined def
-          aa   = renderPicAscii picFn (Just pInf)
-          alive = length (filter (\e -> Enemy.hp e > 0) es)
+          aa     = renderPicAscii picFn (Just pInf)
+          alive  = length (filter (\e -> Enemy.hp e > 0) es)
+          active = length (filter (null . Enemy.statusErrors) es)
       -- Priority: 1) explicit AssetManifest override, 2) 1-ID convention (pictures/<id>.png -> res/pictures/<id>.png)
       mImg <- case resolveVisualAsset scM defaultAssetManifest vid >>= vaImagePath of
         Just explicitPath -> Just <$> resolveAssetUrl mStore mScPath explicitPath
@@ -833,6 +834,7 @@ serializeEnemyVisuals picFn mStore mScPath scM w (InBattle _ ess) =
         , "determined"  .= JBool det
         , "count"       .= jIntVal (length es)
         , "aliveCount"  .= jIntVal alive
+        , "activeCount" .= jIntVal active
         , "imagePath"   .= jMaybe JStr mImg
         , "ascii"       .= jMaybe JStr aa
         ]
