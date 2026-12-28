@@ -3,6 +3,7 @@ module Main (main) where
 import Prelude
 import Test.Hspec
 import qualified Spec
+import qualified Data.FormulaSpec
 import qualified Data.SaveDataSpec
 import qualified Data.ScenarioLoaderSpec
 import qualified Engine.CharacterActionSpec
@@ -16,6 +17,7 @@ import qualified UI.BridgeSpec
 main :: IO ()
 main = hspec $ do
     Spec.spec
+    Data.FormulaSpec.spec
     Data.SaveDataSpec.spec
     Data.ScenarioLoaderSpec.spec
     Engine.CharacterActionSpec.spec
