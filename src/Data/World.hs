@@ -2,10 +2,9 @@ module Data.World
 where
 
 import PreludeL
-import System.Random (StdGen, mkStdGen, randomIO)
+import System.Random (StdGen, mkStdGen)
 import qualified Data.Map as Map
 import qualified Data.IntMap.Strict as IntMap
-import System.IO.Error (tryIOError)
 import Text.Read (readMaybe)
 import Data.List (isPrefixOf, isSuffixOf, dropWhileEnd, groupBy)
 import Data.Char (isSpace)
@@ -190,83 +189,9 @@ defaultWorldOption = WorldOption {
 
 type Seed = Int
 
--- | Explicit saving world.
---   when classic mode, belows contents are not save target.
---     * party        (always [])
---     * place        (always InCastle)
---     * roomBattled  (always [])
---     * partyLight   (always 0)
---
---    NOTE:
---     * when saving "randomGen", save random int(with random by getStdGen), and replace randomGen by made StdGen using mkStdGen it.
---     * when loading "randomGen", restore by "mkStdGen :: Int -> RandomGen")
---    TODO:save as json for enable to load data of different version.
-saveWorld :: World -> FilePath -> IO (World, Seed)
-saveWorld w path = do
-    r <- randomIO
-    writeFile path (txt r)
-    return (w { randomGen = mkStdGen r }, r)
-  where
-    txt :: Int -> String
-    txt r = unlines [
-        "### randomGen ###"
-      , show r
-
-      , "### guideOn ###"
-      , show $ guideOn         w
-      , "### statusOn ###"
-      , show $ statusOn        w
-      , "### worldOption ###"
-      , show $ worldOption     w
-
-      , "### party ###"
-      , show $ party           w
-      , "### place ###"
-      , show $ place           w
-      , "### roomBattled ###"
-      , show $ roomBattled     w
-      , "### partyLight ###"
-      , show $ partyLight      w
-      , "### partyLight' ###"
-      , show $ partyLight'     w
-      , "### partyParamDelta ###"
-      , show $ partyParamDelta w
-
-      , "### visitHitory ###"
-      , show $ visitHitory     w
-
-      , "### inTavernMember ###"
-      , show $ inTavernMember  w
-      , "### inMazeMember ###"
-      , show $ inMazeMember    w
-      , "### shopItems ###"
-      , show $ shopItems       w
-
-      , "### allCharacters ###"
-      , show $ allCharacters   w
-      , "### globalTime ###"
-      , show $ globalTime      w
-
-      , "### eventFlags ###"
-      , show $ eventFlagsToList 100000 (eventFlags w)
-
-      , "### debugMode ###"
-      , show $ debugMode       w
-
-      , "### itemCompendium ###"
-      , show $ itemCompendium  w
-      , "### enemyCompendium ###"
-      , show $ enemyCompendium w
-      ]
-
-
-loadWorld :: FilePath -> IO (Either String (World, Seed))
-loadWorld path = do
-    contentResult <- tryIOError (readFile path)
-    case contentResult of
-        Left  e -> return $ Left ("Failed to read save file: " ++ show e)
-        Right c -> return $ buildWorld (lines c)
-
+-- | Parse legacy @### section ###@ save format into a ('World', 'Seed').
+--   Retained read-only for backward-compatible migration in 'Data.SaveData';
+--   all new saves use UTF-8 JSON via 'Data.SaveData.saveWorldJson'.
 buildWorld :: [String] -> Either String (World, Seed)
 buildWorld ls = do
     let sections = parseSections ls

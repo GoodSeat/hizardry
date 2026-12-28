@@ -206,7 +206,29 @@ spec = describe "Data.SaveData (JSON save format & backward compatibility)" $ do
         newCtx = sampleCtx [7777]
         w0     = sampleWorld oldJob
         tmpLegacy = "world.legacy.spec.tmp"
-    _ <- saveWorld w0 tmpLegacy
+        legacyTxt = unlines
+          [ "### randomGen ###",       show (42 :: Int)
+          , "### guideOn ###",         show (guideOn w0)
+          , "### statusOn ###",        show (statusOn w0)
+          , "### worldOption ###",     show (worldOption w0)
+          , "### party ###",           show (party w0)
+          , "### place ###",           show (place w0)
+          , "### roomBattled ###",     show (roomBattled w0)
+          , "### partyLight ###",      show (partyLight w0)
+          , "### partyLight' ###",     show (partyLight' w0)
+          , "### partyParamDelta ###", show (partyParamDelta w0)
+          , "### visitHitory ###",     show (visitHitory w0)
+          , "### inTavernMember ###",  show (inTavernMember w0)
+          , "### inMazeMember ###",    show (inMazeMember w0)
+          , "### shopItems ###",       show (shopItems w0)
+          , "### allCharacters ###",   show (allCharacters w0)
+          , "### globalTime ###",      show (globalTime w0)
+          , "### eventFlags ###",      show (eventFlagsToList 32 (eventFlags w0))
+          , "### debugMode ###",       show (debugMode w0)
+          , "### itemCompendium ###",  show (itemCompendium w0)
+          , "### enemyCompendium ###", show (enemyCompendium w0)
+          ]
+    writeFile tmpLegacy legacyTxt
     res <- loadWorldJson newCtx tmpLegacy
     exists <- doesFileExist tmpLegacy
     if exists then removeFile tmpLegacy else return ()
