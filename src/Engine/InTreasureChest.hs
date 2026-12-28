@@ -297,11 +297,19 @@ applyCasterBlaster primaryJobs hybridJobs = do
             unless resPara $ updateCharacterWith cid (addStatusError Paralysis)
 
 
+-- | Distribute treasure gold equally among surviving party members.
+--   Returns the gold awarded to each survivor.
+distributeTreasureGold :: Int -> GameState Int
+distributeTreasureGold totalGold = do
+    survivors <- survivingPartyMembers
+    let gp = if null survivors then 0 else totalGold `div` length survivors
+    forM_ survivors $ flip spentGold (-gp)
+    return gp
+
+
 getTreasures :: TreasureCondition -> GameMachine
 getTreasures con = GameAuto $ do
-    ps <- party <$> world
-    let np   = length ps
-        gp   = dropGold con `div` np
+    gp <- distributeTreasureGold (dropGold con)
     
     msg1 <- if gp > 0 
             then do
@@ -315,7 +323,6 @@ getTreasures con = GameAuto $ do
         m <- switchL lmsg
         return $ message m
         
-    forM_ ps $ flip spentGold (-gp)
     movePlace =<< FindTreasureChest <$> currentPosition <*> pure True
     run $ events (msg2 ++ msg1) (afterChest con)
 
@@ -323,7 +330,7 @@ getTreasures con = GameAuto $ do
 divideItems :: [Int] -> GameState [LanguageSet String]
 divideItems [] = return []
 divideItems (i:is) = do
-    ids <- party <$> world
+    ids <- survivingPartyMembers
     ps  <- forM ids (\cid -> (,) cid <$> characterByID cid)
     case find (\(_, c) -> not (Chara.hasMaxCountItem c)) ps of
       Nothing         -> return []

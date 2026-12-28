@@ -1,4 +1,4 @@
-module Engine.InCastle (inCastle) where
+module Engine.InCastle (inCastle, tryCureCharacter) where
 
 import PreludeL
 import Control.Monad (when)
@@ -624,7 +624,6 @@ cureCharacter cid cidDst = GameAuto $ do
 
 tryCureCharacter :: CharacterID -> CharacterID -> GameMachine
 tryCureCharacter cid cidDst = GameAuto $ do
-    c   <- characterByID cid
     cd  <- characterByID cidDst
     let nam = Character.name cd
         ss  = statusErrorsOf cd
@@ -634,7 +633,7 @@ tryCureCharacter cid cidDst = GameAuto $ do
              | isDead    = "60-age+3*vit"
              | otherwise = "100"
     run $ parse'D prob "success probability?" (\f -> GameAuto $ do
-        m       <- formulaMapC c
+        m       <- formulaMapC cd
         succeed <- happens =<< evalWith m f
         when succeed $ updateCharacterWith cidDst $ \c -> c { Character.statusErrors = [] 
                                                             , Character.hp  = if Character.hp c == 0 then Character.maxhp c   else Character.hp c

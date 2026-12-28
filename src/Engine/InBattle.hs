@@ -1,5 +1,5 @@
 {-# LANGUAGE TupleSections #-}
-module Engine.InBattle (startBattle, startBattle') where
+module Engine.InBattle (startBattle, startBattle', distributeBattleExp) where
 
 import PreludeL
 import Data.List hiding ((!!))
@@ -419,12 +419,21 @@ updateCondition con = do
       )
 
 
+-- | Distribute battle experience points equally among surviving party members
+--   (HP > 0 and not afflicted by Paralysis, Stoned, Dead, Ash, or Lost).
+--   Returns the experience points awarded to each survivor.
+distributeBattleExp :: Int -> GameState Int
+distributeBattleExp totalExp = do
+    survivors <- survivingPartyMembers
+    let eachExp = if null survivors then 0 else totalExp `div` length survivors
+    forM_ survivors $ flip updateCharacterWith (Chara.getExp eachExp)
+    return eachExp
+
+
 wonBattle :: Condition -> GameMachine
 wonBattle con = GameAuto $ do
-    ps <- party <$> world
-    let e  = gotExps con `div` length ps
-        ft = isRoomBattle con && (dropGold con > 0 || not (null $ dropItems con))
-    forM_ ps $ flip updateCharacterWith (Chara.getExp e)
+    e <- distributeBattleExp (gotExps con)
+    let ft = isRoomBattle con && (dropGold con > 0 || not (null $ dropItems con))
     epMsg <- switchL (EnJp ("Each survivor got " ++ show e ++ " E.P.")
                            ("生存者はそれぞれ " ++ show e ++ " の経験値を得た。"))
     run $ events [withBGM WinBattle $ message epMsg]

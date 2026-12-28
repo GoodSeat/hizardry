@@ -451,6 +451,14 @@ sortPartyAutoWith psOrg = do
         p1s = filter (`notElem` p2s) ps'
     put $ w { party = fst <$> (p1s ++ p2s) }
 
+isSurvivor :: Chara.Character -> Bool
+isSurvivor c = hpOf c > 0 && not (mustGotoTemple c)
+
+survivingPartyMembers :: GameState [CharacterID]
+survivingPartyMembers = do
+    ps <- party <$> world
+    filterM (fmap isSurvivor . characterByID) ps
+
 isTotalAnnihilation :: GameState Bool
 isTotalAnnihilation = do
     cids <- party <$> world
