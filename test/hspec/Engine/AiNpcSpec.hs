@@ -23,6 +23,7 @@ import Engine.AiClient
   , defaultAiConfig
   , extractJsonBlock
   , formatSystemPrompt
+  , geminiThinkingCandidates
   , isAiEnabled
   , normalizeAiReply
   , parseAiConfigJson
@@ -470,6 +471,15 @@ spec = describe "AI-NPC Conversation Engine (Step 1)" $ do
       pJp `shouldContain` "give_chart_a"
       pEn `shouldContain` "You are roleplaying as \"Bernard\""
       extractJsonBlock "prefix {\"reply\":\"hi\"} suffix" `shouldBe` "{\"reply\":\"hi\"}"
+
+    it "selects thinkingLevel=minimal first for Gemini 3.x and thinkingBudget=0 first for Gemini 2.5" $ do
+      let g3 = geminiThinkingCandidates "gemini-3.5-flash-lite" "none"
+          g2 = geminiThinkingCandidates "gemini-2.5-flash" "none"
+      length g3 `shouldBe` 3
+      show (head g3) `shouldContain` "thinkingLevel"
+      show (head g3) `shouldContain` "minimal"
+      length g2 `shouldBe` 3
+      show (head g2) `shouldContain` "thinkingBudget"
 
   describe "AI-NPC Conversation Memory & JSON Save Persistence (Step 2)" $ do
     it "carries recentTurns and memorySummary across consecutive AiTalk turns and persists through JSON save/load" $ do

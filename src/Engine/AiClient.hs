@@ -7,6 +7,7 @@ module Engine.AiClient
   , resolveApiKey
   , isAiEnabled
   , formatSystemPrompt
+  , geminiThinkingCandidates
   , extractJsonBlock
   , normalizeAiReply
   , askAiNpc
@@ -348,11 +349,13 @@ askAiNpcWithConfig cfg req = do
 
     goModels _ _ [] = return emptyAiFallbackResponse
     goModels mgr key (mdl:rest) = do
-      let subCfg = cfg { acModel = mdl }
-      mRes <- askSingleModel mgr subCfg key msgs allowedIds
-      case mRes of
-        Just r | not (aipFallback r) -> return r
-        _                            -> goModels mgr key rest
+      let subCfg     = cfg { acModel = mdl }
+          allowRetry = null rest -- fail over immediately on 503/429 when backup models exist
+      eRes <- try (askSingleModel mgr allowRetry subCfg key msgs allowedIds)
+                :: IO (Either SomeException (Maybe AiNpcResponse))
+      case eRes of
+        Right (Just r) | not (aipFallback r) -> return r
+        _                                    -> goModels mgr key rest
 
 sendJsonPost :: HTTP.Manager
              -> Int
@@ -375,27 +378,53 @@ sendJsonPost mgr timeoutMs url hdrs bodyVal = do
       body = LBS.toStrict (HTTP.responseBody resp)
   return (code, body)
 
-postWithRetry :: IO (Int, BS.ByteString) -> IO (Int, BS.ByteString)
-postWithRetry act = do
+postWithRetry :: Bool -> IO (Int, BS.ByteString) -> IO (Int, BS.ByteString)
+postWithRetry allowRetry act = do
   res@(code, _) <- act
-  if code == 503 || code == 429
-    then threadDelay 900000 >> act
+  if allowRetry && (code == 503 || code == 429)
+    then threadDelay 400000 >> act
     else return res
 
 askSingleModel :: HTTP.Manager
+               -> Bool
                -> AiConfig
                -> String
                -> [ChatMsg]
                -> Set.Set String
                -> IO (Maybe AiNpcResponse)
-askSingleModel mgr cfg apiKey msgs allowedIds
-  | isGoogleProvider cfg    = askGemini mgr cfg apiKey msgs allowedIds
-  | isAnthropicProvider cfg = askAnthropic mgr cfg apiKey msgs allowedIds
-  | otherwise               = askOpenAiCompat mgr cfg apiKey msgs allowedIds
+askSingleModel mgr allowRetry cfg apiKey msgs allowedIds
+  | isGoogleProvider cfg    = askGemini mgr allowRetry cfg apiKey msgs allowedIds
+  | isAnthropicProvider cfg = askAnthropic mgr allowRetry cfg apiKey msgs allowedIds
+  | otherwise               = askOpenAiCompat mgr allowRetry cfg apiKey msgs allowedIds
+
+-- | Ordered list of Gemini @thinkingConfig@ payloads to try for a given model and
+--   @reasoningEffort@. Gemini 3.x models require @thinkingLevel@ (rejecting
+--   @thinkingBudget: 0@ with HTTP 400 and falling back to slow default thinking),
+--   while Gemini 2.5 models use @thinkingBudget: 0@.
+geminiThinkingCandidates :: String -> String -> [Maybe Aeson.Value]
+geminiThinkingCandidates modelName effortRaw =
+  let lm  = map toLower (trim modelName)
+      eff = map toLower (trim effortRaw)
+      lvl s = Just (Aeson.object ["thinkingLevel" .= (T.pack s)])
+      bud n = Just (Aeson.object ["thinkingBudget" .= (n :: Int)])
+      isG2  = "gemini-2" `isPrefixOf` lm
+  in case eff of
+       "none" ->
+         if isG2
+           then [bud 0, lvl "minimal", Nothing]
+           else [lvl "minimal", bud 0, Nothing]
+       "minimal" ->
+         [lvl "minimal", bud 0, Nothing]
+       "low" ->
+         if isG2
+           then [bud 512, lvl "low", Nothing]
+           else [lvl "low", Nothing]
+       _ ->
+         [Nothing]
 
 -- Route 1: Google Gemini Native generateContent (handles both AIza* and AQ.* keys!)
-askGemini :: HTTP.Manager -> AiConfig -> String -> [ChatMsg] -> Set.Set String -> IO (Maybe AiNpcResponse)
-askGemini mgr cfg apiKey msgs allowedIds = do
+askGemini :: HTTP.Manager -> Bool -> AiConfig -> String -> [ChatMsg] -> Set.Set String -> IO (Maybe AiNpcResponse)
+askGemini mgr allowRetry cfg apiKey msgs allowedIds = do
   let modelClean = stripModelsPrefix (trim (acModel cfg))
       url        = "https://generativelanguage.googleapis.com/v1beta/models/" ++ modelClean ++ ":generateContent"
       hdrs       = [ ("x-goog-api-key", BS8.pack apiKey) ]
@@ -406,23 +435,24 @@ askGemini mgr cfg apiKey msgs allowedIds = do
                        ]
                    | ChatMsg r c <- msgs, r /= "system"
                    ]
-      mkBody incThink =
+      mkBody mThink =
         let genCfg =
               [ "temperature"      .= acTemperature cfg
+              , "maxOutputTokens"  .= max 64 (acMaxTokens cfg)
               , "responseMimeType" .= ("application/json" :: T.Text)
-              ] ++ [ "thinkingConfig" .= Aeson.object ["thinkingBudget" .= (0 :: Int)]
-                   | incThink && acReasoningEffort cfg == "none"
-                   ]
+              ] ++ [ "thinkingConfig" .= tc | Just tc <- [mThink] ]
         in Aeson.object $
              [ "contents"         .= contents
              , "generationConfig" .= Aeson.object genCfg
              ] ++ [ "systemInstruction" .= Aeson.object ["parts" .= sysParts]
                   | not (null sysParts)
                   ]
-  (code0, body0) <- postWithRetry (sendJsonPost mgr (acTimeoutMs cfg) url hdrs (mkBody True))
-  (code, body) <- if code0 == 400
-                    then postWithRetry (sendJsonPost mgr (acTimeoutMs cfg) url hdrs (mkBody False))
-                    else return (code0, body0)
+      tryCands [] = return (0, BS.empty)
+      tryCands [tc] = postWithRetry allowRetry (sendJsonPost mgr (acTimeoutMs cfg) url hdrs (mkBody tc))
+      tryCands (tc:rest) = do
+        res@(code, _) <- postWithRetry allowRetry (sendJsonPost mgr (acTimeoutMs cfg) url hdrs (mkBody tc))
+        if code == 400 then tryCands rest else return res
+  (code, body) <- tryCands (geminiThinkingCandidates modelClean (acReasoningEffort cfg))
   if code < 200 || code >= 300
     then return Nothing
     else return $ Just $ normalizeAiReply (extractGeminiText body) allowedIds
@@ -443,8 +473,8 @@ askGemini mgr cfg apiKey msgs allowedIds = do
         [] -> pure ""
 
 -- Route 2: Anthropic Claude Native /v1/messages
-askAnthropic :: HTTP.Manager -> AiConfig -> String -> [ChatMsg] -> Set.Set String -> IO (Maybe AiNpcResponse)
-askAnthropic mgr cfg apiKey msgs allowedIds = do
+askAnthropic :: HTTP.Manager -> Bool -> AiConfig -> String -> [ChatMsg] -> Set.Set String -> IO (Maybe AiNpcResponse)
+askAnthropic mgr allowRetry cfg apiKey msgs allowedIds = do
   let url = if null (trim (acEndpoint cfg))
               then "https://api.anthropic.com/v1/messages"
               else trim (acEndpoint cfg)
@@ -465,7 +495,7 @@ askAnthropic mgr cfg apiKey msgs allowedIds = do
         , "system"      .= T.pack sysTxt
         , "messages"    .= convo
         ]
-  (code, body) <- postWithRetry (sendJsonPost mgr (acTimeoutMs cfg) url hdrs bodyVal)
+  (code, body) <- postWithRetry allowRetry (sendJsonPost mgr (acTimeoutMs cfg) url hdrs bodyVal)
   if code < 200 || code >= 300
     then return Nothing
     else return $ Just $ normalizeAiReply (extractAnthropicText body) allowedIds
@@ -479,8 +509,8 @@ askAnthropic mgr cfg apiKey msgs allowedIds = do
       pure (T.unpack (T.concat txts))
 
 -- Route 3: OpenAI-Compatible /v1/chat/completions
-askOpenAiCompat :: HTTP.Manager -> AiConfig -> String -> [ChatMsg] -> Set.Set String -> IO (Maybe AiNpcResponse)
-askOpenAiCompat mgr cfg apiKey msgs allowedIds = do
+askOpenAiCompat :: HTTP.Manager -> Bool -> AiConfig -> String -> [ChatMsg] -> Set.Set String -> IO (Maybe AiNpcResponse)
+askOpenAiCompat mgr allowRetry cfg apiKey msgs allowedIds = do
   let url  = trim (acEndpoint cfg)
       hdrs = [ ("Authorization", BS8.pack ("Bearer " ++ apiKey)) | not (null apiKey) ]
              ++ [ (BS8.pack k, BS8.pack v) | (k, v) <- acExtraHeaders cfg ]
@@ -489,15 +519,16 @@ askOpenAiCompat mgr cfg apiKey msgs allowedIds = do
         [ "model"       .= T.pack (acModel cfg)
         , "messages"    .= msgObjs
         , "temperature" .= acTemperature cfg
+        , "max_tokens"  .= max 64 (acMaxTokens cfg)
         ] ++ [ "response_format" .= Aeson.object ["type" .= ("json_object" :: T.Text)]
              | incHints
              ]
           ++ [ "reasoning_effort" .= T.pack (trim (acReasoningEffort cfg))
              | incHints && not (null (trim (acReasoningEffort cfg)))
              ]
-  (code0, body0) <- postWithRetry (sendJsonPost mgr (acTimeoutMs cfg) url hdrs (mkBody True))
+  (code0, body0) <- postWithRetry allowRetry (sendJsonPost mgr (acTimeoutMs cfg) url hdrs (mkBody True))
   (code, body) <- if code0 == 400
-                    then postWithRetry (sendJsonPost mgr (acTimeoutMs cfg) url hdrs (mkBody False))
+                    then postWithRetry allowRetry (sendJsonPost mgr (acTimeoutMs cfg) url hdrs (mkBody False))
                     else return (code0, body0)
   if code < 200 || code >= 300
     then return Nothing
