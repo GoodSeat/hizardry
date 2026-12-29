@@ -33,7 +33,7 @@ import qualified Data.Maze as Maze
 import Data.PlayEvent
 import Data.Primitive
 import Data.SaveData (saveWorldJson, loadWorldJson)
-import Data.ScenarioLoader (LoadedScenario(..), defaultScenarioPath, loadScenarioFromPath)
+import Data.ScenarioLoader (LoadedScenario(..), MazeFloorSummary(..), defaultScenarioPath, loadScenarioFromPath)
 import Data.ScenarioPack (defaultPackKey, packDirectoryToHizpack)
 import Data.World
 import Engine.GameAuto (Scenario (..))
@@ -215,12 +215,23 @@ dispatchTool stRef name args = case name of
           Right ls ->
             let s  = loadedScenario ls
                 ws = loadedWarnings ls
+                serializeFloor mfs = JObj
+                  [ "z"                .= jIntVal (mfsZ mfs)
+                  , "name"             .= JStr (mfsName mfs)
+                  , "infinite"         .= JBool (mfsInfinite mfs)
+                  , "doors"            .= jIntVal (mfsDoorCount mfs)
+                  , "enclosedRooms"    .= jIntVal (mfsEnclosedRooms mfs)
+                  , "roomBattles"      .= jIntVal (mfsRoomBattleCount mfs)
+                  , "validRoomBattles" .= jIntVal (mfsValidRoomBattles mfs)
+                  , "roomGroups"       .= jIntVal (mfsRoomGroupCount mfs)
+                  ]
             in return $ toolOk $ JObj
               [ "valid"        .= JBool (null ws)
               , "path"         .= JStr scPath
               , "scenarioName" .= JStr (scenarioName s)
               , "warningCount" .= jIntVal (length ws)
               , "warnings"     .= jStrList ws
+              , "mazes"        .= JArr (map serializeFloor (loadedMazeSummaries ls))
               , "counts"       .= JObj
                   [ "races"   .= jIntVal (length (races s))
                   , "jobs"    .= jIntVal (length (jobs s))

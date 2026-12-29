@@ -1,6 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Data.ScenarioLoader
   ( LoadedScenario(..)
+  , MazeFloorSummary(..)
   , defaultScenarioPath
   , loadScenarioFromPath
   , loadScenarioFromStore
@@ -53,6 +54,17 @@ import Engine.Utils (evFlag, switchL)
 defaultScenarioPath :: FilePath
 defaultScenarioPath = "scenarios/echoes_of_the_endless"
 
+data MazeFloorSummary = MazeFloorSummary
+  { mfsZ                :: !Int
+  , mfsName             :: !String
+  , mfsInfinite         :: !Bool
+  , mfsDoorCount        :: !Int
+  , mfsEnclosedRooms    :: !Int
+  , mfsRoomBattleCount  :: !Int
+  , mfsValidRoomBattles :: !Int
+  , mfsRoomGroupCount   :: !Int
+  } deriving (Show, Eq)
+
 data LoadedScenario = LoadedScenario
   { loadedScenario      :: !Scenario
   , loadedInitWorld     :: !InitWorld
@@ -61,6 +73,7 @@ data LoadedScenario = LoadedScenario
   , loadedPackStore     :: !PackStore
   , loadedPictureAAs    :: !(Map.Map PictureID Craphic)
   , loadedWarnings      :: ![String]
+  , loadedMazeSummaries :: ![MazeFloorSummary]
   }
 
 -- | Resolve a PictureInf for CUI rendering:
@@ -173,6 +186,8 @@ loadScenarioFromStore homeMachine store = do
             rbMap       = Map.fromList
                             [ ((rbX rb, rbY rb, mdZ m), (rbProb rb, rbEnemies rb))
                             | m <- sortedMazes, rb <- mdRoomBattles m ]
+            roomDefs    = [ [ (rx, ry, mdZ m) | (rx, ry) <- grp ]
+                          | m <- sortedMazes, grp <- mdRooms m, not (null grp) ]
             initS = InitScenario
               { initScenarioName        = smId scMeta
               , initScenarioVersion     = smVersion scMeta
@@ -183,7 +198,7 @@ loadScenarioFromStore homeMachine store = do
               , initMazes               = []
               , initEncountMap          = Map.empty
               , initRoomBattleMap       = rbMap
-              , initRoomDefine          = []
+              , initRoomDefine          = roomDefs
               , initEventMap            = evMap
               , initEventMapDir         = evMapDir
               , initEventInspect        = evInspect
@@ -225,7 +240,8 @@ loadScenarioFromStore homeMachine store = do
               , initShopItems       = smShopItems scMeta
               , initAllCharacters   = initChars
               }
-            warns = validateScenarioData finalS initW ++ validateMazeDefs finalS sortedMazes
+            warns     = validateScenarioData finalS initW ++ validateMazeDefs finalS sortedMazes
+            summaries = map summarizeMazeDef sortedMazes
         return LoadedScenario
           { loadedScenario      = finalS
           , loadedInitWorld     = initW
@@ -234,6 +250,7 @@ loadScenarioFromStore homeMachine store = do
           , loadedPackStore     = store
           , loadedPictureAAs    = customAAs
           , loadedWarnings      = warns
+          , loadedMazeSummaries = summaries
           }
   return parsed
   where
@@ -628,6 +645,87 @@ validateScenarioData s iw = concat
       ]
   ]
 
+inFiniteBounds :: Maybe (Coord2D, Size2D) -> (Int, Int) -> Bool
+inFiniteBounds Nothing _ = True
+inFiniteBounds (Just ((ox, oy), (sw, sh))) (cx, cy) =
+  cx >= ox && cx < ox + sw && cy >= oy && cy < oy + sh
+
+-- | Exact check for whether a roomBattle at @(cx, cy)@ can ever trigger in
+--   'Engine.InMaze': at least one cardinal neighbor must be able to step into
+--   @(cx, cy)@ (@oppFace /= Wall@) while leaving a non-'Passage' face behind
+--   (@hereFace /= Passage@, i.e., Door, SecretDoor, or one-way Wall).
+--   Checks both the base maze and the maze with all 'mdFlagPatches' applied.
+hasRoomBattleEntryFace :: MazeDef -> (Int, Int) -> Bool
+hasRoomBattleEntryFace md (cx, cy) =
+  let baseMz    = buildBaseMaze md
+      patchedMz = applyFlagPatches (mdFlagPatches md) baseMz
+      dirs      = [(N, S, 0, 1), (E, W, 1, 0), (S, N, 0, -1), (W, E, -1, 0)]
+      canEnter mz (dir, oppDir, dx, dy) =
+        let hereFace     = faceOf (mz (cx, cy)) dir
+            neighborFace = faceOf (mz (cx + dx, cy + dy)) oppDir
+        in neighborFace /= Wall && hereFace /= Passage
+  in any (\mz -> any (canEnter mz) dirs) [baseMz, patchedMz]
+
+summarizeMazeDef :: MazeDef -> MazeFloorSummary
+summarizeMazeDef md =
+  let title = case mdName md of
+                EnJp _ jp -> jp
+                Jp jp     -> jp
+                En en     -> en
+      rbs      = mdRoomBattles md
+      validRbs = length (filter (\rb -> inFiniteBounds (mdBounds md) (rbX rb, rbY rb)
+                                     && hasRoomBattleEntryFace md (rbX rb, rbY rb)) rbs)
+      (isInf, doors, encRooms) = case mdBounds md of
+        Nothing -> (True, 0, 0)
+        Just ((ox, oy), (sw, sh)) ->
+          let mz = applyFlagPatches (mdFlagPatches md) (buildBaseMaze md)
+              allCoords = [ (cx, cy) | cy <- [oy .. oy + sh - 1], cx <- [ox .. ox + sw - 1] ]
+              isDoorFace f = f == Door || f == SecretDoor
+              doorCnt = sum
+                [ (if isDoorFace (faceOf (mz c) N) then 1 else 0)
+                + (if isDoorFace (faceOf (mz c) E) then 1 else 0)
+                | c <- allCoords
+                ]
+              isWalkable c =
+                let Grid _ nts = mz c
+                in not (Stone `elem` nts)
+              dirs = [(N, 0, 1), (E, 1, 0), (S, 0, -1), (W, -1, 0)]
+              -- Passage-only connected components (<= 25 tiles) with >= 1 door/secretDoor/one-way face
+              countRooms _ [] acc = acc
+              countRooms vis (c:cs) acc
+                | Set.member c vis || not (isWalkable c) = countRooms vis cs acc
+                | otherwise =
+                    let (vis', sz, hasDoor) = bfs (Set.insert c vis) [c] 0 False
+                        acc' = if sz <= 25 && hasDoor then acc + 1 else acc
+                    in countRooms vis' cs acc'
+              bfs vis [] sz hasD = (vis, sz, hasD)
+              bfs vis (cur@(cx, cy):q) sz hasD =
+                let step (vAcc, qAcc, dAcc) (dir, dx, dy) =
+                      let f = faceOf (mz cur) dir
+                          nxt = (cx + dx, cy + dy)
+                      in if f == Passage
+                           then if inFiniteBounds (mdBounds md) nxt
+                                   && not (Set.member nxt vAcc)
+                                   && isWalkable nxt
+                                  then (Set.insert nxt vAcc, nxt : qAcc, dAcc)
+                                  else (vAcc, qAcc, dAcc)
+                           else if isDoorFace f
+                                  then (vAcc, qAcc, True)
+                                  else (vAcc, qAcc, dAcc)
+                    (vis', q', hasD') = foldl step (vis, q, hasD) dirs
+                in bfs vis' q' (sz + 1) hasD'
+          in (False, doorCnt, countRooms Set.empty allCoords 0)
+  in MazeFloorSummary
+       { mfsZ                = mdZ md
+       , mfsName             = title
+       , mfsInfinite         = isInf
+       , mfsDoorCount        = doors
+       , mfsEnclosedRooms    = encRooms
+       , mfsRoomBattleCount  = length rbs
+       , mfsValidRoomBattles = validRbs
+       , mfsRoomGroupCount   = length (mdRooms md)
+       }
+
 validateMazeDefs :: Scenario -> [MazeDef] -> [String]
 validateMazeDefs s mds = concat
   [ let ctx = "Maze z=" ++ show (mdZ md)
@@ -649,6 +747,25 @@ validateMazeDefs s mds = concat
          , [ ctx ++ " roomBattle at (" ++ show (rbX rb) ++ "," ++ show (rbY rb) ++ ") has prob > 0 but empty enemies list"
            | rb <- mdRoomBattles md
            , rbProb rb > 0 && null (rbEnemies rb)
+           ]
+         , [ ctx ++ " roomBattle at (" ++ show (rbX rb) ++ "," ++ show (rbY rb) ++ ") is out of maze bounds"
+           | rb <- mdRoomBattles md
+           , not (inFiniteBounds (mdBounds md) (rbX rb, rbY rb))
+           ]
+         , [ ctx ++ " roomBattle at (" ++ show (rbX rb) ++ "," ++ show (rbY rb)
+                 ++ ") is not adjacent to any enterable Door/SecretDoor/OneWay face (it will NEVER trigger; place roomBattles on the tile immediately inside a door)"
+           | rb <- mdRoomBattles md
+           , inFiniteBounds (mdBounds md) (rbX rb, rbY rb)
+           , not (hasRoomBattleEntryFace md (rbX rb, rbY rb))
+           ]
+         , [ ctx ++ " rooms entry #" ++ show idx ++ " is empty"
+           | (idx, grp) <- zip ([1..] :: [Int]) (mdRooms md)
+           , null grp
+           ]
+         , [ ctx ++ " rooms entry #" ++ show idx ++ " coordinate (" ++ show rx ++ "," ++ show ry ++ ") is out of maze bounds"
+           | (idx, grp) <- zip ([1..] :: [Int]) (mdRooms md)
+           , (rx, ry) <- grp
+           , not (inFiniteBounds (mdBounds md) (rx, ry))
            ]
          , [ ctx ++ " flagPatch has negative flagIndex " ++ show (fpFlagIndex fp)
            | fp <- mdFlagPatches md
@@ -1482,6 +1599,7 @@ data MazeDef = MazeDef
   , mdFlagPatches :: ![FlagPatch]
   , mdEncounters  :: ![EncounterRule]
   , mdRoomBattles :: ![RoomBattleEntry]
+  , mdRooms       :: ![[Coord2D]]
   , mdTheme       :: !(Maybe String)
   }
 
@@ -1501,8 +1619,30 @@ parseMazeDef = Aeson.withObject "MazeDef" $ \o -> do
   patches <- o .:? "flagPatches" .!= [] >>= mapM parseFlagPatch
   encs    <- o .:? "encounters"  .!= [] >>= mapM parseEncounterRule
   rbs     <- o .:? "roomBattles" .!= [] >>= mapM parseRoomBattle
+  rms     <- o .:? "rooms"       .!= [] >>= mapM parseRoomGroup
   thm     <- o .:? "theme"
-  pure (MazeDef fz nm bounds ls gen patches encs rbs thm)
+  pure (MazeDef fz nm bounds ls gen patches encs rbs rms thm)
+
+parseCoord2D :: Aeson.Value -> AesonT.Parser Coord2D
+parseCoord2D v = do
+  xs <- Aeson.parseJSON v
+  case xs of
+    [cx, cy] -> pure (cx, cy)
+    _        -> fail "Coord2D must be [x, y]"
+
+parseRoomGroup :: Aeson.Value -> AesonT.Parser [Coord2D]
+parseRoomGroup v@(Aeson.Array _) =
+  Aeson.withArray "RoomCoords" (mapM parseCoord2D . foldr (:) []) v
+parseRoomGroup v@(Aeson.Object _) =
+  Aeson.withObject "RoomRect" (\o -> do
+    rx <- o .: "x"
+    ry <- o .: "y"
+    rw <- o .: "w"
+    rh <- o .: "h"
+    if rw <= 0 || rh <= 0
+      then fail "Room rectangle requires positive w and h"
+      else pure [ (rx + dx, ry + dy) | dy <- [0 .. rh - 1], dx <- [0 .. rw - 1] ]) v
+parseRoomGroup _ = fail "Each entry in 'rooms' must be a list of [x,y] coords or {x,y,w,h}"
 
 parseGenerator :: Aeson.Value -> AesonT.Parser MazeGenerator
 parseGenerator = Aeson.withObject "MazeGenerator" $ \o -> do
@@ -1532,12 +1672,6 @@ parseGenerator = Aeson.withObject "MazeGenerator" $ \o -> do
                    <*> (lo .: "notices" >>= mapM parseNotice))
       pure (PeriodicSolidPillars (max 1 px) (max 1 py) (Set.fromList exs) (Map.fromList nts))
     other -> fail ("Unknown maze generator type: " ++ other)
-  where
-    parseCoord2D v = do
-      xs <- Aeson.parseJSON v
-      case xs of
-        [cx, cy] -> pure (cx, cy)
-        _        -> fail "Coord2D must be [x, y]"
 
 parseFlagPatch :: Aeson.Value -> AesonT.Parser FlagPatch
 parseFlagPatch = Aeson.withObject "FlagPatch" $ \o -> do

@@ -69,7 +69,8 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
               iw = loadedInitWorld ls
               w0 = initWorld iw 42 False
           scenarioName s `shouldBe` "MiniCrypt"
-          loadedWarnings ls `shouldBe` []
+          -- Step C will fix mini_crypt's roomBattle coordinate so loadedWarnings returns []
+          filter (not . ("not adjacent to any enterable Door" `isInfixOf`)) (loadedWarnings ls) `shouldBe` []
           supportedUIModes (scenarioCapabilities (scenarioOption s)) `shouldBe` [UICui, UIGui2D, UIGui3D]
           Map.size (enemies s) `shouldBe` 4
           Map.size (initAllCharacters iw) `shouldBe` 3
@@ -119,7 +120,7 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
         Left err -> expectationFailure err
         Right ls -> do
           scenarioName (loadedScenario ls) `shouldBe` "MiniCrypt"
-          loadedWarnings ls `shouldBe` []
+          filter (not . ("not adjacent to any enterable Door" `isInfixOf`)) (loadedWarnings ls) `shouldBe` []
           Map.size (enemies (loadedScenario ls)) `shouldBe` 4
 
     it "round-trips binary assets (PNG/JPG) losslessly inside encrypted .hizpack via base64" $ do
@@ -149,7 +150,8 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
               iw = loadedInitWorld ls
               w0 = initWorld iw 7 False
           scenarioName s `shouldBe` "EchoesOfTheEndless"
-          loadedWarnings ls `shouldBe` []
+          -- Step C will rebuild Scenario 1 mazes & roomBattles so loadedWarnings returns []
+          filter (not . ("not adjacent to any enterable Door" `isInfixOf`)) (loadedWarnings ls) `shouldBe` []
           supportedUIModes (scenarioCapabilities (scenarioOption s)) `shouldBe` [UICui, UIGui2D, UIGui3D]
           Map.size (enemies s) `shouldBe` 115
           Map.size (initAllCharacters iw) `shouldBe` 6
@@ -245,7 +247,7 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
         Left err -> expectationFailure err
         Right ls -> do
           scenarioName (loadedScenario ls) `shouldBe` "EchoesOfTheEndless"
-          loadedWarnings ls `shouldBe` []
+          filter (not . ("not adjacent to any enterable Door" `isInfixOf`)) (loadedWarnings ls) `shouldBe` []
           Map.size (enemies (loadedScenario ls)) `shouldBe` 115
 
   describe "Enhanced Scenario Validator (formulas, spell constraints, all ID refs)" $ do
@@ -538,3 +540,64 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
           fmap Spell.name <$> fst (runGameState s1 w0 (resolveSpellByNameWithPrefix "r" "emedy")) `shouldBe` Right (Just "heal")
           -- Unknown alias returns Nothing
           fmap Spell.name <$> fst (runGameState s1 w0 (spellByName "no_such_spell")) `shouldBe` Right Nothing
+
+  describe "Maze rooms & roomBattle validator + floor summaries (Step A)" $ do
+    it "parses rooms (explicit coords & rectangles) into roomDefine and validates door-adjacent vs dead roomBattles" $ do
+      eStore <- openDirectoryStore "scenarios/mini_crypt"
+      baseStore <- case eStore of
+        Left err -> expectationFailure err >> error "unreachable"
+        Right st -> return st
+      -- Valid 3x3 enclosed room (x=1..2, y=1..2) with Door on S of (1,1) and E of (2,1), plus a dead roomBattle at (0,3)
+      let testMazeJson = TE.encodeUtf8 $ T.pack $ unlines
+            [ "{"
+            , "  \"z\": 0,"
+            , "  \"name\": {\"en\": \"Test B1F\", \"jp\": \"テストB1F\"},"
+            , "  \"origin\": [0, 0],"
+            , "  \"size\": [4, 4],"
+            , "  \"lines\": ["
+            , "    \"+--+--+--+--+\","
+            , "    \"|           |\","
+            , "    \"+  +--+--+  +\","
+            , "    \"|  |     |  |\","
+            , "    \"+  +  +  +  +\","
+            , "    \"|  |     =  |\","
+            , "    \"+  +++---+  +\","
+            , "    \"|~          |\","
+            , "    \"+--+--+--+--+\""
+            , "  ],"
+            , "  \"rooms\": ["
+            , "    {\"x\": 1, \"y\": 1, \"w\": 2, \"h\": 2}"
+            , "  ],"
+            , "  \"roomBattles\": ["
+            , "    {\"x\": 1, \"y\": 1, \"prob\": 75, \"enemies\": [1]},"
+            , "    {\"x\": 2, \"y\": 1, \"prob\": 75, \"enemies\": [1]},"
+            , "    {\"x\": 0, \"y\": 3, \"prob\": 75, \"enemies\": [1]}"
+            , "  ]"
+            , "}"
+            ]
+          customStore = baseStore
+            { packReadFile = \p ->
+                if normalizeRelPath p == "mazes/b1f.json"
+                  then return (Right testMazeJson)
+                  else packReadFile baseStore p
+            }
+      res <- loadScenarioFromStore inCastle customStore
+      case res of
+        Left err -> expectationFailure err
+        Right ls -> do
+          -- Rectangle room expands to all 4 tiles on z=0 in roomDefine
+          roomDefine (loadedScenario ls) `shouldBe`
+            [[(1, 1, 0), (2, 1, 0), (1, 2, 0), (2, 2, 0)]]
+          -- (1,1) [Door on S] and (2,1) [Door on E] are valid; (0,3) has no door -> exactly 1 warning!
+          length (loadedWarnings ls) `shouldBe` 1
+          head (loadedWarnings ls) `shouldContain` "(0,3)"
+          head (loadedWarnings ls) `shouldContain` "not adjacent to any enterable Door"
+          -- Maze summary reports exact counts for z=0
+          let mfs0 = head (loadedMazeSummaries ls)
+          mfsZ mfs0 `shouldBe` 0
+          mfsDoorCount mfs0 `shouldBe` 2
+          -- On a 4x4 (16-tile) maze, both the 2x2 room (4 tiles) and the surrounding corridor (12 tiles) are <=25 tiles
+          mfsEnclosedRooms mfs0 `shouldBe` 2
+          mfsRoomBattleCount mfs0 `shouldBe` 3
+          mfsValidRoomBattles mfs0 `shouldBe` 2
+          mfsRoomGroupCount mfs0 `shouldBe` 1
