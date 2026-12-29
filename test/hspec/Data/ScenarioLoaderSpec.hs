@@ -35,7 +35,7 @@ import Engine.GameAuto
 import Engine.InCastle (inCastle)
 import Engine.Utils (resolveSpellByNameWithPrefix, spellByName)
 import MCP.Json (encodeJson)
-import MCP.Resources (mcpInstructions, readResourceContent, resourceDefinitions)
+import MCP.Resources (mcpInstructions, readResourceContent, readResourceContentIO, resourceDefinitions)
 import MCP.Serialize (serializeDatabase, serializeMazeInfo)
 
 spec :: Spec
@@ -714,6 +714,23 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
         other -> expectationFailure ("Unexpected scenario-spec resource: " ++ show other)
       readResourceContent "hizardry://docs/nonexistent" `shouldBe` Nothing
       show resourceDefinitions `shouldContain` "hizardry://docs/dungeon-design"
+      show resourceDefinitions `shouldContain` "hizardry://docs/events-and-traps"
+      show resourceDefinitions `shouldContain` "hizardry://examples/mini-crypt"
+      case readResourceContent "hizardry://docs/events-and-traps" of
+        Just ("text/markdown", body) -> do
+          body `shouldContain` "FormulaCheckParty"
+          body `shouldContain` "ChangeEventFlag"
+          body `shouldContain` "PoisonNeedle"
+        other -> expectationFailure ("Unexpected events-and-traps resource: " ++ show other)
+      exRes <- readResourceContentIO "hizardry://examples/mini-crypt"
+      case exRes of
+        Just ("text/markdown", body) -> do
+          body `shouldContain` "## `scenario.json`"
+          body `shouldContain` "## `events.json`"
+          body `shouldContain` "## `mazes/b1f.json`"
+          body `shouldContain` "\"roomBattles\""
+          body `shouldContain` "\"rooms\""
+        other -> expectationFailure ("Unexpected mini-crypt example resource: " ++ show other)
 
     it "serializes rooms & roomBattled in get_maze_info and events & traps in inspect_database" $ do
       res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/mini_crypt"

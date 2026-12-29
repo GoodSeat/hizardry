@@ -43,7 +43,7 @@ import Engine.InEdgeOfTown (inEdgeOfTown)
 import Engine.InMaze (encountEnemy, enterWithoutEncount)
 import MCP.Json
 import MCP.LiveLog
-import MCP.Resources (mcpInstructions, readResourceContent, resourceDefinitions)
+import MCP.Resources (mcpInstructions, readResourceContentIO, resourceDefinitions)
 import MCP.Serialize
 import MCP.Session
 import MCP.ToolDefs (toolDefinitions)
@@ -139,18 +139,20 @@ handleRpc stRef req = do
     (Just "resources/read", Just reqId) ->
       case jLookupStr "uri" params of
         Nothing -> return (Just (rpcError reqId (-32602) "Missing required parameter: uri"))
-        Just uri -> case readResourceContent uri of
-          Nothing -> return (Just (rpcError reqId (-32002) ("Resource not found: " ++ uri)))
-          Just (mime, txt) ->
-            return (Just (rpcResult reqId (JObj
-              [ "contents" .= JArr
-                  [ JObj
-                      [ "uri"      .= JStr uri
-                      , "mimeType" .= JStr mime
-                      , "text"     .= JStr txt
-                      ]
-                  ]
-              ])))
+        Just uri -> do
+          mRes <- readResourceContentIO uri
+          case mRes of
+            Nothing -> return (Just (rpcError reqId (-32002) ("Resource not found: " ++ uri)))
+            Just (mime, txt) ->
+              return (Just (rpcResult reqId (JObj
+                [ "contents" .= JArr
+                    [ JObj
+                        [ "uri"      .= JStr uri
+                        , "mimeType" .= JStr mime
+                        , "text"     .= JStr txt
+                        ]
+                    ]
+                ])))
 
     (Just "tools/list", Just reqId) ->
       return (Just (rpcResult reqId (JObj ["tools" .= toolDefinitions])))
@@ -191,19 +193,29 @@ parseDir s = case map toUpper s of
 
 dispatchTool :: IORef ServerState -> String -> JValue -> IO JValue
 dispatchTool stRef name args = case name of
-  "get_authoring_guide" ->
+  "get_authoring_guide" -> do
     let topic = map toLower (fromMaybe "all" (jLookupStr "topic" args))
-        pick uri = maybe "" snd (readResourceContent uri)
-        body = case topic of
-          "dungeon"        -> pick "hizardry://docs/dungeon-design"
-          "dungeon-design" -> pick "hizardry://docs/dungeon-design"
-          "spec"           -> pick "hizardry://docs/scenario-spec"
-          "scenario-spec"  -> pick "hizardry://docs/scenario-spec"
-          _                -> pick "hizardry://docs/dungeon-design" ++ "\n---\n\n" ++ pick "hizardry://docs/scenario-spec"
-    in return $ toolOk $ JObj
-         [ "topic" .= JStr topic
-         , "guide" .= JStr body
-         ]
+        pick uri = maybe "" snd <$> readResourceContentIO uri
+    body <- case topic of
+      "dungeon"          -> pick "hizardry://docs/dungeon-design"
+      "dungeon-design"   -> pick "hizardry://docs/dungeon-design"
+      "spec"             -> pick "hizardry://docs/scenario-spec"
+      "scenario-spec"    -> pick "hizardry://docs/scenario-spec"
+      "events"           -> pick "hizardry://docs/events-and-traps"
+      "traps"            -> pick "hizardry://docs/events-and-traps"
+      "events-and-traps" -> pick "hizardry://docs/events-and-traps"
+      "example"          -> pick "hizardry://examples/mini-crypt"
+      "mini-crypt"       -> pick "hizardry://examples/mini-crypt"
+      "mini_crypt"       -> pick "hizardry://examples/mini-crypt"
+      _ -> do
+        d1 <- pick "hizardry://docs/dungeon-design"
+        d2 <- pick "hizardry://docs/scenario-spec"
+        d3 <- pick "hizardry://docs/events-and-traps"
+        return (d1 ++ "\n---\n\n" ++ d2 ++ "\n---\n\n" ++ d3)
+    return $ toolOk $ JObj
+      [ "topic" .= JStr topic
+      , "guide" .= JStr body
+      ]
 
   "list_scenarios" -> do
     st <- readIORef stRef

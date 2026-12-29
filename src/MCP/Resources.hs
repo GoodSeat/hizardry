@@ -2,11 +2,24 @@ module MCP.Resources
   ( mcpInstructions
   , resourceDefinitions
   , readResourceContent
+  , readResourceContentIO
   , dungeonDesignGuideText
   , scenarioSpecGuideText
+  , eventsAndTrapsGuideText
+  , loadMiniCryptExampleText
   ) where
 
 import PreludeL
+import Control.Monad (forM)
+import qualified Data.ByteString as BS
+import Data.List (intercalate)
+import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
+import System.Directory (doesFileExist)
+
+import qualified Data.Enemies as Enemy
+import Data.Primitive (LanguageSet (..))
+import Engine.InTreasureChest (trapAliases, trapName)
 import MCP.Json
 
 -- | Short guidance returned in MCP @initialize@ (@result.instructions@) so any
@@ -15,9 +28,9 @@ mcpInstructions :: String
 mcpInstructions = unlines
   [ "Hizardry MCP Server (Wizardry-like dungeon RPG engine)."
   , "When creating or editing external scenarios under scenarios/<name>/:"
-  , "1. Read MCP resources 'hizardry://docs/dungeon-design' and 'hizardry://docs/scenario-spec' (or call tool 'get_authoring_guide') BEFORE designing maps or JSON files."
+  , "1. Read MCP resources 'hizardry://docs/dungeon-design', 'hizardry://docs/scenario-spec', 'hizardry://docs/events-and-traps', and 'hizardry://examples/mini-crypt' (or call tool 'get_authoring_guide') BEFORE designing maps or JSON files."
   , "2. Room battles (玄室戦闘) are the ONLY source of treasure chests! A roomBattle at (x,y) triggers ONLY when stepping into (x,y) through a Door, SecretDoor, or OneWay face (behind-face /= Passage). Always enclose rooms with walls & doors, place roomBattles on the tile immediately inside each door, and group multi-door rooms in 'rooms'."
-  , "3. After every edit, run 'validate_scenario' until warningCount == 0, and verify each floor's 'mazes[]' stats (doors, enclosedRooms, validRoomBattles) before playtesting with 'start_game'."
+  , "3. After every edit, run 'validate_scenario' until warningCount == 0, and verify each floor's 'mazes[]' stats (doors, enclosedRooms, validRoomBattles, unreachableTiles) before playtesting with 'start_game'."
   ]
 
 resourceDefinitions :: JValue
@@ -31,16 +44,37 @@ resourceDefinitions = JArr
   , JObj
       [ "uri"         .= JStr "hizardry://docs/scenario-spec"
       , "name"        .= JStr "External Scenario JSON Specification"
-      , "description" .= JStr "Exact JSON schema, allowed formula variables (e.g. 'luk'), spell targets/effects, events ('Escape' vs 'End', 0..100% conditions), and asset conventions for scenarios/<name>/."
+      , "description" .= JStr "Exact JSON schema, allowed formula variables (e.g. 'luk'), spell targets/effects, equip slots, and asset conventions for scenarios/<name>/."
+      , "mimeType"    .= JStr "text/markdown"
+      ]
+  , JObj
+      [ "uri"         .= JStr "hizardry://docs/events-and-traps"
+      , "name"        .= JStr "Events DSL & Chest Traps Reference"
+      , "description" .= JStr "Complete events.json hooks, GameEvent kinds, Condition kinds, and built-in chest trap definitions."
+      , "mimeType"    .= JStr "text/markdown"
+      ]
+  , JObj
+      [ "uri"         .= JStr "hizardry://examples/mini-crypt"
+      , "name"        .= JStr "Minimal Working Scenario Example (mini_crypt)"
+      , "description" .= JStr "Live, test-verified JSON files from scenarios/mini_crypt/ demonstrating finite + infinite floors, flagPatches, rooms, roomBattles, and events."
       , "mimeType"    .= JStr "text/markdown"
       ]
   ]
 
+-- | Pure lookup for static built-in documentation resources.
 readResourceContent :: String -> Maybe (String, String)
 readResourceContent uri = case uri of
-  "hizardry://docs/dungeon-design" -> Just ("text/markdown", dungeonDesignGuideText)
-  "hizardry://docs/scenario-spec"  -> Just ("text/markdown", scenarioSpecGuideText)
-  _                                -> Nothing
+  "hizardry://docs/dungeon-design"   -> Just ("text/markdown", dungeonDesignGuideText)
+  "hizardry://docs/scenario-spec"    -> Just ("text/markdown", scenarioSpecGuideText)
+  "hizardry://docs/events-and-traps" -> Just ("text/markdown", eventsAndTrapsGuideText)
+  _                                  -> Nothing
+
+-- | Full resource reader supporting both static docs and live disk-backed examples.
+readResourceContentIO :: String -> IO (Maybe (String, String))
+readResourceContentIO "hizardry://examples/mini-crypt" = do
+  txt <- loadMiniCryptExampleText
+  return (Just ("text/markdown", txt))
+readResourceContentIO uri = return (readResourceContent uri)
 
 dungeonDesignGuideText :: String
 dungeonDesignGuideText = unlines
@@ -68,16 +102,16 @@ dungeonDesignGuideText = unlines
   , "  - `lx = x - ox`, `ly = y - oy`"
   , "  - Center row index: `row = (h - 1 - ly) * 2 + 1`"
   , "  - Center col range: `col = lx * 3 + 1` (2 chars wide: `lines[row][col .. col+1]`)"
-  , "  - North face: `lines[row - 1][col .. col+1]` (`--` wall, `++` door, `ss` secret door, `^^`/`vv` one-way, `  ` passage)"
+  , "  - North face: `lines[row - 1][col .. col+1]` (`--` wall, `++` door, `ss` secret door, `^^`/`vv` one-way passage, `^-`/`v-` one-way door, `  ` passage)"
   , "  - South face: `lines[row + 1][col .. col+1]`"
-  , "  - West  face: `lines[row][col - 1]` (`|` wall, `=` door, `S` secret door, `<`/`>` one-way, ` ` passage)"
+  , "  - West  face: `lines[row][col - 1]` (`|` wall, `=` door, `S` secret door, `<`/`>` one-way passage, `K`/`D` one-way door, ` ` passage)"
   , "  - East  face: `lines[row][col + 2]`"
   , "  - Tile notices inside `[col .. col+1]`: `~` Up stairs, `_` Down stairs, `##` Dark zone, `[]` Solid rock (Stone)."
   , ""
   , "## 4. Verification & Design Notes"
   , "- **Enclose every room completely**: Double-check all 4 perimeter sides of every room so walls never accidentally leak into corridors."
   , "- **Give every door a purpose**: Doors typically serve as an entrance to a room (`roomBattles` or event room), a locked/flag-patched gate, a shortcut, or a one-way trap. Avoid leaving stray partition doors with no role."
-  , "- **Always verify with `validate_scenario`**: Confirm `warningCount == 0` and inspect `mazes[]` (`doors`, `enclosedRooms`, `roomBattles`, `validRoomBattles`, `roomGroups`) to make sure every intended room battle is reachable."
+  , "- **Always verify with `validate_scenario`**: Confirm `warningCount == 0` and inspect `mazes[]` (`doors`, `enclosedRooms`, `roomBattles`, `validRoomBattles`, `roomGroups`, `unreachableTiles`) to make sure every stair, event, and room battle is reachable."
   ]
 
 scenarioSpecGuideText :: String
@@ -87,6 +121,7 @@ scenarioSpecGuideText = unlines
   , "## 1. Directory Layout (`scenarios/<name>/`)"
   , "- Required: `scenario.json`, `races.json`, `jobs.json`, `spells.json`, `items.json`, `enemies.json`, `mazes/*.json`"
   , "- Optional: `events.json`, `assets.json`, `audio.json`, `pictures/<PictureID>.(png|webp|jpg|txt)`, `textures/<theme>/(wall|floor|ceiling|door|secret_door|stairs_up|stairs_down).png`, `audio/<id>.(ogg|mp3|wav)`"
+  , "- See `hizardry://examples/mini-crypt` for a complete, minimal working set of JSON files."
   , ""
   , "## 2. Formula Variables & Rules"
   , "- Character variables: `lv`, `hp`, `maxhp`, `ac`, `str`, `iq`, `pie`, `vit`, `agi`, `luk`, `age`, `exp`, `gold`, `marks`, `rips`, `pos`."
@@ -101,7 +136,9 @@ scenarioSpecGuideText = unlines
   , "- **Spell `target`**: `OpponentSingle`, `OpponentGroup`, `OpponentAll`, `AllyOwn`, `AllySingle`, `AllyGroup`, `AllyAll`, `Party`."
   , "- **Spell `effect.kind`**: `Damage`, `Cure`, `Resurrection`, `ChangeParam`, `AddStatusError`, `AddLight`, `CheckLocation`, `MoveLocation`, `IdentifyTrap`, `Event`."
   , "- **Spell `lv`**: integer `1..7`; `Damage` and `IdentifyTrap` cannot enable `InCamp`."
-  , "- **Item `itemType`**: `\"Equip\"` or `\"Misc\"`; `usingEffect` / `spEffect` kinds: `\"EqSpell\"` (`spellId`) or `\"Happens\"` (`eventId`)."
+  , "- **Item `itemType`**: `\"Equip\"` or `\"Misc\"`; **Equip `slot`**: `Weapon`, `Shield`, `Helmet`, `Armour`, `Gauntlet`, `Accessory`."
+  , "- **Item `usingEffect` / `spEffect`**: `{\"kind\":\"EqSpell\",\"spellId\":N,\"breakProb\":P,\"whenBroken\":\"Lost\"|{\"itemId\":M}}` or `{\"kind\":\"Happens\",\"eventId\":N,...}`."
+  , "- **Item `attributes`**: `\"CantDrop\"`, `\"Cursed\"`, `{\"kind\":\"Heal\",\"amount\":N,\"onlyWhenEquip\":true}`."
   , ""
   , "## 4. `scenario.json` Extensible Rules"
   , "- `capabilities`: `uiModes` (`cui`, `gui2d`, `gui3d`), `inputModes` (`direct_key`, `cursor_menu`)."
@@ -109,11 +146,111 @@ scenarioSpecGuideText = unlines
   , "- `formulas`: optional overrides for trap, flee, alignment, temple resurrection/fees, surprise, hide, initiative, STR hit/damage bonuses."
   , "- `innPlans`: optional array of `{key, name, healPerWeek, costPerWeek, daysPerTick}`."
   , ""
-  , "## 5. `events.json` Pitfalls to Avoid"
-  , "- Use `{\"kind\": \"Escape\"}` (NOT `End`) to cancel out of a tile event without re-triggering the same tile."
-  , "- `FormulaCheckParty` / `FormulaCheckLeader` evaluate as 0..100% probability: write deterministic checks as `\"(evf.1 >= 1) * 100\"`."
-  , ""
-  , "## 6. `mazes/*.json` Key Fields"
+  , "## 5. `mazes/*.json` Key Fields"
   , "- Finite floor: `z`, `name`, `origin: [ox, oy]`, `size: [w, h]`, `lines`, optional `theme`, `flagPatches`, `encounters`, `roomBattles`, `rooms` (array of `[x,y]` lists or `{x,y,w,h}` rects)."
   , "- Infinite floor: `z`, `name`, `infinite: true`, `generator` (`periodic_pillars` or `periodic_solid_pillars`), `encounters`."
   ]
+
+eventsAndTrapsGuideText :: String
+eventsAndTrapsGuideText = unlines $
+  [ "# Hizardry Events DSL (`events.json`) & Chest Traps Reference"
+  , ""
+  , "## 1. Top-Level Structure of `events.json`"
+  , "- `events`: array of `{ \"id\": Int, \"body\": <GameEvent> }`."
+  , "- `eventMap`: tile entry triggers `{ \"coord\": [x, y, z], \"eventId\": Int }`."
+  , "- `eventMapDir`: directional tile entry `{ \"position\": { \"direction\": \"N\"|\"E\"|\"S\"|\"W\", \"x\": x, \"y\": y, \"z\": z }, \"eventId\": Int }`."
+  , "- `eventInspect`: wall/direction inspect triggers `{ \"position\": { ... }, \"eventId\": Int }`."
+  , "- `castleReturnEventId`: optional `Int` event ID run whenever the party returns to town/castle (useful for clear/ending checks)."
+  , ""
+  , "## 2. `GameEvent` Kinds (`body.kind`)"
+  , "- **Movement**: `ReturnCastle`, `MoveTo` (`coord`), `StairsToUpper` (`coord`), `StairsToLower` (`coord`)."
+  , "- **Text & Prompts**:"
+  , "  - `Message` (`text`, optional `pic`), `MessageTime` (`text`, `ms`, optional `pic`)"
+  , "  - `FlashMessage` (`text`), `FlashMessageTime` (`text`, `ms`)"
+  , "  - `Select` / `Ask` (`text`, optional `pic`, `branches: [{ \"match\": \"y\", \"event\": ... }]`)"
+  , "  - `SelectC` / `AskC` (adds `cmd`), `MessageT` / `MessageTimeT` / `SelectT` / `AskT` (adds `targetIndex`)"
+  , "  - `SelectItem` (`text`, `branches: [{ \"itemId\": \"<formula>\"|null, \"event\": ... }]`)"
+  , "  - `SelectRandom` (`count`, `text`, `choices: [{ \"label\": {en,jp}, \"event\": ... }]`)"
+  , "- **Control Flow**:"
+  , "  - `Events` (`steps: [<GameEvent>, ...]`) — run sequentially"
+  , "  - `Switch` (`cases: [{ \"when\": <Condition>, \"event\": <GameEvent> }]`) — first matching case runs"
+  , "  - `Reference` (`eventId`) — call another event by ID"
+  , "  - `Escape` — stop and skip remaining tile events (use this on cancel branches instead of `End`!)"
+  , "  - `End` — terminate current event block (allows subsequent tile events to run)"
+  , "- **Party / Character / Flags** (`target` is `\"Leader\"` or `\"All\"`):"
+  , "  - `GetItem` (`target`, `itemId` formula, `identified`, optional `onResult`), `LostItem` (`target`, `itemId`, optional `onResult`), `StripItems` (`target`, `includeDead`)"
+  , "  - `GetGold` / `LostGold` / `SetGold` (`target`, `amount` formula)"
+  , "  - `ChangeHP` (`target`, `amount`), `ChangeMP` (`target`, `spellKind`: `\"M\"`|`\"P\"`, `levels`: `[1..7]`, `amount`), `ChangeLevel` (`target`, `delta`)"
+  , "  - `ChangeJob` (`target`, `jobId`), `LearningSpell` (`target`, `spellId` formula), `ForgetSpell` (`target`, `spellId` int)"
+  , "  - `GiveTitle` / `RemoveTitle` (`target`, `title`: `{en, jp}`)"
+  , "  - `ChangeEventFlag` (`index`: `0..99`, `value` formula), `ChangeLeader` (`pos`: `F1`..`B6`)"
+  , "- **Combat, Spells & Audio**:"
+  , "  - `StartBattle` (`enemyId` formula, optional `onWin`, optional `onRun`), `DismissEnemies` (`withRewards`: bool)"
+  , "  - `AsSpell` (`spellId` int), `ApplySpellEffect` (`target`, `effect`), `LocateInMaze` (`noTargetMsg`, `promptMsg`)"
+  , "  - `PlaySoundEffect` (`id`), `PlayBGM` (`id`, optional `loop`: bool)"
+  , ""
+  , "## 3. `Condition` Kinds (`Switch.cases[].when`)"
+  , "- `\"Otherwise\"` (or `{\"kind\":\"Otherwise\"}`)"
+  , "- `PartyHasItem` (`itemId`, optional `identified`), `PartyHasTitle` (`title`: `{en, jp}`)"
+  , "- `PartyExistAlignment` / `PartyNotExistAlignment` (`alignments`: `[\"G\",\"N\",\"E\"]`)"
+  , "- `PartyPositionIs` (`positions`: `[Position]`)"
+  , "- `LeaderKnowSpell` / `AnyOneKnowSpell` (`spellId`), `LeaderIsJobOf` / `AnyOneIsJobOf` (`jobs`: `[jobId]`)"
+  , "- `FormulaCheckParty` / `FormulaCheckLeader` (`formula` evaluating to 0..100% probability; write deterministic checks as `\"(evf.1 >= 1) * 100\"`)"
+  , "- `And` / `Or` (`conditions`: `[<Condition>]`)"
+  , ""
+  , "## 4. Built-In Chest Traps (Engine Standard)"
+  , "Trap inspection/disarm success uses Job `inspectTrapAbility` / `disarmTrapAbility` and `scenario.json` `formulas.invokeTrapInspectProb` / `invokeTrapDisarmProb`."
+  ] ++ map formatTrapLine Enemy.allTraps
+  where
+    formatTrapLine t =
+      let (en, jp) = case trapName t of
+            EnJp e j -> (e, j)
+            En e     -> (e, e)
+            Jp j     -> (j, j)
+      in "- `" ++ show t ++ "` (" ++ en ++ " / " ++ jp ++ ") — aliases: " ++ intercalate ", " (trapAliases t)
+
+miniCryptExampleFiles :: [FilePath]
+miniCryptExampleFiles =
+  [ "scenario.json"
+  , "races.json"
+  , "jobs.json"
+  , "spells.json"
+  , "items.json"
+  , "enemies.json"
+  , "events.json"
+  , "mazes/b1f.json"
+  , "mazes/b2f.json"
+  , "assets.json"
+  , "audio.json"
+  ]
+
+-- | Dynamically load the live, test-verified files from @scenarios/mini_crypt/@
+--   so example documentation never drifts out of sync with the engine.
+loadMiniCryptExampleText :: IO String
+loadMiniCryptExampleText = do
+  let root = "scenarios/mini_crypt"
+  sections <- forM miniCryptExampleFiles $ \rel -> do
+    let full = root ++ "/" ++ rel
+    ex <- doesFileExist full
+    if not ex
+      then return Nothing
+      else do
+        bs <- BS.readFile full
+        let body = case TE.decodeUtf8' bs of
+                     Right tx -> T.unpack (T.stripEnd tx)
+                     Left  _  -> "(binary or non-UTF-8 file)"
+        return $ Just $ unlines
+          [ "## `" ++ rel ++ "`"
+          , "```json"
+          , body
+          , "```"
+          ]
+  let present = [ s | Just s <- sections ]
+  return $ if null present
+    then "# Minimal Scenario Example (`scenarios/mini_crypt/`)\n\n`scenarios/mini_crypt/` was not found relative to the current working directory.\n"
+    else unlines
+      [ "# Minimal Working Scenario Example (`scenarios/mini_crypt/`)"
+      , ""
+      , "Loaded live from `scenarios/mini_crypt/` (continuously verified by `stack test` with 0 warnings)."
+      , ""
+      ] ++ unlines present

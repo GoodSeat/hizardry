@@ -26,8 +26,8 @@ toolDef name desc props req = JObj
 toolDefinitions :: JValue
 toolDefinitions = JArr
   [ toolDef "get_authoring_guide"
-      "Read the built-in Hizardry scenario authoring & Wizardry dungeon/room-battle (玄室) design guide (same content as MCP resources hizardry://docs/*)."
-      [ prop "topic" "string" "Optional guide topic: 'dungeon-design', 'scenario-spec', or 'all' (default)."
+      "Read the built-in Hizardry scenario authoring, dungeon/room-battle (玄室), events/traps guides, or live mini_crypt example JSON (same content as MCP resources hizardry://docs/* and hizardry://examples/mini-crypt)."
+      [ prop "topic" "string" "Optional guide topic: 'dungeon-design', 'scenario-spec', 'events-and-traps', 'mini-crypt', or 'all' (default: all 3 docs)."
       ]
       []
   , toolDef "list_scenarios"
