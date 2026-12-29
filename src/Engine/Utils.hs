@@ -54,7 +54,7 @@ world :: GameState World
 world = get
 
 evFlag :: Int -> GameState Int
-evFlag n = (!!n) . eventFlags <$> world
+evFlag n = getEventFlag n <$> world
 
 option :: GameState ScenarioOption
 option = asks scenarioOption
@@ -68,7 +68,7 @@ err = throwError
 msgDebug :: String -> GameState ()
 msgDebug t = do
     w <- world
-    when (debugMode w) $ put w { debugMessage = t : debugMessage w }
+    when (debugMode w) $ put (appendDebugMessage t w)
 
 parse'D :: String -> String -> (Formula -> GameMachine) -> GameMachine
 parse'D s help next = GameAuto $ do
@@ -172,7 +172,21 @@ spellByID n = do
 spellByName :: String -> GameState (Maybe Spell.Define)
 spellByName n = do
     ss <- asks spells
-    return $ (ss!) <$> Spell.findID ss n
+    case findOfficial ss n of
+      Just def -> return (Just def)
+      Nothing  -> do
+        aliases <- asks spellAliases
+        let cands = addHiragana n
+        case catMaybes [ Data.Map.lookup cand aliases | cand <- cands ] of
+          (canonical:_) -> return (findOfficial ss canonical)
+          []            -> return Nothing
+  where
+    findOfficial ss nameStr =
+      case Spell.findID ss nameStr of
+        Just sid -> Just (ss ! sid)
+        Nothing  ->
+          let cands = addHiragana nameStr
+          in find (\d -> map toLower (Spell.name d) `elem` cands) (elems ss)
 
 itemByID :: ItemID -> GameState Item.Define
 itemByID id = asks $ flip (!) id . items
@@ -451,6 +465,14 @@ sortPartyAutoWith psOrg = do
         p1s = filter (`notElem` p2s) ps'
     put $ w { party = fst <$> (p1s ++ p2s) }
 
+isSurvivor :: Chara.Character -> Bool
+isSurvivor c = hpOf c > 0 && not (mustGotoTemple c)
+
+survivingPartyMembers :: GameState [CharacterID]
+survivingPartyMembers = do
+    ps <- party <$> world
+    filterM (fmap isSurvivor . characterByID) ps
+
 isTotalAnnihilation :: GameState Bool
 isTotalAnnihilation = do
     cids <- party <$> world
@@ -497,11 +519,13 @@ updateEnemy :: Enemy.Instance -- ^ target enemy.
             -> (Enemy.Instance -> Enemy.Instance) -> GameState ()
 updateEnemy e f = do
     l' <- findEnemyLine e
-    let l  = Data.Maybe.fromMaybe undefined l'
-    p  <- place <$> world
-    (pos, ess) <- case p of InBattle pos ess -> return (pos, ess)
-                            _                -> err "invalid updateEnemy."
-    movePlace $ InBattle pos (updateEnemyLine l e ess f)
+    case l' of
+      Nothing -> err $ "updateEnemy: target enemy not found in battle (noID=" ++ show (Enemy.noID e) ++ ")"
+      Just l  -> do
+        p <- place <$> world
+        (pos, ess) <- case p of InBattle pos ess -> return (pos, ess)
+                                _                -> err "invalid updateEnemy."
+        movePlace $ InBattle pos (updateEnemyLine l e ess f)
   where
     updateEnemyLine :: Int
                     -> Enemy.Instance
@@ -518,7 +542,7 @@ updateEnemy e f = do
     updateEnemyInstance (e1:es) e f
         | e1 == e   = f e : es
         | otherwise = e1 : updateEnemyInstance es e f
-    updateEnemyInstance [] _ _ = undefined
+    updateEnemyInstance [] _ _ = []
 
 
 -- =================================================================================
@@ -618,7 +642,7 @@ toParamChange s o ad = do
     pie <- evalWith m (adPiety    ad)
     vit <- evalWith m (adVitality ad)
     agi <- evalWith m (adAgility  ad)
-    luc <- evalWith m (adLuck     ad)
+    luk <- evalWith m (adLuck     ad)
     ac  <- evalWith m (adAC       ad)
     return $ ParamChange {
         deltaParam = Parameter {
@@ -627,7 +651,7 @@ toParamChange s o ad = do
         , piety    = pie 
         , vitality = vit 
         , agility  = agi 
-        , luck     = luc 
+        , luck     = luk 
         }
         , deltaAC = ac
         , effectName = adName ad
@@ -654,14 +678,14 @@ addParamToMap prefix s m = do
     pie <- piety    <$> paramOf s
     vit <- vitality <$> paramOf s
     agi <- agility  <$> paramOf s
-    luc <- luck     <$> paramOf s
+    luk <- luck     <$> paramOf s
     return $ insert (prefix ++ "ac" ) ac
            . insert (prefix ++ "str") str
            . insert (prefix ++ "iq" ) iq
            . insert (prefix ++ "pie") pie
            . insert (prefix ++ "vit") vit
            . insert (prefix ++ "agi") agi
-           . insert (prefix ++ "luc") luc
+           . insert (prefix ++ "luk") luk
            $ m
 
 addParamToMapBase :: String -> TargetSO -> Map String Int -> GameState (Map String Int)
@@ -693,7 +717,6 @@ addBaseToMap m = do
   w   <- world
   let psIds = party w
       n     = length psIds
-      efs   = eventFlags w
       fl    = case place w of
                 InMaze p              -> z p + 1
                 InBattle p _          -> z p + 1
@@ -706,7 +729,7 @@ addBaseToMap m = do
       aliveEnemies = filter (\e -> Enemy.hp e > 0) ess
       aliveEnemyLv = sum [lvOf e | e <- aliveEnemies]
       demoralized  = if alivePartyLv > aliveEnemyLv then 1 else 0
-  return $ foldl (\acc i -> Data.Map.insert ("evf." ++ show i) (efs !! i) acc)
+  return $ foldl (\acc i -> Data.Map.insert ("evf." ++ show i) (getEventFlag i w) acc)
            ( insert "partySize"   n
            . insert "enemyCount"  (length aliveEnemies)
            . insert "floor"       fl
@@ -870,4 +893,98 @@ currentPosition = do
                 Camping p _           -> return p
                 _                     -> err "failed on currentPosition."
 --              _                     -> return (Position N 0 0 0)
+
+-- | Whether the current World/Scenario resolves to CursorMenu input mode.
+isCursorMenuMode :: GameState Bool
+isCursorMenuMode = do
+    caps <- asks (scenarioCapabilities . scenarioOption)
+    pref <- preferredInput . worldOption <$> world
+    return $ resolveInputMode caps [DirectKey, CursorMenu] pref == CursorMenu
+
+-- | One selectable row in a paginated cursor/key menu.
+data PaginatedChoice = PaginatedChoice
+  { pcLabel   :: !String
+  , pcEnabled :: !Bool
+  , pcAction  :: !GameMachine
+  }
+
+-- | Hidden alphabetic transitions that jump immediately into direct text input
+--   with the typed letter as initial prefix. Because they are not rendered as
+--   "^A)" tokens in the display text, they do not clutter cursor menu options.
+alphaDirectKeys :: (String -> GameMachine) -> [(Input, GameMachine, Bool)]
+alphaDirectKeys directInput = [ (Key [ch], directInput [ch], True) | ch <- ['a'..'z'] ]
+
+-- | Reusable paginated menu (1..8 items per page, 9/0 page flip when multi-page,
+--   '/' for blank direct input, 'a'..'z' for prefilled direct input, '-' / ESC to cancel).
+selectPaginatedMenu
+  :: Int                                           -- ^ items per page (clamped to 1..8)
+  -> Bool                                          -- ^ compact nav layout (for narrow 24-col cmdBox)
+  -> (Int -> Int -> String -> String -> Event)     -- ^ page1Based -> totalPages -> itemsBlock -> navBlock -> Event
+  -> [PaginatedChoice]                             -- ^ all choices (supports arbitrary length / multi-page)
+  -> (String -> GameMachine)                       -- ^ direct input handler receiving "" or [ch]
+  -> GameMachine                                   -- ^ cancel / leave machine
+  -> GameMachine
+selectPaginatedMenu perPageRaw compact renderPage choices directInput cancel = go 0
+  where
+    perPage    = max 1 (min 8 perPageRaw)
+    totalPages = max 1 ((length choices + perPage - 1) `div` perPage)
+    go pageIdx = GameAuto $ do
+      let p          = max 0 (min (totalPages - 1) pageIdx)
+          pageItems  = take perPage (drop (p * perPage) choices)
+          hasPrev    = totalPages > 1 && p > 0
+          hasNext    = totalPages > 1 && p < totalPages - 1
+      emptyTxt <- switchL (EnJp "(None)" "(なし)")
+      navTxt   <- if compact
+        then switchL $ EnJp
+               ( (if totalPages > 1 then "^9)Prev ^0)Next\n" else "")
+                 ++ "^/)Type Name\n^-)Leave `[`E`S`C`]" )
+               ( (if totalPages > 1 then "^9)前へ ^0)次へ\n" else "")
+                 ++ "^/)直接入力\n^-)戻る `[`E`S`C`]" )
+        else switchL $ EnJp
+               ( (if totalPages > 1 then "^9)Prev  ^0)Next  " else "")
+                 ++ "^/)Type Name  ^-)Leave `[`E`S`C`]" )
+               ( (if totalPages > 1 then "^9)前へ  ^0)次へ  " else "")
+                 ++ "^/)直接入力  ^-)戻る `[`E`S`C`]" )
+      let itemsBlock = if null pageItems
+            then emptyTxt
+            else unlines [ "^" ++ show idx ++ ")" ++ pcLabel item
+                         | (idx, item) <- zip ([1..] :: [Int]) pageItems
+                         ]
+          ev = renderPage (p + 1) totalPages (dropTrailingNL itemsBlock) navTxt
+          itemCmds = [ (Key (show idx), pcAction item, pcEnabled item)
+                     | (idx, item) <- zip ([1..] :: [Int]) pageItems
+                     ]
+          pageCmds = [ (Key "9", go (p - 1), hasPrev)
+                     , (Key "0", go (p + 1), hasNext)
+                     ]
+          cmds = [ (Key "\ESC", cancel, True)
+                 , (Key "-", cancel, True)
+                 , (Key "/", directInput "", True)
+                 ] ++ itemCmds ++ pageCmds ++ alphaDirectKeys directInput
+      run $ selectWhen ev cmds
+    dropTrailingNL s = case reverse s of
+      ('\n':rs) -> reverse rs
+      _         -> s
+
+-- | Build a localized direct-input prompt, noting an initial typed prefix if present.
+directInputPrompt :: String -> LanguageSet String -> LanguageSet String -> GameState String
+directInputPrompt prefix basePrompt baseLabel =
+  if null prefix
+    then switchL basePrompt
+    else do
+      lbl <- switchL baseLabel
+      switchL $ EnJp
+        (lbl ++ " (Starts with '" ++ prefix ++ "', or type full name / Empty to cancel.)")
+        (lbl ++ " (先頭 '" ++ prefix ++ "' に続けて入力、または全文入力 / 空欄でキャンセル)")
+
+-- | Resolve a spell name entered directly, trying the raw string first and
+--   falling back to @prefix ++ raw@ when triggered via alphabetic jump.
+resolveSpellByNameWithPrefix :: String -> String -> GameState (Maybe Spell.Define)
+resolveSpellByNameWithPrefix prefix raw = do
+  mExact <- spellByName raw
+  case mExact of
+    Just d  -> return (Just d)
+    Nothing -> if null prefix
+                 then return Nothing
+                 else spellByName (prefix ++ raw)
 

@@ -15,6 +15,7 @@ import qualified Data.Map as Map
 import qualified Data.SaveData as SaveData
 
 import Data.Primitive
+import Data.Formula (Formula, parse')
 import Data.PlayEvent
 import Data.World
 import Data.Maze
@@ -60,12 +61,50 @@ resolveInputMode caps frontendModes pref =
             (m:_) -> m
             []    -> DirectKey
 
+data TownNames = TownNames {
+      townCastle          :: !(LanguageSet String)
+    , townTavern          :: !(LanguageSet String)
+    , townInn             :: !(LanguageSet String)
+    , townTradingPost     :: !(LanguageSet String)
+    , townTemple          :: !(LanguageSet String)
+    , townEdgeOfTown      :: !(LanguageSet String)
+    , townTrainingGrounds :: !(LanguageSet String)
+    } deriving (Show, Eq)
+
+defaultTownNames :: TownNames
+defaultTownNames = TownNames {
+      townCastle          = EnJp "Castle"           "城下町"
+    , townTavern          = EnJp "Guild Tavern"     "冒険者の酒場"
+    , townInn             = EnJp "Adventurer's Inn" "冒険者の宿"
+    , townTradingPost     = EnJp "Bazaar & Shop"    "商店"
+    , townTemple          = EnJp "Temple"           "寺院"
+    , townEdgeOfTown      = EnJp "Edge of Town"     "町外れ"
+    , townTrainingGrounds = EnJp "Training Grounds" "訓練場"
+    }
+
+placeDisplayName :: TownNames -> Language -> Place -> Maybe String
+placeDisplayName tn lang pl = case pl of
+    InCastle        -> Just (pick (townCastle tn))
+    Tavern          -> Just (pick (townTavern tn))
+    Inn             -> Just (pick (townInn tn))
+    TradingPost     -> Just (pick (townTradingPost tn))
+    Temple          -> Just (pick (townTemple tn))
+    InEdgeOfTown    -> Just (pick (townEdgeOfTown tn))
+    TrainingGrounds -> Just (pick (townTrainingGrounds tn))
+    Camping _ t     -> Just (if null t then pick (EnJp "Camp" "キャンプ") else t)
+    _               -> Nothing
+  where
+    pick (En a)      = a
+    pick (Jp a)      = a
+    pick (EnJp e j)  = if lang == ENG then e else j
+
 data ScenarioOption = ScenarioOption {
       enableEffectDumapic   :: [Spell.CheckLocationType]
     , enableMinimapType     :: [MiniMapType]
     , enableItemCompendium  :: !Bool
     , enableEnemyCompendium :: !Bool
     , scenarioCapabilities  :: !ScenarioCapabilities
+    , scenarioTownNames     :: !TownNames
     }
       
 
@@ -76,7 +115,7 @@ data Scenario = Scenario {
     , scenarioOption      :: !ScenarioOption
     , scenarioHome        :: !GameMachine
     , enteringMazeMessage :: !String
-    , racies              :: ![Race]
+    , races               :: ![Race]
     , jobs                :: ![Job]
     , mazes               :: Int -> GameState (Maybe (String, Maybe (Coord2D, Size2D), Maze)) -- ^ name, (origin coord, size)*, maze. *:nothing size means infinity maze.
     , encountMap          :: Coord -> Maybe (Int, [EnemyID]) -- !(Map.Map Coord (Int, [EnemyID]))
@@ -89,6 +128,7 @@ data Scenario = Scenario {
     , mazeEvents          :: !GameEvent.DB
     , enemies             :: !Enemy.DB
     , spells              :: !Spell.DB
+    , spellAliases        :: !(Map.Map String String) -- ^ normalized input alias -> official spell name
     , items               :: !Item.DB
     , scenarioFormulas    :: !ScenarioFormulas
     , encKey              :: !String
@@ -99,7 +139,7 @@ data InitScenario = InitScenario {
     , initScenarioVersion     :: ![Int]
     , initScenarioOption      :: !ScenarioOption
     , initEnteringMazeMessage :: !String
-    , initRacies              :: ![Race]
+    , initRaces               :: ![Race]
     , initJobs                :: ![Job]
     , initMazes               :: ![(String, Maybe (Coord2D, Size2D), Maze)]
     , initEncountMap          :: !(Map.Map Coord (Int, [EnemyID]))
@@ -121,7 +161,7 @@ saveContextOf :: Scenario -> SaveData.SaveContext
 saveContextOf s = SaveData.SaveContext
   { SaveData.saveScenarioName    = scenarioName s
   , SaveData.saveScenarioVersion = scenarioVersion s
-  , SaveData.saveRaces           = racies s
+  , SaveData.saveRaces           = races s
   , SaveData.saveJobs            = jobs s
   , SaveData.saveValidItemIds    = Map.keysSet (Engine.GameAuto.items s)
   , SaveData.saveValidSpellIds   = Map.keysSet (Engine.GameAuto.spells s)
@@ -134,7 +174,7 @@ initScenario i home = Scenario {
     , scenarioOption            = initScenarioOption      i
     , scenarioHome              = home
     , enteringMazeMessage       = initEnteringMazeMessage i
-    , racies                    = initRacies              i
+    , races                     = initRaces               i
     , jobs                      = initJobs                i
     , mazes                     = \z -> pure $ if z < length (initMazes i) && z >= 0 then Just (initMazes i !! z) else Nothing
     , encountMap                = \c -> Map.lookup c (initEncountMap i)
@@ -147,23 +187,67 @@ initScenario i home = Scenario {
     , mazeEvents                = initMazeEvents          i
     , enemies                   = initEnemies             i
     , Engine.GameAuto.spells    = initSpells              i
+    , spellAliases              = Map.empty
     , Engine.GameAuto.items     = initItems               i
     , scenarioFormulas          = initScenarioFormulas    i
     , encKey                    = initEncKey              i
 }
 
+data InnPlan = InnPlan {
+      innPlanKey         :: !String
+    , innPlanName        :: !(LanguageSet String)
+    , innPlanHealPerWeek :: !Int
+    , innPlanCostPerWeek :: !Int
+    , innPlanDaysPerTick :: !Int
+    } deriving (Show, Eq)
+
+defaultInnPlans :: [InnPlan]
+defaultInnPlans =
+  [ InnPlan "a" (EnJp "The Stables"     "馬小屋")           0   0 1
+  , InnPlan "b" (EnJp "A Cot"           "簡易寝台")         1  10 7
+  , InnPlan "c" (EnJp "Economy Rooms"   "エコノミールーム") 3  50 7
+  , InnPlan "d" (EnJp "Merchant Suites" "スイートルーム")   7 200 7
+  , InnPlan "e" (EnJp "The Royal Suite" "ロイヤルスイート") 10 500 7
+  ]
+
 data ScenarioFormulas = ScenarioFormulas {
-      invokeTrapInspectProb :: !String -- ^ probality when invoke trap when failed inspect trap(%).
-    , invokeTrapDisarmProb  :: !String -- ^ probality when invoke trap when failed disarm trap(%).
-    , fleeSucceedProb       :: !String -- ^ probality succeed to flee(%).
-    , changeAlignmentProb   :: !String -- ^ probality change alignment when encount friendly enemy(%).
+      invokeTrapInspectProb   :: !Formula -- ^ probability when invoke trap when failed inspect trap(%).
+    , invokeTrapDisarmProb    :: !Formula -- ^ probability when invoke trap when failed disarm trap(%).
+    , fleeSucceedProb         :: !Formula -- ^ probability succeed to flee(%).
+    , changeAlignmentProb     :: !Formula -- ^ probability change alignment when encount friendly enemy(%).
+    , templeResurrectDeadProb :: !Formula -- ^ probability to resurrect Dead at Temple(%).
+    , templeResurrectAshProb  :: !Formula -- ^ probability to resurrect Ash at Temple(%).
+    , templeFeeDead           :: !Formula -- ^ Temple prayer fee for Dead (G.P.).
+    , templeFeeAsh            :: !Formula -- ^ Temple prayer fee for Ash (G.P.).
+    , templeFeeStoned         :: !Formula -- ^ Temple prayer fee for Stoned (G.P.).
+    , templeFeeParalysis      :: !Formula -- ^ Temple prayer fee for Paralysis (G.P.).
+    , partySurpriseProb       :: !Formula -- ^ probability party surprises enemies(%).
+    , enemySurpriseProb       :: !Formula -- ^ probability enemies surprise party(%).
+    , hideSucceedProb         :: !Formula -- ^ probability Thief/Ninja Hide succeeds(%).
+    , initiativeFormula       :: !Formula -- ^ battle initiative roll (lower acts first).
+    , strHitBonus             :: !Formula -- ^ STR melee hit bonus.
+    , strDamageBonus          :: !Formula -- ^ STR melee damage bonus per hit.
+    , innPlans                :: ![InnPlan] -- ^ Adventure's Inn room plans.
     }
-defaultFormulas ::ScenarioFormulas
+defaultFormulas :: ScenarioFormulas
 defaultFormulas = ScenarioFormulas {
-      invokeTrapInspectProb = "100*(19-agi)/20"
-    , invokeTrapDisarmProb  = "100*(20-agi)/20"
-    , fleeSucceedProb       = "max(10,55-floor*3+max(0,20-partySize*5)+demoralized*20)"
-    , changeAlignmentProb   = "5"
+      invokeTrapInspectProb   = parse' "100*(19-agi)/20"
+    , invokeTrapDisarmProb    = parse' "100*(20-agi)/20"
+    , fleeSucceedProb         = parse' "max(10,55-floor*3+max(0,20-partySize*5)+demoralized*20)"
+    , changeAlignmentProb     = parse' "5"
+    , templeResurrectDeadProb = parse' "60-age+3*vit"
+    , templeResurrectAshProb  = parse' "50-age+3*vit"
+    , templeFeeDead           = parse' "250*lv"
+    , templeFeeAsh            = parse' "500*lv"
+    , templeFeeStoned         = parse' "200*lv"
+    , templeFeeParalysis      = parse' "100*lv"
+    , partySurpriseProb       = parse' "32-partySize*2"
+    , enemySurpriseProb       = parse' "22-partySize"
+    , hideSucceedProb         = parse' "50+agi"
+    , initiativeFormula       = parse' "max(2,min(10,1d10+(agi<=3)*3+(agi>3)*(agi<=5)*2+(agi>5)*(agi<=7)-(agi>=15)*min(7,agi-14)))"
+    , strHitBonus             = parse' "(str>=16)*(str-15)+(str<6)*(str-6)"
+    , strDamageBonus          = parse' "max(0,(str>=16)*(str-15)+(str<6)*(str-6))"
+    , innPlans                = defaultInnPlans
     }
 
 -- ==========================================================================
@@ -174,7 +258,11 @@ type GameState o = ExceptT String (StateT World (Reader Scenario)) o
 runGameState :: Scenario -> World -> GameState a -> (Either String a, World)
 runGameState s w g = runReader (runStateT (runExceptT g) w) s
 
--- | Automaton used in Game.
+-- | Automaton used in Game (effectful Moore machine over 'GameState').
+--   Intentionally provides 'Functor' and 'Applicative' only; state-machine
+--   sequencing uses explicit continuation passing (@next :: GameMachine@)
+--   because a naive @(>>=)@ over effectful Moore machines violates the
+--   monad laws.
 newtype GameAuto i o = GameAuto { run :: GameState (o, i -> GameAuto i o) }
 
 instance Functor (GameAuto i) where
@@ -188,13 +276,6 @@ instance Applicative (GameAuto i) where
         (f, next_f) <- sf
         (x, next_x) <- sx
         return (f x, \i -> next_f i <*> next_x i)
-
-instance Monad (GameAuto i) where
-    (GameAuto m) >>= k = GameAuto $ do
-        (a, m') <- m
-        let (GameAuto next_m) = k a
-        (b, _) <- next_m
-        return (b, \i -> m' i >>= k)
       
 -- | GameMachine by Automaton.
 type GameMachine = GameAuto Input Event
@@ -240,26 +321,42 @@ runGameE :: Event        -- ^ initial event.
          -> World        -- ^ current environment.
          -> GameMachine  -- ^ target GameMachine.
          -> IO World
-runGameE ei render cmd updateBackupList saving loading s = runGame' True ei
+runGameE ei render cmd updateBackupList saving loading s = runGameEWithRec Nothing ei render cmd updateBackupList saving loading s
+
+runGameEWithRec :: Maybe RecoveryState
+                -> Event        -- ^ initial event.
+                -> DisplayIO    -- ^ renderer of game.
+                -> InputIO      -- ^ input command.
+                -> UpdateBackUpList
+                -> SavingGame
+                -> LoadingGame
+                -> Scenario     -- ^ game scenario.
+                -> World        -- ^ current environment.
+                -> GameMachine  -- ^ target GameMachine.
+                -> IO World
+runGameEWithRec initRec ei render cmd updateBackupList saving loading s = runGame' True initRec ei
   where
-    runGame' loadBackupList e0 w g = do
+    runGame' loadBackupList mRec e0 w g = do
         wp <- if not loadBackupList then return w else do
                 ls <- updateBackupList s 
                 return $ w { backUpSlotInfo = ls }
-        let (e1, w', next') = stepGame s wp g
+        let (e1, w', next', didErr) = stepGameRecover s wp g mRec
         case e1 of
           Exit -> return w'
           _ -> do
             let isENG = language (worldOption w') == ENG
-            (wn, emsg) <- case e1 of SaveGame i tag -> do
-                                       wh <- saving i tag s w'
-                                       return $ case wh of Just wh' -> (wh', "")
-                                                           Nothing  -> (w' , if isENG then "* Failed to save data *" else "* データのセーブに失敗しました *")
-                                     LoadGame i     -> do
-                                       wh <- loading i s
-                                       return $ case wh of Just wh' -> (wh', "")
-                                                           Nothing  -> (w' , if isENG then "* Failed to load data *" else "* データのロードに失敗しました *")
-                                     _              -> return (w', "")
+            (wn, emsg, loaded) <- case e1 of
+              SaveGame i tag -> do
+                wh <- saving i tag s w'
+                return $ case wh of
+                  Just wh' -> (wh', "", False)
+                  Nothing  -> (w' , if isENG then "* Failed to save data *" else "* データのセーブに失敗しました *", False)
+              LoadGame i -> do
+                wh <- loading i s
+                return $ case wh of
+                  Just wh' -> (wh', "", True)
+                  Nothing  -> (w' , if isENG then "* Failed to load data *" else "* データのロードに失敗しました *", False)
+              _ -> return (w', "", False)
 
             let e2 | not (null emsg) = changeFlashTime emsg 3000 e0
                    | otherwise       = case e1 of Resume f -> f e0
@@ -269,11 +366,15 @@ runGameE ei render cmd updateBackupList saving loading s = runGame' True ei
             let (needUpdateBackupList, eu) = case e2 of SaveGame _ _ -> (True , e0) -- use before event for display.
                                                         LoadGame _   -> (True , e0) -- use before event for display.
                                                         _            -> (False, e2)
+            let mRec'
+                  | loaded                              = Nothing
+                  | not didErr && isInteractiveEvent eu = Just (RecoveryState eu wn next')
+                  | otherwise                           = mRec
             render eu wn
 
             i <- cmd itype
-            let w'' = wn { debugMessage = show i : debugMessage wn }
-            runGame' needUpdateBackupList eu w'' (next' i)
+            let w'' = appendDebugMessage (show i) wn
+            runGame' needUpdateBackupList mRec' eu w'' (next' i)
 
 loadGame :: [Input]
          -> DisplayIO   -- ^ renderer of game.
@@ -285,21 +386,82 @@ loadGame :: [Input]
          -> World       -- ^ initial environment.
          -> GameMachine -- ^ initial GameMachine.
          -> IO World
-loadGame = loadGameE None
+loadGame = loadGameE None Nothing
   where
-    loadGameE e0 [] render cmd update saving loading s w g = runGameE e0 render cmd update saving loading s w g
-    loadGameE _  (i:is) render cmd update saving loading s w g = do
-        let (e, w', next') = stepGame s w g
-        loadGameE e is render cmd update saving loading s w' (next' i)
+    loadGameE e0 mRec [] render cmd update saving loading s w g =
+        runGameEWithRec mRec e0 render cmd update saving loading s w g
+    loadGameE e0 mRec (i:is) render cmd update saving loading s w g = do
+        let (e1, w', next', didErr) = stepGameRecover s w g mRec
+            eu = case e1 of Resume f -> f e0; _ -> e1
+            mRec' = if not didErr && isInteractiveEvent eu
+                      then Just (RecoveryState eu w' next')
+                      else mRec
+        loadGameE eu mRec' is render cmd update saving loading s w' (next' i)
 
+
+-- | Last known good interactive state that can be restored if a later step
+--   raises a runtime GameState error (e.g., invalid formula or missing ID).
+data RecoveryState = RecoveryState
+  { recEvent :: !Event
+  , recWorld :: !World
+  , recNext  :: !(Input -> GameMachine)
+  }
+
+-- | Whether an Event waits for user interaction (and is therefore a safe
+--   checkpoint to roll back to on a later runtime error).
+isInteractiveEvent :: Event -> Bool
+isInteractiveEvent Exit           = False
+isInteractiveEvent (SaveGame _ _) = False
+isInteractiveEvent (LoadGame _)   = False
+isInteractiveEvent None           = False
+isInteractiveEvent e              = case nextInputType e of
+  WaitClock _ -> False
+  _           -> True
+
+formatRuntimeError :: World -> String -> String
+formatRuntimeError w msg =
+  if language (worldOption w) == ENG
+    then "Runtime error occurred:\n" ++ msg ++ "\n\n(Press any key to return to the previous state.)"
+    else "実行時エラーが発生しました:\n" ++ msg ++ "\n\n(何かキーを押すと直前の状態に戻ります)"
+
+-- | Step a GameMachine, preserving the Either error so callers can recover
+--   instead of terminating the game.
+stepGameEither :: Scenario
+               -> World
+               -> GameMachine
+               -> Either String (Event, World, Input -> GameMachine)
+stepGameEither s w g =
+  let (res, w') = runGameState s w $ run g
+  in case res of
+       Left msg     -> Left msg
+       Right (e, n) -> Right (e, w', n)
+
+-- | Step a GameMachine with automatic rollback to a previous RecoveryState on
+--   runtime error. Returns (event, world, nextFn, didError).
+stepGameRecover :: Scenario
+                -> World
+                -> GameMachine
+                -> Maybe RecoveryState
+                -> (Event, World, Input -> GameMachine, Bool)
+stepGameRecover s w g mRec = case stepGameEither s w g of
+  Right (e, w', n) -> (e, w', n, False)
+  Left msg ->
+    let errMsg = formatRuntimeError w msg
+    in case mRec of
+         Just rec ->
+           let restore = GameAuto $ return (recEvent rec, recNext rec)
+               wBack   = appendDebugMessage ("[Error] " ++ msg) (recWorld rec)
+           in (message errMsg, wBack, const restore, True)
+         Nothing ->
+           let fallback = scenarioHome s
+               wBack    = appendDebugMessage ("[Error] " ++ msg) w
+           in (message errMsg, wBack, const fallback, True)
 
 stepGame :: Scenario
          -> World
          -> GameMachine
          -> (Event, World, Input -> GameMachine)
-stepGame s w g = let (res, w') = runGameState s w $ run g in case res of
-    Left msg     -> let end = GameAuto $ return (Exit, const g) in (message msg, w', const end)
-    Right (e, n) -> (e, w', n)
+stepGame s w g = let (e, w', n, _) = stepGameRecover s w g Nothing in (e, w', n)
 
 
 nextInputType :: Event -> InputType

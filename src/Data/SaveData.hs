@@ -23,12 +23,11 @@ import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as LBS
 import Data.List (find)
 import qualified Data.Map as Map
+import qualified Data.IntMap.Strict as IntMap
 import Data.Maybe (fromMaybe)
 import qualified Data.Set as Set
 import qualified Data.Text as T
-import qualified Data.Text.Encoding as TE
 import Data.Time (getCurrentTime, formatTime, defaultTimeLocale)
-import Data.Word (Word8)
 import System.Directory (renameFile, removeFile, doesFileExist)
 import System.IO.Error (tryIOError)
 import System.Random (mkStdGen, randomIO)
@@ -59,7 +58,7 @@ data SaveContext = SaveContext
   }
 
 -- ==========================================================================
--- File I/O (Atomic Save & Auto-Detecting JSON / Legacy Load)
+-- File I/O (Atomic JSON Save & Load)
 -- ==========================================================================
 
 -- | Save World as UTF-8 JSON with atomic temp-file replacement.
@@ -81,7 +80,7 @@ saveWorldJson ctx w path = do
       renameFile tmpPath path
   return (w { randomGen = mkStdGen r }, r)
 
--- | Load World from either JSON save format or legacy "### section ###" format.
+-- | Load World from UTF-8 JSON save format.
 --   Uses strict ByteString read so the file handle is closed immediately on Windows.
 loadWorldJson :: SaveContext -> FilePath -> IO (Either String (World, Seed))
 loadWorldJson ctx path = do
@@ -105,40 +104,7 @@ encodeWorldJson ctx seed mSavedAt w =
     ++ [ "world" .= encodeWorldObj seed w ]
 
 decodeWorldJson :: SaveContext -> LBS.ByteString -> Either String (World, Seed)
-decodeWorldJson ctx raw =
-  case firstNonSpaceByte raw of
-    Just 0x7B -> decodeJsonSave ctx raw -- '{' => JSON save format
-    _         -> decodeLegacySave ctx raw
-
-firstNonSpaceByte :: LBS.ByteString -> Maybe Word8
-firstNonSpaceByte bs =
-  case LBS.uncons (LBS.dropWhile isAsciiSpace bs) of
-    Nothing     -> Nothing
-    Just (b, _) -> Just b
-  where
-    isAsciiSpace b = b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D
-
-decodeLegacySave :: SaveContext -> LBS.ByteString -> Either String (World, Seed)
-decodeLegacySave ctx raw = do
-  let txt0 = case TE.decodeUtf8' (LBS.toStrict raw) of
-               Right t -> T.unpack t
-               Left  _ -> map (toEnum . fromEnum) (LBS.unpack raw)
-      txt  = filter (/= '\r') txt0
-  (w, seed) <- buildWorld (lines txt)
-  -- Refresh legacy characters' Race/Job definitions from current Scenario when IDs match
-  let chars' = Map.map (refreshLegacyCharacter ctx) (allCharacters w)
-  Right (w { allCharacters = chars' }, seed)
-
-refreshLegacyCharacter :: SaveContext -> Character.Character -> Character.Character
-refreshLegacyCharacter ctx c =
-  let r' = fromMaybe (Character.race c) $
-             find (\r -> Character.raceID r == Character.raceID (Character.race c)) (saveRaces ctx)
-      j' = fromMaybe (Character.job c) $
-             find (\j -> Character.jobID j == Character.jobID (Character.job c)) (saveJobs ctx)
-  in c { Character.race = r', Character.job = j' }
-
-decodeJsonSave :: SaveContext -> LBS.ByteString -> Either String (World, Seed)
-decodeJsonSave ctx raw = do
+decodeWorldJson ctx raw = do
   val0 <- Aeson.eitherDecode raw
   val1 <- migrateSaveValue val0
   AesonT.parseEither (parseRoot ctx) val1
@@ -184,7 +150,7 @@ encodeWorldObj seed w = Aeson.object
   , "partyLightSuper" .= partyLight' w
   , "partyParamDelta" .= map encodeTimedParamChange (partyParamDelta w)
   , "roomBattled"     .= map encodeCoord (roomBattled w)
-  , "visitHistory"    .= [ encodeCoord c | (c, True) <- Map.toList (visitHitory w) ]
+  , "visitHistory"    .= [ encodeCoord c | (c, True) <- Map.toList (visitHistory w) ]
   , "shopItems"       .= Aeson.Object (KM.fromList [ (Key.fromString (show (itemId iid)), Aeson.toJSON cnt)
                                                    | (iid, cnt) <- Map.toList (shopItems w) ])
   , "eventFlags"      .= encodeSparseEventFlags (eventFlags w)
@@ -234,7 +200,7 @@ parseWorldObj ctx = Aeson.withObject "World" $ \o -> do
   shopVal   <- o .:? "shopItems"
   shopMap   <- maybe (pure Map.empty) parseShopItems shopVal
   flagsVal  <- o .:? "eventFlags"
-  flags     <- maybe (pure (repeat 0)) parseSparseEventFlags flagsVal
+  flags     <- maybe (pure IntMap.empty) parseSparseEventFlags flagsVal
   icVal     <- o .:? "itemCompendium"
   icMap     <- maybe (pure Map.empty) parseItemCompendium icVal
   ecVal     <- o .:? "enemyCompendium"
@@ -253,7 +219,7 @@ parseWorldObj ctx = Aeson.withObject "World" $ \o -> do
     , partyLight      = pLight
     , partyLight'     = pLight'
     , partyParamDelta = pDelta
-    , visitHitory     = visitMap
+    , visitHistory    = visitMap
     , inTavernMember  = pTavern
     , inMazeMember    = pMaze
     , shopItems       = shopMap
@@ -261,9 +227,6 @@ parseWorldObj ctx = Aeson.withObject "World" $ \o -> do
     , globalTime      = gTime
     , itemCompendium  = icMap
     , enemyCompendium = ecMap
-    , sceneTrans      = id
-    , enemyTrans      = id
-    , frameTrans      = id
     , eventFlags      = flags
     , debugMode       = dbg
     , debugMessage    = []
@@ -484,10 +447,10 @@ parseCoord v = do
 encodePlace :: Place -> Aeson.Value
 encodePlace pl = case pl of
   InCastle                      -> Aeson.object ["kind" .= ("InCastle" :: String)]
-  Gilgamesh'sTavern             -> Aeson.object ["kind" .= ("Gilgamesh'sTavern" :: String)]
-  Adventure'sInn                -> Aeson.object ["kind" .= ("Adventure'sInn" :: String)]
-  Boltac'sTradingPost           -> Aeson.object ["kind" .= ("Boltac'sTradingPost" :: String)]
-  TempleOfCant                  -> Aeson.object ["kind" .= ("TempleOfCant" :: String)]
+  Tavern                        -> Aeson.object ["kind" .= ("Tavern" :: String)]
+  Inn                           -> Aeson.object ["kind" .= ("Inn" :: String)]
+  TradingPost                   -> Aeson.object ["kind" .= ("TradingPost" :: String)]
+  Temple                        -> Aeson.object ["kind" .= ("Temple" :: String)]
   InEdgeOfTown                  -> Aeson.object ["kind" .= ("InEdgeOfTown" :: String)]
   TrainingGrounds               -> Aeson.object ["kind" .= ("TrainingGrounds" :: String)]
   EnteringMaze                  -> Aeson.object ["kind" .= ("EnteringMaze" :: String)]
@@ -502,10 +465,14 @@ parsePlace = Aeson.withObject "Place" $ \o -> do
   k <- o .:? "kind" .!= ("InCastle" :: String)
   case k of
     "InCastle"            -> pure InCastle
-    "Gilgamesh'sTavern"   -> pure Gilgamesh'sTavern
-    "Adventure'sInn"      -> pure Adventure'sInn
-    "Boltac'sTradingPost" -> pure Boltac'sTradingPost
-    "TempleOfCant"        -> pure TempleOfCant
+    "Tavern"              -> pure Tavern
+    "Gilgamesh'sTavern"   -> pure Tavern
+    "Inn"                 -> pure Inn
+    "Adventure'sInn"      -> pure Inn
+    "TradingPost"         -> pure TradingPost
+    "Boltac'sTradingPost" -> pure TradingPost
+    "Temple"              -> pure Temple
+    "TempleOfCant"        -> pure Temple
     "InEdgeOfTown"        -> pure InEdgeOfTown
     "TrainingGrounds"     -> pure TrainingGrounds
     "EnteringMaze"        -> pure EnteringMaze
@@ -637,24 +604,21 @@ parseAlignment "N" = pure Character.N
 parseAlignment "E" = pure Character.E
 parseAlignment s   = fail ("Invalid alignment: " ++ s)
 
-encodeSparseEventFlags :: [Int] -> Aeson.Value
+encodeSparseEventFlags :: IntMap.IntMap Int -> Aeson.Value
 encodeSparseEventFlags fs =
   Aeson.Object $ KM.fromList
     [ (Key.fromString (show idx), Aeson.toJSON val)
-    | (idx, val) <- zip ([0..] :: [Int]) (take 100000 fs)
+    | (idx, val) <- IntMap.toAscList fs
     , val /= 0
     ]
 
-parseSparseEventFlags :: Aeson.Value -> AesonT.Parser [Int]
+parseSparseEventFlags :: Aeson.Value -> AesonT.Parser (IntMap.IntMap Int)
 parseSparseEventFlags = Aeson.withObject "EventFlags" $ \km -> do
   pairs <- forM (KM.toList km) $ \(k, v) -> do
     idx <- maybe (fail ("Non-integer eventFlag key: " ++ Key.toString k)) pure (readMaybe (Key.toString k))
     val <- Aeson.parseJSON v
     pure (idx :: Int, val :: Int)
-  let m = Map.fromList pairs
-  case Map.lookupMax m of
-    Nothing        -> pure (repeat 0)
-    Just (maxI, _) -> pure ([Map.findWithDefault 0 i m | i <- [0..maxI]] ++ repeat 0)
+  pure $ IntMap.fromList [ (idx, val) | (idx, val) <- pairs, val /= 0 ]
 
 parseShopItems :: Aeson.Value -> AesonT.Parser (Map.Map ItemID Int)
 parseShopItems = Aeson.withObject "ShopItems" $ \km -> do

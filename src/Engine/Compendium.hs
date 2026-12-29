@@ -11,7 +11,6 @@ import Data.Maybe (catMaybes)
 import Text.Read (readMaybe)
 import qualified Data.Map as Map
 
-import Control.CUI (len)
 import Engine.GameAuto
 import Engine.Utils
 import Data.World
@@ -20,6 +19,9 @@ import Data.Formula
 import qualified Data.Items as Item
 import qualified Data.Enemies as Enemy
 import qualified Data.Spells as Spell
+
+len :: String -> Int
+len = strWidth
 
 -- ============================================================================
 -- Common display helpers (safe for 75x40 CUI msgBox inner width ~57 cols)
@@ -514,7 +516,7 @@ summarizeActions isEn spellDB acts =
                 ++ (if null attrs then "" else "(" ++ intercalate "/" (map (effectLabelText isEn) attrs) ++ ")")
               | Enemy.Breath _ attrs <- acts ]
       backup  = [ if isEn then "Call Help" else "仲間呼び"
-                | Enemy.CallBakup _ <- acts ]
+                | Enemy.CallBackup _ <- acts ]
   in nub (take 1 melee ++ spellPart ++ breaths ++ take 1 backup)
 
 formatDrop :: Bool -> Language -> Item.DB -> Map.Map ItemID (Bool, Int) -> (Int, Formula) -> String

@@ -16,7 +16,9 @@ import qualified Data.Maze as Maze
 import qualified Data.Map as Map
 import qualified Data.Spells as Spell
 import Data.Formula (parse')
-import Data.List (find)
+import Data.List (find, sortBy)
+import Data.Function (on)
+import Data.Maybe (catMaybes)
 import Data.Char (toLower)
 import Data.Bifunctor (bimap)
 
@@ -63,7 +65,7 @@ inspectTreasureChestBy i ps con = GameAuto $ do
     c <- characterInPartyAt i
     m <- formulaMapC c
     successed  <- happens =<< evalWith m (Chara.inspectTrapAbility $ Chara.job c)
-    invokeTrap <- happens =<< evalWith m . parse' =<< asks (invokeTrapInspectProb . scenarioFormulas)
+    invokeTrap <- happens =<< evalWith m =<< asks (invokeTrapInspectProb . scenarioFormulas)
     trap'      <- randomIn [Enemy.NoTrap .. Enemy.Alarm]
     let afterInspect = actionForTreasureChest con $ i:ps
     msgTrue  <- inspectMessage (trap con)
@@ -115,14 +117,65 @@ spellToTreasureChest ps con = GameAuto $ do
   where
     spell' p = spellToTreasureChestBy p ps con
 
+-- | All selectable trap kinds for the paginated disarm menu.
+--   Structured as a list so scenario-defined traps can be added cleanly later.
+selectableTraps :: [Enemy.Trap]
+selectableTraps = [Enemy.PoisonNeedle .. Enemy.Alarm] ++ [Enemy.NoTrap]
+
+matchesAnyTrapAlias :: String -> Bool
+matchesAnyTrapAlias raw =
+  let cands = addHiragana raw
+  in not (null raw) && any (\tr -> any (`elem` trapAliases tr) cands) selectableTraps
+
+resolveTrapInputWithPrefix :: String -> String -> String
+resolveTrapInputWithPrefix prefix raw
+  | null prefix                          = raw
+  | matchesAnyTrapAlias raw              = raw
+  | matchesAnyTrapAlias (prefix ++ raw)  = prefix ++ raw
+  | otherwise                            = raw
+
 spellToTreasureChestBy :: PartyPos -> [PartyPos] -> TreasureCondition -> GameMachine
 spellToTreasureChestBy i ps con = GameAuto $ do
-    msgCmd <- switchL $ EnJp "Input spell.\n(Empty to cancel.)" "呪文を入力してください。\n(空欄でキャンセル)"
-    return (spellCommand msgCmd, \(Key s) -> if isNullKey s then next else trySpell s)
+    useMenu <- isCursorMenuMode
+    if not useMenu
+      then run (directSpell "")
+      else do
+        c <- characterInPartyAt i
+        learned <- catMaybes <$> mapM spellByID (Chara.spells c)
+        let trapSpells = sortBy (compare `on` (\d -> (Spell.kind d, Spell.lv d, Spell.name d)))
+                       $ filter isIdentifyTrapSpell learned
+        choices <- forM trapSpells $ \def -> do
+          ok <- canSpell' c def
+          let mpRem = mpAt c (Spell.kind def) (Spell.lv def)
+          lbl <- switchL $ EnJp
+            (Spell.name def ++ " (LV" ++ show (Spell.lv def) ++ " MP:" ++ show mpRem ++ ")")
+            (Spell.name def ++ " (LV" ++ show (Spell.lv def) ++ " 残" ++ show mpRem ++ ")")
+          return PaginatedChoice
+            { pcLabel   = lbl
+            , pcEnabled = ok
+            , pcAction  = trySpell "" (Spell.name def)
+            }
+        hdrBase <- switchL $ EnJp "Select trap-identify spell" "罠識別の呪文を選択"
+        let renderPg pg tot itemsBlk navBlk =
+              let pgTag = if tot > 1 then " (" ++ show pg ++ "/" ++ show tot ++ ")" else ""
+              in message (hdrBase ++ pgTag ++ "\n" ++ itemsBlk ++ "\n" ++ navBlk)
+        run $ selectPaginatedMenu 8 False renderPg choices directSpell next
   where
     next = actionForTreasureChest con ps
-    trySpell s = GameAuto $ do
-      spellDef <- spellByName s
+    isIdentifyTrapSpell d = case Spell.effect d of
+      Spell.IdentifyTrap _ -> True
+      _                    -> False
+    mpAt c kind lv =
+      let mps = case kind of Spell.M -> fst (Chara.mp c); Spell.P -> snd (Chara.mp c)
+      in if lv >= 1 && lv <= length mps then mps !! (lv - 1) else 0
+    directSpell pfx = GameAuto $ do
+      msgCmd <- directInputPrompt pfx
+                  (EnJp "Input spell.\n(Empty to cancel.)" "呪文を入力してください。\n(空欄でキャンセル)")
+                  (EnJp "Input spell." "呪文を入力してください。")
+      let ev = withPhrasePrefill (if null pfx then Nothing else Just pfx) (spellCommand msgCmd)
+      return (ev, \(Key s) -> if isNullKey s then next else trySpell pfx s)
+    trySpell pfx s = GameAuto $ do
+      spellDef <- resolveSpellByNameWithPrefix pfx s
       case spellDef of
         Nothing -> do
           msgWhat <- switchL $ EnJp "What?" "何？"
@@ -160,9 +213,32 @@ disarmTrap con afterNotDisarm = GameAuto $ do
                                                                   : cmds
   where
     disarm' p = GameAuto $ do
-        msgAsk <- switchL $ EnJp "Input trap.\n(Empty to cancel.)" "罠の名前を入力してください。\n(空欄でキャンセル)"
-        return (ask msgAsk Nothing,
-                \(Key s) -> if isNullKey s then afterNotDisarm else tryDisarm con s p afterNotDisarm)
+        useMenu <- isCursorMenuMode
+        if not useMenu
+          then run (disarmDirect p "")
+          else do
+            choices <- forM selectableTraps $ \tr -> do
+              nm <- switchL (trapName tr)
+              let canon = case trapAliases tr of (a:_) -> a; [] -> nm
+              return PaginatedChoice
+                { pcLabel   = nm
+                , pcEnabled = True
+                , pcAction  = tryDisarm con canon p afterNotDisarm
+                }
+            hdrBase <- switchL $ EnJp "Select trap to disarm" "解除する罠を選択"
+            let renderPg pg tot itemsBlk navBlk =
+                  let pgTag = if tot > 1 then " (" ++ show pg ++ "/" ++ show tot ++ ")" else ""
+                  in message (hdrBase ++ pgTag ++ "\n" ++ itemsBlk ++ "\n" ++ navBlk)
+            run $ selectPaginatedMenu 8 False renderPg choices (disarmDirect p) afterNotDisarm
+    disarmDirect p pfx = GameAuto $ do
+        msgAsk <- directInputPrompt pfx
+                    (EnJp "Input trap.\n(Empty to cancel.)" "罠の名前を入力してください。\n(空欄でキャンセル)")
+                    (EnJp "Input trap." "罠の名前を入力してください。")
+        let ev = withPhrasePrefill (if null pfx then Nothing else Just pfx) (ask msgAsk Nothing)
+        return (ev,
+                \(Key s) -> if isNullKey s
+                              then afterNotDisarm
+                              else tryDisarm con (resolveTrapInputWithPrefix pfx s) p afterNotDisarm)
 
 tryDisarm :: TreasureCondition -> String -> PartyPos -> GameMachine -> GameMachine
 tryDisarm con t i afterNotDisarm = GameAuto $ do
@@ -172,7 +248,7 @@ tryDisarm con t i afterNotDisarm = GameAuto $ do
         cands     = addHiragana t
         matchTrap = not (null t) && any (`elem` aliases) cands
     sucessDisarming <- happens =<< evalWith m (Chara.disarmTrapAbility $ Chara.job c)
-    invokeTrap      <- happens =<< evalWith m . parse' =<< asks (invokeTrapDisarmProb . scenarioFormulas)
+    invokeTrap      <- happens =<< evalWith m =<< asks (invokeTrapDisarmProb . scenarioFormulas)
     if not matchTrap 
     -- 罠が一致しない場合はトラップ作動
     then run $ invokingTrap con i
@@ -209,7 +285,7 @@ invokingTrap con i = GameAuto $ do
 
 effectTrap :: CharacterID -> Enemy.Trap -> GameState (LanguageSet String, Maybe EnemyID, Bool)
 effectTrap _ Enemy.NoTrap = return (EnJp "No traps were set." "罠は仕掛けられていなかった。", Nothing, True)
-effectTrap _ Enemy.DropDirectly = undefined
+effectTrap _ Enemy.DropDirectly = err "effectTrap: DropDirectly should not invoke a trap"
 effectTrap i Enemy.PoisonNeedle = do
     updateCharacterWith i (addPoison 1)
     return (EnJp "Ooops!! Poison Needle!!" "おおっと！！ 毒針だ！！", Nothing, True)
@@ -218,7 +294,7 @@ effectTrap i Enemy.GasBomb = do
     forM_ ps $ \i -> do
       c   <- characterByID i
       m   <- formulaMapC c
-      hit <- happens =<< evalWith m (parse' "100*(20-luc)/20")
+      hit <- happens =<< evalWith m (parse' "100*(20-luk)/20")
       when hit $ updateCharacterWith i (addPoison 1)
     return (EnJp "Ooops!! Gas Bomb!!" "おおっと！！ ガス爆弾だ！！", Nothing, True)
 effectTrap i Enemy.CrossbowBolt = do
@@ -297,11 +373,19 @@ applyCasterBlaster primaryJobs hybridJobs = do
             unless resPara $ updateCharacterWith cid (addStatusError Paralysis)
 
 
+-- | Distribute treasure gold equally among surviving party members.
+--   Returns the gold awarded to each survivor.
+distributeTreasureGold :: Int -> GameState Int
+distributeTreasureGold totalGold = do
+    survivors <- survivingPartyMembers
+    let gp = if null survivors then 0 else totalGold `div` length survivors
+    forM_ survivors $ flip spentGold (-gp)
+    return gp
+
+
 getTreasures :: TreasureCondition -> GameMachine
 getTreasures con = GameAuto $ do
-    ps <- party <$> world
-    let np   = length ps
-        gp   = dropGold con `div` np
+    gp <- distributeTreasureGold (dropGold con)
     
     msg1 <- if gp > 0 
             then do
@@ -315,7 +399,6 @@ getTreasures con = GameAuto $ do
         m <- switchL lmsg
         return $ message m
         
-    forM_ ps $ flip spentGold (-gp)
     movePlace =<< FindTreasureChest <$> currentPosition <*> pure True
     run $ events (msg2 ++ msg1) (afterChest con)
 
@@ -323,7 +406,7 @@ getTreasures con = GameAuto $ do
 divideItems :: [Int] -> GameState [LanguageSet String]
 divideItems [] = return []
 divideItems (i:is) = do
-    ids <- party <$> world
+    ids <- survivingPartyMembers
     ps  <- forM ids (\cid -> (,) cid <$> characterByID cid)
     case find (\(_, c) -> not (Chara.hasMaxCountItem c)) ps of
       Nothing         -> return []

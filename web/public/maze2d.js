@@ -518,24 +518,44 @@
       drawEdge(c.e, x0 + cellSize, y0, x0 + cellSize, y0 + cellSize);
     }
 
-    // Player directional triangle
+    ctx.restore();
+
+    // Player directional triangle (drawn OUTSIDE the map rotation!)
+    // - Normal mode (rotate === true): map rotates by -dirAngle so player's forward is ALWAYS UP (angle 0)
+    // - AlwaysN / fullMode (rotate === false): map is North-up, so arrow rotates by +dirAngle
     ctx.save();
+    ctx.translate(halfW, halfH);
     if (!rotate) ctx.rotate(dirAngle);
     ctx.fillStyle = "#ffe29e";
+    ctx.strokeStyle = "#080a10";
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(0, -cellSize * 0.34);
-    ctx.lineTo(cellSize * 0.25, cellSize * 0.26);
-    ctx.lineTo(-cellSize * 0.25, cellSize * 0.26);
+    ctx.moveTo(0, -cellSize * 0.38);
+    ctx.lineTo(cellSize * 0.27, cellSize * 0.28);
+    ctx.lineTo(0, cellSize * 0.14);
+    ctx.lineTo(-cellSize * 0.27, cellSize * 0.28);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
     ctx.restore();
 
-    ctx.restore();
+    // North indicator on rotated minimap so orientation is always clear at a glance
+    if (rotate) {
+      const r = Math.min(halfW, halfH) - 12;
+      const nx = halfW + Math.sin(-dirAngle) * r;
+      const ny = halfH - Math.cos(-dirAngle) * r;
+      ctx.fillStyle = "rgba(255, 110, 110, 0.9)";
+      ctx.font = "bold 10px monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("N", nx, ny);
+    }
 
     // Coordinate footer
-    ctx.fillStyle = "rgba(220, 226, 242, 0.72)";
+    ctx.fillStyle = "rgba(220, 226, 242, 0.78)";
     ctx.font = "10px monospace";
     ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
     ctx.fillText(`(${pos.x}, ${pos.y}) B${pos.z + 1}F`, 6, H - 5);
   }
 

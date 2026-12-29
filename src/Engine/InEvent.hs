@@ -22,8 +22,6 @@ import qualified Data.Characters as Chara
 import qualified Data.Enemies as Enemy
 import qualified Data.Spells as Spell
 
-import Control.CUI (translate)
-
 -- =======================================================================
 
 type IsImplicit = Bool
@@ -308,10 +306,9 @@ doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle dismissBa
         updateCharacterWith cid (Chara.removeTitle tEn . Chara.removeTitle tJp)
 
     doEvent' (Ev.ChangeEventFlag idx f) next = GameAuto $ do
-        efs <- eventFlags <$> world
         map <- formulaMapP
         n   <- evalWith map f
-        modify $ \w -> w { eventFlags = take idx efs ++ [n] ++ drop (idx + 1) efs }
+        modify (setEventFlag idx n)
         run $ next isHidden
 
     doEvent' (Ev.ChangeLeader pos) next = next isHidden --MEMO:this event has no mean in this timing.
@@ -444,39 +441,18 @@ matchCondition _ (Ev.AnyOneIsJobOf js) = do
 
 
 updownEffect :: Position -> Bool -> [(GameState (), Event)]
-updownEffect p toUp =[(upStep 3, wait  75 Nothing)
-                     , (upStep 2, wait  75 Nothing)
-                     , (upStep 2, wait  50 Nothing)
-                     , (upStep 1, wait  75 Nothing)
-                     , (upStep 2, wait  90 Nothing)
-                     , (upStep 1, wait 150 Nothing)
-                     , (upStep 3, wait  60 Nothing)
-                     , (upStep 1, wait  70 Nothing)
-                     , (upStep 2, wait  80 Nothing)
-                     , (upStep 1, wait 150 Nothing)
-                     , (upStep 1, wait  80 Nothing)
-                     , (upStep 1, wait  80 Nothing)
-                     ] ++ 
-                     [(upRest >> movePlace (InMaze p), wait 150 Nothing)] ++ 
-                     [
-                       (upStep 3, wait  50 Nothing)
-                     , (upStep 2, wait  75 Nothing)
-                     , (upStep 2, wait  75 Nothing)
-                     , (upStep 1, wait  75 Nothing)
-                     , (upStep 2, wait  90 Nothing)
-                     , (upStep 1, wait 140 Nothing)
-                     , (upStep 3, wait  80 Nothing)
-                     , (upStep 1, wait 250 Nothing)
-                     , (upStep 2, wait  80 Nothing)
-                     , (upStep 4, wait  80 Nothing)
-                     , (upStep 2, wait  60 Nothing)
-                     , (upStep (-3), wait  80 Nothing)
-                     ]
+updownEffect p toUp =
+       [ (return (), withVisualEffect (stairsEffect toUp (y * r)) (wait ms Nothing))
+       | (y, ms) <- zip (tail (scanl (+) 0 (fst <$> preSteps))) (snd <$> preSteps)
+       ]
+    ++ [ (movePlace (InMaze p), withVisualEffect (stairsEffect toUp (-20 * r)) (wait 150 Nothing)) ]
+    ++ [ (return (), withVisualEffect (stairsEffect toUp (y * r)) (wait ms Nothing))
+       | (y, ms) <- zip (tail (scanl (+) (-20) (fst <$> postSteps))) (snd <$> postSteps)
+       ]
   where
     r = if toUp then 1 else -1
-    upStep :: Int -> GameState ()
-    upStep n = modify (\w -> w { sceneTrans = sceneTrans w . translate (0, n * r) })
-    upRest   = modify (\w -> w { sceneTrans = translate (0, -20 * r) })
+    preSteps  = [(3, 75), (2, 75), (2, 50), (1, 75), (2, 90), (1, 150), (3, 60), (1, 70), (2, 80), (1, 150), (1, 80), (1, 80)]
+    postSteps = [(3, 50), (2, 75), (2, 75), (1, 75), (2, 90), (1, 140), (3, 80), (1, 250), (2, 80), (4, 80), (2, 60), (-3, 80)]
 
 pickRandomN :: Int -> [a] -> GameState [a]
 pickRandomN n xs

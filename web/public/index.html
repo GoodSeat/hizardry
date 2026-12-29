@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>hizardry — 2D / 3D GUI Modular Dungeon RPG</title>
-  <link rel="stylesheet" href="/styles.css?v=3" />
+  <link rel="stylesheet" href="/styles.css?v=19" />
 </head>
 <body>
   <div id="app">
@@ -52,7 +52,8 @@
 
         <button id="btnMute" class="ctrl-btn" title="音声ミュート切替">🔊</button>
         <input id="volBgm" type="range" min="0" max="100" value="45" title="BGM音量" class="vol-slider" />
-        <button id="btnSave" class="ctrl-btn" title="現在状態をJSONセーブ">保存</button>
+        <button id="btnSave" class="ctrl-btn" title="城下町または町外れで手動オートセーブ" disabled>保存</button>
+        <button id="btnTitle" class="ctrl-btn" title="タイトル画面に戻る">タイトル</button>
         <span id="connStatus" class="conn-dot conn-wait" title="接続状態">●</span>
       </div>
     </header>
@@ -67,25 +68,49 @@
         </div>
 
         <div id="viewportStage" class="viewport-stage">
-          <!-- Town / Scene Background Image -->
-          <img id="bgImage" class="scene-bg hidden" alt="Scene Background" />
+          <!-- Aspect-locked 16:10 Scene Frame (auto-maximizes inside viewport-stage with proportional overlays) -->
+          <div class="stage-frame">
+            <!-- Town / Scene Background Image -->
+            <img id="bgImage" class="scene-bg hidden" alt="Scene Background" />
 
-          <!-- Classic 2D First-Person Maze Canvas -->
-          <canvas id="mazeCanvas" width="640" height="400" class="maze-canvas hidden"></canvas>
+            <!-- Classic 2D First-Person Maze Canvas -->
+            <canvas id="mazeCanvas" width="960" height="600" class="maze-canvas hidden"></canvas>
 
-          <!-- WebGL 3D Smooth First-Person Maze Canvas -->
-          <canvas id="maze3dCanvas" width="640" height="400" class="maze-canvas hidden"></canvas>
-          <div id="hud3dBadges" class="hud3d-badges hidden"></div>
+            <!-- WebGL 3D Smooth First-Person Maze Canvas -->
+            <canvas id="maze3dCanvas" width="960" height="600" class="maze-canvas hidden"></canvas>
+            <div id="hud3dBadges" class="hud3d-badges hidden"></div>
 
-          <!-- Battle Enemy Formation Layer -->
-          <div id="battleLayer" class="battle-layer hidden"></div>
+            <!-- Subtle dungeon dimming veil during maze messages/events (below NPC & Enemy sprites!) -->
+            <div id="mazeFocusVeil" class="maze-focus-veil"></div>
 
-          <!-- Picture Overlay (GUI Image preferred, automatic ASCII fallback) -->
-          <img id="picImgOverlay" class="pic-img hidden" alt="Picture" />
-          <pre id="picAsciiOverlay" class="pic-ascii hidden"></pre>
+            <!-- Battle Enemy Formation Layer (Lead 1 group composited over corridor) -->
+            <div id="battleLayer" class="battle-layer hidden"></div>
 
-          <!-- Flash Toast Banner (e.g. Ouch!! / ↑ / ← / →) -->
-          <div id="flashBanner" class="flash-banner hidden"></div>
+            <!-- CUI-Style Multi-Group Enemy Roster Box (all groups + healthy count in parentheses) -->
+            <div id="enemyRosterBox" class="enemy-roster-box hidden"></div>
+
+            <!-- Picture Overlay (NPC / Event composited over corridor) -->
+            <img id="picImgOverlay" class="pic-img hidden" alt="Picture" />
+            <pre id="picAsciiOverlay" class="pic-ascii hidden"></pre>
+
+            <!-- Flash Toast Banner (e.g. Ouch!! / ↑ / ← / →) -->
+            <div id="flashBanner" class="flash-banner hidden"></div>
+
+            <!-- Classic Title Screen Overlay (Resume / Load / New Game) -->
+            <div id="titleOverlay" class="title-overlay hidden">
+              <div class="title-emblem">H I Z A R D R Y</div>
+              <div id="titleScenarioName" class="title-scenario">—</div>
+              <div class="title-welcome">Welcome to the world of Hizardry</div>
+              <div id="titleConfirmBox" class="title-confirm hidden">
+                <div id="titleConfirmText" class="title-confirm-text"></div>
+                <div class="title-confirm-btns">
+                  <button id="btnTitleYes" type="button" class="menu-item menu-selected"><span class="menu-key">Y</span><span class="menu-label">はい</span></button>
+                  <button id="btnTitleNo" type="button" class="menu-item"><span class="menu-key">N</span><span class="menu-label">いいえ</span></button>
+                </div>
+              </div>
+              <div id="titleMenu" class="title-menu"></div>
+            </div>
+          </div>
 
           <!-- Character Status Sheet Overlay (ShowStatus) -->
           <div id="statusOverlay" class="overlay-card hidden"></div>
@@ -97,20 +122,18 @@
           </div>
         </div>
 
-        <!-- On-Screen Maze Navigation Pad (visible in InMaze) -->
-        <div id="mazeNavBar" class="maze-nav hidden">
-          <div class="nav-dpad">
-            <button class="nav-btn" data-key="a" title="左を向く (A)">⟲ 左 (A)</button>
-            <button class="nav-btn nav-primary" data-key="w" title="前進 (W)">↑ 前進 (W)</button>
-            <button class="nav-btn" data-key="d" title="右を向く (D)">右 ⟳ (D)</button>
-            <button class="nav-btn nav-accent" data-key="k" title="扉を開ける / 蹴る (K)">🚪 扉 (K)</button>
+        <!-- Classic 6-Row Party Roster (fixed height for 6 rows regardless of member count) -->
+        <div class="party-panel">
+          <div class="party-table-hdr">
+            <span class="col-num">#</span>
+            <span class="col-name">NAME</span>
+            <span class="col-class">CLASS</span>
+            <span class="col-lv">LV</span>
+            <span class="col-ac">AC</span>
+            <span class="col-hp">HP</span>
+            <span class="col-status">STATUS</span>
           </div>
-          <div class="nav-actions">
-            <button class="nav-btn" data-key="c" title="キャンプ (C)">⛺ キャンプ (C)</button>
-            <button class="nav-btn" data-key="i" title="調べる (I)">🔍 調べる (I)</button>
-            <button class="nav-btn" data-key="m" title="ミニマップ切替 (M)">🗺 マップ (M)</button>
-            <button class="nav-btn" data-key="q" title="中断 (Q)">⏸ 中断 (Q)</button>
-          </div>
+          <div id="partyGrid" class="party-rows"></div>
         </div>
       </section>
 
@@ -126,10 +149,9 @@
         </div>
 
         <!-- Message / Dialogue Box -->
-        <div class="panel-box message-box">
+        <div id="messageBox" class="panel-box message-box">
           <div class="panel-title">
             <span>メッセージ</span>
-            <span id="waitIndicator" class="wait-indicator hidden">⏳</span>
           </div>
           <div id="messageContent" class="message-content"></div>
         </div>
@@ -174,11 +196,6 @@
         </form>
       </div>
     </section>
-
-    <!-- Bottom Party Roster Bar (Classic 6-Member Strip) -->
-    <footer class="party-bar">
-      <div id="partyGrid" class="party-grid"></div>
-    </footer>
   </div>
 
   <!-- Scenario Launcher Modal -->
@@ -188,20 +205,14 @@
         <h2>シナリオ選択</h2>
         <button id="btnCloseModal" class="ctrl-btn">✕</button>
       </div>
-      <p class="modal-desc">プレイするシナリオを選択してください。外部シナリオパック（平文 / 暗号化 .hizpack）をそのまま起動できます。</p>
+      <p class="modal-desc">プレイするシナリオを選択してください。選択後、そのシナリオのタイトル画面（Resume / Load / New Game）が開きます。</p>
       <div id="scenarioList" class="scenario-list"></div>
-      <div class="modal-footer">
-        <label class="ctrl-check">
-          <input type="checkbox" id="chkLoadSave" />
-          <span>セーブデータがあれば再開する</span>
-        </label>
-      </div>
     </div>
   </div>
 
-  <script src="/audio.js?v=5"></script>
-  <script src="/maze2d.js?v=5"></script>
-  <script src="/maze3d.js?v=5"></script>
-  <script src="/app.js?v=5"></script>
+  <script src="/audio.js?v=12"></script>
+  <script src="/maze2d.js?v=12"></script>
+  <script src="/maze3d.js?v=13"></script>
+  <script src="/app.js?v=20"></script>
 </body>
 </html>

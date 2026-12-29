@@ -62,8 +62,8 @@ findID :: DB -> String -> Maybe SpellID
 findID db n = fmap fst $ find ((== n).name.snd) $ Map.assocs db
 
 
-defToID :: DB -> Define -> SpellID
-defToID db def = fromMaybe undefined (findID db (name def))
+defToID :: DB -> Define -> Maybe SpellID
+defToID db def = findID db (name def)
 
 
 

@@ -25,8 +25,15 @@ function parseArg(flag, fallback) {
   return fallback;
 }
 
+const DEFAULT_SCENARIO_PATH = "scenarios/echoes_of_the_endless";
+
+function normalizeScenarioPath(p) {
+  if (p == null || p === "" || p === "builtin") return DEFAULT_SCENARIO_PATH;
+  return p;
+}
+
 const PORT = parseInt(parseArg("--port", process.env.HIZARDRY_GUI_PORT || "8780"), 10);
-const DEFAULT_SCENARIO = parseArg("--scenario", null);
+const DEFAULT_SCENARIO = normalizeScenarioPath(parseArg("--scenario", DEFAULT_SCENARIO_PATH));
 const DEFAULT_KEY = parseArg("--key", null);
 
 // ============================================================================
@@ -92,20 +99,13 @@ const HIZARDRY_EXE = findHizardryExe();
 // ============================================================================
 
 function listScenarios() {
-  const list = [
-    {
-      id: "builtin",
-      name: "Echoes of the Endless (Built-in)",
-      path: null,
-      encrypted: false,
-      uiModes: ["cui", "gui2d", "gui3d"],
-      description: "内蔵シナリオ1『忘却の星鐘』（CUI / 2D / 3D 全UI＆全操作方式対応）"
-    }
-  ];
+  const list = [];
 
   if (!fs.existsSync(SCENARIOS_DIR)) return list;
   let entries;
   try { entries = fs.readdirSync(SCENARIOS_DIR, { withFileTypes: true }); } catch { return list; }
+
+  entries.sort((a, b) => a.name.localeCompare(b.name));
 
   for (const e of entries) {
     const relPath = path.join("scenarios", e.name).replace(/\\/g, "/");
@@ -113,15 +113,18 @@ function listScenarios() {
     if (e.isDirectory()) {
       const metaPath = path.join(fullPath, "scenario.json");
       if (fs.existsSync(metaPath)) {
+        const isDefault = relPath === DEFAULT_SCENARIO_PATH;
         try {
           const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
           list.push({
             id: meta.id || e.name,
-            name: meta.id || e.name,
+            name: isDefault ? "Echoes of the Endless" : (meta.id || e.name),
             path: relPath,
             encrypted: false,
             uiModes: (meta.capabilities && meta.capabilities.uiModes) || ["cui"],
-            description: `外部シナリオパック (${relPath})`
+            description: isDefault
+              ? `公式シナリオ1『忘却の星鐘』（CUI / 2D / 3D 全UI＆全操作方式対応 / ${relPath}）`
+              : `シナリオパック (${relPath})`
           });
         } catch {
           list.push({
@@ -130,7 +133,7 @@ function listScenarios() {
             path: relPath,
             encrypted: false,
             uiModes: ["cui"],
-            description: `外部シナリオパック (${relPath})`
+            description: `シナリオパック (${relPath})`
           });
         }
       }
@@ -146,6 +149,13 @@ function listScenarios() {
       });
     }
   }
+
+  // Place the default flagship scenario first if present.
+  list.sort((a, b) => {
+    const ad = a.path === DEFAULT_SCENARIO_PATH ? 0 : 1;
+    const bd = b.path === DEFAULT_SCENARIO_PATH ? 0 : 1;
+    return ad - bd;
+  });
   return list;
 }
 
@@ -154,8 +164,8 @@ function listScenarios() {
 // ============================================================================
 
 class HaskellBridge {
-  constructor(scenarioPath = null, packKey = null) {
-    this.scenarioPath = scenarioPath;
+  constructor(scenarioPath = DEFAULT_SCENARIO_PATH, packKey = null) {
+    this.scenarioPath = normalizeScenarioPath(scenarioPath);
     this.packKey = packKey;
     this.nextId = 1;
     this.pending = new Map();
@@ -163,7 +173,7 @@ class HaskellBridge {
     this.closed = false;
 
     const args = ["--ui-bridge"];
-    if (scenarioPath) args.push("--scenario", scenarioPath);
+    if (this.scenarioPath) args.push("--scenario", this.scenarioPath);
     if (packKey) args.push("--key", packKey);
 
     this.runExe = prepareRunnableExe(HIZARDRY_EXE);
@@ -554,6 +564,20 @@ server.on("upgrade", (req, socket, head) => {
 
   attachWebSocket(req, socket, head, (ws) => {
     let bridge = null;
+    let bridgeScenarioKey = null;
+
+    function ensureBridge(scPath, scKey) {
+      const normPath = normalizeScenarioPath(scPath);
+      const k = `${normPath}::${scKey ?? ""}`;
+      if (bridge && !bridge.closed && bridgeScenarioKey === k) {
+        return bridge;
+      }
+      if (bridge) bridge.close();
+      bridge = new HaskellBridge(normPath, scKey);
+      bridgeScenarioKey = k;
+      activePackBridge = bridge;
+      return bridge;
+    }
 
     ws.onMessage(async (raw) => {
       let msg;
@@ -563,18 +587,26 @@ server.on("upgrade", (req, socket, head) => {
       }
 
       try {
-        if (msg.type === "start") {
-          if (bridge) bridge.close();
+        if (msg.type === "check_saves") {
           const scPath = msg.scenarioPath !== undefined ? msg.scenarioPath : DEFAULT_SCENARIO;
           const scKey = msg.key || DEFAULT_KEY;
-          bridge = new HaskellBridge(scPath, scKey);
-          activePackBridge = bridge;
-          const frame = await bridge.rpc("ui/init", {
+          const b = ensureBridge(scPath, scKey);
+          const info = await b.rpc("ui/check_saves", {});
+          ws.sendJson({ type: "save_status", id: msg.id, scenarioPath: scPath, info });
+          return;
+        }
+
+        if (msg.type === "start") {
+          const scPath = msg.scenarioPath !== undefined ? msg.scenarioPath : DEFAULT_SCENARIO;
+          const scKey = msg.key || DEFAULT_KEY;
+          const b = ensureBridge(scPath, scKey);
+          const frame = await b.rpc("ui/init", {
             clientUIModes: msg.clientUIModes || ["cui", "gui2d", "gui3d"],
             clientInputModes: msg.clientInputModes || ["direct_key", "cursor_menu"],
             preferredUI: msg.preferredUI || "gui3d",
             preferredInput: msg.preferredInput || "cursor_menu",
             language: msg.language || "JPN",
+            startMode: msg.startMode || (msg.loadSave ? "load" : "new"),
             loadSave: Boolean(msg.loadSave),
             seed: msg.seed
           });

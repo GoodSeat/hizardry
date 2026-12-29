@@ -7,9 +7,13 @@
  * - Procedural stone/door/secret-door/floor/ceiling/stair textures + dynamic torchlight & floor-theme fog
  */
 (function (global) {
-  const CELL = 2.0;
-  const WALL_H = 2.0;
-  const EYE_Y = 1.02;
+  // Match 2D perspective distance: front wall at d=0 spans ~61% of viewport height (leaving ~78px of floor
+  // right in front of the wall so enemies stand grounded on the floor instead of floating against a close wall!)
+  const CELL = 2.2;
+  const WALL_H = 1.50;
+  const EYE_Y = 0.75;
+  const CAM_BACK = 0.86;
+  const FOV_DEG = 64;
 
   const DIR_YAW = {
     N: 0,
@@ -80,7 +84,14 @@
       vec3 warmLight = vec3(1.06, 0.98, 0.86) * (0.28 + 0.92 * ndl) * atten * uTorchPower;
       vec3 ambient = mix(vec3(0.14, 0.15, 0.19), uFogColor * 0.55, 0.45);
 
-      vec3 lit = texCol.rgb * uThemeTint * (ambient + warmLight) * orient;
+      // Subtle corner-edge shading so adjacent wall tiles (d=0 vs d=1) read distinctly
+      float edgeShade = 1.0;
+      if (abs(vNorm.y) < 0.5) {
+        float edgeDist = min(vUv.x, 1.0 - vUv.x);
+        edgeShade = mix(0.76, 1.0, smoothstep(0.0, 0.045, edgeDist));
+      }
+
+      vec3 lit = texCol.rgb * uThemeTint * (ambient + warmLight) * orient * edgeShade;
 
       // Emissive rune shimmer on secret doors (texId == 2) or stair glow (texId == 5)
       if (abs(idx - 2.0) < 0.25) {
@@ -483,7 +494,9 @@
       this.toCam = null;
       this.animStart = 0;
       this.animDuration = 180;
-      this.bumpUntil = 0;
+      this.shakeFx = 0;
+      this.shakeFy = 0;
+      this.stairsSy = 0;
       this.fadeStart = 0;
       this.lastGridKey = null;
     }
@@ -591,10 +604,17 @@
       }
     }
 
-    updateFrame(canvas, mazeView, flashText) {
+    updateFrame(canvas, mazeView, effects = null) {
       if (!this.init(canvas) || !mazeView || !mazeView.position) return false;
       this.mazeView = mazeView;
       this.syncThemeTextures(mazeView.theme);
+
+      const fOff = (effects && Array.isArray(effects.frame)) ? effects.frame : [0, 0];
+      const sOff = (effects && Array.isArray(effects.scene)) ? effects.scene : [0, 0];
+      this.shakeFx = Number(fOff[0]) || 0;
+      this.shakeFy = Number(fOff[1]) || 0;
+      const isStairs = (this.shakeFx === 0 && this.shakeFy === 0 && (Number(sOff[1]) || 0) !== 0);
+      this.stairsSy = isStairs ? (Number(sOff[1]) || 0) : 0;
 
       const pos = mazeView.position;
       const target = {
@@ -617,21 +637,18 @@
         const sameFloor = this.toCam.gz === target.gz;
         const dist = Math.abs(this.toCam.gx - target.gx) + Math.abs(this.toCam.gy - target.gy);
         if (!sameFloor || dist > 2) {
-          // Floor change or teleport: snap cleanly with short fade-in
+          // Floor change or teleport: snap cleanly; during stairs scroll-in skip black fade so slide is crisp
           this.fromCam = { ...target };
           this.toCam = { ...target };
           this.animStart = now;
-          this.fadeStart = now;
+          this.fadeStart = isStairs ? (now - 1000) : now;
         } else if (this.toCam.gx !== target.gx || this.toCam.gy !== target.gy || this.toCam.yaw !== target.yaw) {
-          this.fromCam = { x: cur.x, z: cur.z, yaw: cur.yaw, gx: this.toCam.gx, gy: this.toCam.gy, gz: this.toCam.gz };
+          // Use unshifted cell-center baseX/baseZ/baseYaw so CAM_BACK & shake are NEVER baked in!
+          this.fromCam = { x: cur.baseX, z: cur.baseZ, yaw: cur.baseYaw, gx: this.toCam.gx, gy: this.toCam.gy, gz: this.toCam.gz };
           this.toCam = { ...target };
           this.animStart = now;
           this.animDuration = 180;
         }
-      }
-
-      if (flashText && (flashText.includes("Ouch") || flashText.includes("いてっ"))) {
-        this.bumpUntil = now + 220;
       }
 
       // Rebuild VBO when position/floor/cells change
@@ -646,31 +663,40 @@
     }
 
     sampleCamera(now) {
-      if (!this.toCam) return { x: 0, y: EYE_Y, z: 0, yaw: 0, pitch: 0 };
+      if (!this.toCam) return { x: 0, y: EYE_Y, z: 0, baseX: 0, baseZ: 0, baseYaw: 0, yaw: 0, pitch: 0 };
       const rawT = Math.min(1, Math.max(0, (now - this.animStart) / Math.max(1, this.animDuration)));
       // Cubic ease-out
       const t = 1 - Math.pow(1 - rawT, 3);
-      const x = this.fromCam.x + (this.toCam.x - this.fromCam.x) * t;
-      const z = this.fromCam.z + (this.toCam.z - this.fromCam.z) * t;
-      const yaw = this.fromCam.yaw + shortestAngleDelta(this.fromCam.yaw, this.toCam.yaw) * t;
+      const baseX = this.fromCam.x + (this.toCam.x - this.fromCam.x) * t;
+      const baseZ = this.fromCam.z + (this.toCam.z - this.fromCam.z) * t;
+      const baseYaw = this.fromCam.yaw + shortestAngleDelta(this.fromCam.yaw, this.toCam.yaw) * t;
 
       const moved = (this.fromCam.x !== this.toCam.x || this.fromCam.z !== this.toCam.z);
-      const bob = moved && rawT < 1 ? Math.sin(rawT * Math.PI) * 0.055 : 0;
+      const bob = moved && rawT < 1 ? Math.sin(rawT * Math.PI) * 0.042 : 0;
 
+      // Crisp 1:1 synced wall-bump / hit recoil (ends immediately when engine clears frameTrans ~80ms!)
+      let yaw = baseYaw;
       let pitch = 0;
       let bumpBack = 0;
-      if (now < this.bumpUntil) {
-        const bt = (this.bumpUntil - now) / 220;
-        bumpBack = Math.sin(bt * Math.PI) * 0.14;
-        pitch = Math.sin(bt * Math.PI * 2) * 0.035;
+      if (this.shakeFx !== 0 || this.shakeFy !== 0) {
+        bumpBack = 0.045;
+        yaw += this.shakeFx * 0.012;
+        pitch += this.shakeFy * 0.014;
+      } else if (this.stairsSy !== 0) {
+        // Subtle vertical pitch tilt during stairs climb/descent
+        pitch = Math.max(-0.12, Math.min(0.12, (this.stairsSy / 20) * 0.12));
       }
 
       const fwdX = -Math.sin(yaw);
       const fwdZ = -Math.cos(yaw);
+      const back = CAM_BACK + bumpBack;
       return {
-        x: x - fwdX * bumpBack,
+        x: baseX - fwdX * back,
         y: EYE_Y + bob,
-        z: z - fwdZ * bumpBack,
+        z: baseZ - fwdZ * back,
+        baseX,
+        baseZ,
+        baseYaw,
         yaw,
         pitch
       };
@@ -714,9 +740,10 @@
       const cam = this.sampleCamera(now);
       const hasLight = Boolean(mv.onLight || mv.superLight);
       const flicker = 0.97 + 0.03 * Math.sin(now * 0.007) * Math.cos(now * 0.013);
-      const torchPower = (hasLight ? 2.1 : 1.15) * flicker;
-      const fogNear = (theme.fogNear ?? 1.4) * (hasLight ? 1.55 : 0.95);
-      const fogFar = (theme.fogFar ?? 5.5) * (hasLight ? 1.75 : 0.92);
+      const torchPower = (hasLight ? 2.25 : 1.3) * flicker;
+      const cellScale = CELL / 2.0;
+      const fogNear = (theme.fogNear ?? 1.4) * cellScale * (hasLight ? 1.55 : 0.95) + CAM_BACK;
+      const fogFar = (theme.fogFar ?? 5.5) * cellScale * (hasLight ? 1.75 : 0.92) + CAM_BACK;
 
       // Bright misty themes (like B6F Boundless Field #dde5ef) get pale ethereal wall tint
       const fogLum = 0.299 * fogRgb[0] + 0.587 * fogRgb[1] + 0.114 * fogRgb[2];
@@ -743,7 +770,7 @@
       gl.bindTexture(gl.TEXTURE_2D, this.atlas);
       gl.uniform1i(this.loc.uAtlas, 0);
 
-      const proj = mat4Perspective((66 * Math.PI) / 180, W / H, 0.08, 36.0);
+      const proj = mat4Perspective((FOV_DEG * Math.PI) / 180, W / H, 0.08, 36.0);
       const view = mat4View(cam.x, cam.y, cam.z, cam.yaw, cam.pitch);
       gl.uniformMatrix4fv(this.loc.uProj, false, proj);
       gl.uniformMatrix4fv(this.loc.uView, false, view);
@@ -760,18 +787,27 @@
   }
 
   const instance = new Maze3DRenderer();
+  let webglSupportedCache = null;
 
   global.HizardryMaze3D = {
     isSupported() {
+      if (webglSupportedCache !== null) return webglSupportedCache;
       try {
         const c = document.createElement("canvas");
-        return Boolean(c.getContext("webgl") || c.getContext("experimental-webgl"));
+        const gl = c.getContext("webgl") || c.getContext("experimental-webgl");
+        webglSupportedCache = Boolean(gl);
+        if (gl) {
+          const ext = gl.getExtension("WEBGL_lose_context");
+          if (ext) ext.loseContext();
+        }
+        return webglSupportedCache;
       } catch {
+        webglSupportedCache = false;
         return false;
       }
     },
-    updateFrame(canvas, mazeView, flashText) {
-      return instance.updateFrame(canvas, mazeView, flashText);
+    updateFrame(canvas, mazeView, effects) {
+      return instance.updateFrame(canvas, mazeView, effects);
     },
     stop() {
       instance.stop();

@@ -35,8 +35,6 @@ import qualified Data.Spells as Spell
 import qualified Data.Items as Item
 import qualified Data.Maze as Maze
 
-import Control.CUI (translate)
-
 type ActionOfCharacter = CharacterID  -- ^ id of actor.
                       -> EnemyLine    -- ^ number that means target.
                       -> GameMachine  -- ^ next game auto.
@@ -95,19 +93,17 @@ fightDamage el c e hitBonus = do
     stBonus  <- sum <$> mapM (evalWith m . Item.st) eats
     tryCount <- max <$> evalWith m (Chara.fightTryCount $ Chara.job c) <*> pure weponAt
     jobBonus <- evalWith m (Chara.fightHitBonus $ Chara.job c)
-    prm      <- paramOf (Left c)
+    sf       <- asks scenarioFormulas
+    sHitB    <- evalWith m (strHitBonus sf)
+    sDmgB    <- evalWith m (strDamageBonus sf)
     acE      <- acOf (Right e)
     let edef     = Enemy.define e
-        str      = strength prm
-        strBonus | str >= 16 = str - 15
-                 | str < 6   = str - 6
-                 | otherwise = 0
-        hitSkill = jobBonus + strBonus + stBonus + hitBonus
+        hitSkill = jobBonus + sHitB + stBonus + hitBonus
         atSkill  = max (min (acE + hitSkill - enemyLineToNum el) 19) 1
         damageF  = Item.damage wattr
     rs <- replicateM tryCount $ do
         hit <- (<=) <$> randomNext 1 20 <*> pure atSkill
-        dam <- (+) <$> evalWith m damageF <*> pure (max 0 strBonus)
+        dam <- max 1 . (+ sDmgB) <$> evalWith m damageF
         let dam'  | e `hasStatusError` Sleep || e `hasStatusError` Paralysis     = dam * 2
                   | otherwise                                                    = dam
         let dam'' | any (`elem` Item.doubleLabels wattr) (Enemy.attrLabels edef) = dam' * 2
@@ -127,7 +123,7 @@ fightDamage el c e hitBonus = do
 fightMessage :: Chara.Character -> Enemy.Instance -> (Int, Int, [StatusError]) -> GameState [String]
 fightMessage c e (h, d, ses) = do
     wa  <- weaponAttrOf c
-    vs' <- switchL (Item.atackMessages wa)
+    vs' <- switchL (Item.attackMessages wa)
     vs  <- switchL (EnJp vsENG vsJPN)
     v   <- randomIn $ if null vs' then vs else vs'
     en  <- switchL $ nameOf e
@@ -152,8 +148,8 @@ weaponAttrOf c = do
         case Item.equipType def of Just (Item.Weapon _ w) -> return w
                                    _                      -> err $ "invalid weaponAttrOf for " ++ show c ++ "."
 
-dispellOfCharacter :: Formula -> ActionOfCharacter
-dispellOfCharacter f id el next = GameAuto $ do
+dispelOfCharacter :: Formula -> ActionOfCharacter
+dispelOfCharacter f id el next = GameAuto $ do
     msgF <- messageF
     es   <- aliveEnemiesLine el
     c    <- characterByID id
@@ -178,8 +174,9 @@ hideOfCharacter :: CharacterID -> GameMachine -> GameMachine
 hideOfCharacter cid next = GameAuto $ do
     msgF  <- messageF
     c     <- characterByID cid
-    param <- paramOf (Left c)
-    couldHide <- happens $ 50 + agility param
+    m     <- formulaMapC c
+    f     <- asks (hideSucceedProb . scenarioFormulas)
+    couldHide <- happens =<< evalWith m f
     txt1 <- switchL (EnJp " has hidden in the shadows."   " は影に潜んだ。")
     txt2 <- switchL (EnJp " tried to hide, but couldn't." " は隠れようとしたが、失敗した。")
     if couldHide then do
@@ -328,7 +325,7 @@ useItemInBattle escape i (Left cid) dst next = GameAuto $ do
          sdef' <- spellByID ids
          case sdef' of
            Just sdef -> run $ use escape n sdef (Left cid) dst (with [breakItem bp cid i] next)
-           Nothing   -> error "invalid spellId in useItemInBattle"
+           Nothing   -> err $ "invalid spellId in useItemInBattle: " ++ show ids
       Just (Item.Happens eid, bp) -> do
          let next' = with [breakItem bp cid i] next
          edef' <- asks (lookup eid . mazeEvents)
@@ -336,7 +333,7 @@ useItemInBattle escape i (Left cid) dst next = GameAuto $ do
                        Just edef -> run $ doEventInBattle (Just cid) edef (const next') (const next')
                                           (\sdef n -> spell' escape sdef (Left cid) dst n) escape
 
-useItemInBattle escape i (Right ei) dst next = undefined -- TODO!:considering possible using item by ememy, first argument must change to item id.
+useItemInBattle _ _ (Right ei) dst next = asItem castUnknown "" (Right ei) dst next
 
 use :: GameMachine -> String -> Spell.Define -> SpellEffect
 use escape name def = if Spell.InBattle `elem` Spell.enableIn def
@@ -385,26 +382,28 @@ spell' :: GameMachine -> Spell.Define -> SpellEffect
 spell' escape def = cast escape verbForSpell (Spell.name def) def
 
 cast :: GameMachine -> Verb -> String -> Spell.Define -> SpellEffect
-cast escape v name def = let as cast = cast v in case Spell.effect def of
+cast escape v name def = let as cast = cast v
+                             unsupported = \_ _ _ -> GameAuto $ err ("Unsupported spell target " ++ show (Spell.target def) ++ " for " ++ name)
+                         in case Spell.effect def of
     Spell.Damage f  -> case Spell.target def of
       Spell.OpponentSingle -> castToSingle as name (castDamageSpell f $ Spell.attrLabels def)
       Spell.OpponentGroup  -> castToGroup  as name (castDamageSpell f $ Spell.attrLabels def)
       Spell.OpponentAll    -> castToAll    as name (castDamageSpell f $ Spell.attrLabels def)
-      _                    -> undefined
+      _                    -> unsupported
     Spell.Cure f ss -> case Spell.target def of
       Spell.AllyOwn        -> castToSelf   as name (castCureSpell f ss)
       Spell.AllySingle     -> castToSingle as name (castCureSpell f ss)
       Spell.AllyGroup      -> castToAll    as name (castCureSpell f ss)
       Spell.AllyAll        -> castToAll    as name (castCureSpell f ss)
       Spell.Party          -> castToAll    as name (castCureSpell f ss)
-      _                    -> undefined
+      _                    -> unsupported
     Spell.Resurrection hp ts -> case Spell.target def of
       Spell.AllyOwn        -> castToSelf   as name (castResurrectionSpell hp ts)
       Spell.AllySingle     -> castToSingle as name (castResurrectionSpell hp ts)
       Spell.AllyGroup      -> castToAll    as name (castResurrectionSpell hp ts)
       Spell.AllyAll        -> castToAll    as name (castResurrectionSpell hp ts)
       Spell.Party          -> castToAll    as name (castResurrectionSpell hp ts)
-      _                    -> undefined
+      _                    -> unsupported
     Spell.ChangeParam ad term etxt -> case Spell.target def of
       Spell.AllyOwn        -> castToSelf   as name (castParamChangeSpell ad term etxt)
       Spell.AllySingle     -> castToSingle as name (castParamChangeSpell ad term etxt)
@@ -418,7 +417,7 @@ cast escape v name def = let as cast = cast v in case Spell.effect def of
       Spell.OpponentSingle -> castToSingle as name (castAddStatusErrorSpell ts)
       Spell.OpponentGroup  -> castToGroup  as name (castAddStatusErrorSpell ts)
       Spell.OpponentAll    -> castToAll    as name (castAddStatusErrorSpell ts)
-      _                    -> undefined
+      _                    -> unsupported
     Spell.AddLight n s     -> castToNull as name (castAddLight n s)
     Spell.CheckLocation t  -> as (castCheckLocation t) name
     Spell.MoveLocation  _  -> as (castMalor escape) name
@@ -509,7 +508,7 @@ castInBattle vs objName ca (Left cid) dst next = GameAuto $ do
     mb   <- castHeader vs srcN objName
     let acc (_, t, d, k) = let msg = mb ++ t
                            in with [when k (addMarks cid)] . (if d then toEffect False msg else events [msgF msg])
-        ts' = if null mb then ts else (undefined, "", False, False) : ts
+        ts' = if null mb then ts else (return (), "", False, False) : ts
     run $ foldr acc (with (fst4 <$> ts) next) ts'
 
 castInBattle vs objName ca (Right e) dst next = GameAuto $ do
@@ -519,7 +518,7 @@ castInBattle vs objName ca (Right e) dst next = GameAuto $ do
     mb   <- castHeader vs srcN objName
     let acc (_, t, d, _) = let msg = mb ++ t
                            in if d then toEffect True msg else events [msgF msg]
-        ts' = if null mb then ts else (undefined, "", False, False) : ts
+        ts' = if null mb then ts else (return (), "", False, False) : ts
     run $ foldr acc (with (fst4 <$> ts) next) ts'
 
 
@@ -606,22 +605,11 @@ toEffect :: Bool -> String -> GameMachine -> GameMachine
 toEffect fromEnemy msg next = GameAuto $ do
     msgBlink <- messageBlink
     msgF     <- messageF
-    let d1  = modify $ \w -> if fromEnemy then w { frameTrans = frameTrans w . translate ( 0,  1)
-                                                 , sceneTrans = sceneTrans w . translate ( 0,  1) }
-                                          else w { enemyTrans = enemyTrans w . translate ( 0,  1) }
-        d2  = modify $ \w -> if fromEnemy then w { frameTrans = frameTrans w . translate (-1,  0)
-                                                 , sceneTrans = sceneTrans w . translate (-1,  0) }
-                                          else w { enemyTrans = enemyTrans w . translate (-1,  0) }
-        d3  = modify $ \w -> if fromEnemy then w { frameTrans = frameTrans w . translate ( 2, -1)
-                                                 , sceneTrans = sceneTrans w . translate ( 2, -1) }
-                                          else w { enemyTrans = enemyTrans w . translate ( 2, -1) }
-        d4  = modify $ \w -> if fromEnemy then w { frameTrans = id 
-                                                 , sceneTrans = id }
-                                          else w { enemyTrans = id }
-        e0  =             select (withSE se $ head $ msgBlink [msg]) [(Clock, e1), (AnyKey, with [d4] next)]
-        e1  = with [d1] $ select (messageTime (-40) msg Nothing)     [(Clock, e2), (AnyKey, with [d4] next)]
-        e2  = with [d2] $ select (messageTime (-30) msg Nothing)     [(Clock, e3), (AnyKey, with [d4] next)]
-        e3  = with [d3] $ select (messageTime (-40) msg Nothing)     [(Clock, e4), (AnyKey, with [d4] next)]
-        e4  = with [d4] $ events [msgF msg] next
+    let mkEff = if fromEnemy then frameShakeEffect else enemyHitEffect
+        e0  = select (withSE se $ head $ msgBlink [msg])                            [(Clock, e1), (AnyKey, next)]
+        e1  = select (withVisualEffect (mkEff ( 0, 1)) $ messageTime (-40) msg Nothing) [(Clock, e2), (AnyKey, next)]
+        e2  = select (withVisualEffect (mkEff (-1, 1)) $ messageTime (-30) msg Nothing) [(Clock, e3), (AnyKey, next)]
+        e3  = select (withVisualEffect (mkEff ( 1, 0)) $ messageTime (-40) msg Nothing) [(Clock, e4), (AnyKey, next)]
+        e4  = events [msgF msg] next
         se  = if fromEnemy then FightHitToP else FightHitToE
     run e0

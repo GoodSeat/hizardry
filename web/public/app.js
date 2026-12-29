@@ -18,7 +18,16 @@
     preview2d: false,
     currentScenarioPath: null,
     scenarios: [],
-    inFlight: false
+    inFlight: false,
+    pendingSkip: null,
+    pendingAction: null,
+    lastSceneY: 0,
+    inTitle: false,
+    titleInfo: null,
+    titleOptions: [],
+    titleCursor: 0,
+    titleConfirmMode: null,
+    lastMazeMessage: ""
   };
 
   // DOM References
@@ -33,6 +42,7 @@
   const elBtnMute = $("btnMute");
   const elVolBgm = $("volBgm");
   const elBtnSave = $("btnSave");
+  const elBtnTitle = $("btnTitle");
   const elBtnScenarios = $("btnScenarios");
 
   const elGuiWorkspace = $("guiWorkspace");
@@ -45,11 +55,15 @@
 
   const elPlaceLabel = $("placeLabel");
   const elFloorLabel = $("floorLabel");
+  const elViewportPanel = document.querySelector(".viewport-panel");
+  const elStageFrame = document.querySelector(".stage-frame");
   const elBgImage = $("bgImage");
   const elMazeCanvas = $("mazeCanvas");
   const elMaze3dCanvas = $("maze3dCanvas");
   const elHud3dBadges = $("hud3dBadges");
+  const elMazeFocusVeil = $("mazeFocusVeil");
   const elBattleLayer = $("battleLayer");
+  const elEnemyRosterBox = $("enemyRosterBox");
   const elPicImg = $("picImgOverlay");
   const elPicAscii = $("picAsciiOverlay");
   const elFlashBanner = $("flashBanner");
@@ -57,11 +71,21 @@
   const elMapOverlay = $("mapOverlay");
   const elMapOverlayTitle = $("mapOverlayTitle");
   const elFullMapCanvas = $("fullMapCanvas");
-  const elMazeNavBar = $("mazeNavBar");
+
+  const MAZE_NAV_COMMANDS = [
+    { key: "w", labelJpn: "前進", labelEng: "Forward", accent: "menu-item-primary" },
+    { key: "k", labelJpn: "扉を開ける / 蹴る", labelEng: "Open / Kick Door", accent: "menu-item-accent" },
+    { key: "a", labelJpn: "左を向く", labelEng: "Turn Left" },
+    { key: "d", labelJpn: "右を向く", labelEng: "Turn Right" },
+    { key: "c", labelJpn: "キャンプ", labelEng: "Camp" },
+    { key: "i", labelJpn: "調べる", labelEng: "Inspect" },
+    { key: "m", labelJpn: "マップ切替", labelEng: "Minimap" },
+    { key: "q", labelJpn: "中断", labelEng: "Suspend" }
+  ];
 
   const elMinimapCanvas = $("minimapCanvas");
   const elCompassBadge = $("compassBadge");
-  const elWaitIndicator = $("waitIndicator");
+  const elMessageBox = $("messageBox");
   const elMessageContent = $("messageContent");
   const elCommandRaw = $("commandRawText");
   const elMenuList = $("menuList");
@@ -74,7 +98,13 @@
 
   const elModal = $("scenarioModal");
   const elScenarioList = $("scenarioList");
-  const elChkLoadSave = $("chkLoadSave");
+  const elTitleOverlay = $("titleOverlay");
+  const elTitleScenarioName = $("titleScenarioName");
+  const elTitleMenu = $("titleMenu");
+  const elTitleConfirmBox = $("titleConfirmBox");
+  const elTitleConfirmText = $("titleConfirmText");
+  const elBtnTitleYes = $("btnTitleYes");
+  const elBtnTitleNo = $("btnTitleNo");
 
   // ========================================================================
   // WebSocket Connection
@@ -95,17 +125,195 @@
       clearTimeout(state.waitTimer);
       state.waitTimer = null;
     }
-    elWaitIndicator.classList.add("hidden");
   }
 
-  function sendGameInput(key, raw = undefined) {
-    clearWaitTimer();
+  function isFreeMazeFrame(frame) {
+    if (!frame) return false;
+    const ev = frame.event || {};
+    const disp = ev.display || {};
+    const pName = (frame.world && frame.world.place && frame.world.place.name) || "";
+    const opts = getEnabledMenuOptions(frame);
+    return pName === "InMaze" && opts.length === 0 && !disp.messageBox && !disp.needPhrase && ev.type !== "ShowMap";
+  }
+
+  function sendGameInput(key, raw = undefined, opts = {}) {
+    const isClock = (key === "CLOCK" && !raw);
     if (!state.connected) return;
+    if (state.inFlight) {
+      // Never stack CLOCK ticks
+      if (isClock) return;
+      const frame = state.frame;
+      const itype = frame && frame.event && frame.event.inputType;
+      const freeMaze = isFreeMazeFrame(frame);
+      if (itype && itype.kind === "wait_clock") {
+        if (!itype.skippable) return;
+        if (freeMaze) {
+          // During maze move/turn/wall-bump ("Ouch!!"), preserve the exact next maze command!
+          state.pendingAction = { key, raw, onlyInFreeMaze: true };
+          state.pendingSkip = null;
+        } else {
+          // During NPC/battle typewriter, defer a single skip (discarded if page already finished)
+          state.pendingSkip = { key, raw };
+        }
+        return;
+      }
+      // Single-key command/maze type-ahead (1-slot buffer for CUI-grade crisp responsiveness)
+      if (!opts.isRepeat || freeMaze) {
+        state.pendingAction = { key, raw, onlyInFreeMaze: freeMaze };
+      }
+      return;
+    }
+    clearWaitTimer();
+    if (!isClock) {
+      state.pendingAction = null;
+      state.pendingSkip = null;
+    }
+    state.inFlight = true;
     wsSend({ type: "input", key, raw });
   }
 
-  function startScenario(scenarioPath, loadSave = false) {
+  function openTitleForScenario(scenarioPath) {
     clearWaitTimer();
+    state.inFlight = false;
+    state.pendingSkip = null;
+    state.pendingAction = null;
+    state.frame = null;
+    state.inTitle = true;
+    state.titleInfo = null;
+    state.titleOptions = [];
+    state.titleCursor = 0;
+    state.titleConfirmMode = null;
+    state.currentScenarioPath = scenarioPath;
+    if (window.HizardryMaze3D) window.HizardryMaze3D.stop();
+    resetVisualEffects();
+
+    elGuiWorkspace.classList.remove("hidden");
+    elCuiWorkspace.classList.add("hidden");
+    elTitleOverlay.classList.remove("hidden");
+    elTitleConfirmBox.classList.add("hidden");
+    elTitleMenu.classList.remove("hidden");
+    elTitleScenarioName.textContent = "Loading...";
+    elTitleMenu.innerHTML = "";
+    elPlaceLabel.textContent = "タイトル";
+    elFloorLabel.textContent = "";
+    elBtnSave.disabled = true;
+    elMessageContent.textContent = "タイトルメニューから開始方法を選んでください。";
+    elMenuList.innerHTML = "";
+    elMenuList.classList.remove("menu-list-grid");
+    elEnemyRosterBox.classList.add("hidden");
+    elBattleLayer.classList.add("hidden");
+    if (elMazeFocusVeil) elMazeFocusVeil.classList.remove("active");
+    if (elMessageBox) elMessageBox.classList.remove("msg-attention", "msg-flash");
+    state.lastMazeMessage = "";
+    elCommandRaw.classList.add("hidden");
+    elPhraseForm.classList.add("hidden");
+    elConfirmBar.classList.add("hidden");
+    renderPartyBar([]);
+
+    wsSend({ type: "check_saves", scenarioPath });
+  }
+
+  function renderTitleScreen(info) {
+    state.titleInfo = info;
+    state.titleConfirmMode = null;
+    elTitleConfirmBox.classList.add("hidden");
+    elTitleMenu.classList.remove("hidden");
+
+    const scName = info.scenarioName || "Hizardry";
+    elScenarioBadge.textContent = scName;
+    elTitleScenarioName.textContent = scName;
+    const uiList = (info.capabilities && info.capabilities.supportedUIModes) || ["cui"];
+    elCapBadge.textContent = `UI: ${uiList.join("/")}`;
+
+    if (window.HizardryAudio && info.titleBgmPath) {
+      window.HizardryAudio.applyFrameAudio(
+        { bgm: { path: info.titleBgmPath, loop: true }, se: null },
+        { switchBGM: true, switchSE: true }
+      );
+    }
+
+    const opts = [];
+    if (info.canResume) {
+      opts.push({ key: "r", mode: "resume", label: "Resume Game（前回の続きから）" });
+    }
+    if (info.canLoad) {
+      opts.push({ key: "l", mode: "load", label: "Load Game（オートセーブから）" });
+    }
+    opts.push({ key: "n", mode: "new", label: "New Game（はじめから）" });
+    opts.push({ key: "s", mode: "select", label: "Select Scenario（シナリオ切替）" });
+    state.titleOptions = opts;
+    state.titleCursor = 0;
+
+    elTitleMenu.innerHTML = "";
+    opts.forEach((opt, i) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "menu-item" + (i === 0 ? " menu-selected" : "");
+      btn.dataset.tidx = String(i);
+      btn.innerHTML = `<span class="menu-key">${opt.key.toUpperCase()}</span><span class="menu-label">${escapeHtml(opt.label)}</span>`;
+      btn.addEventListener("mouseenter", () => {
+        state.titleCursor = i;
+        refreshTitleCursor();
+      });
+      btn.addEventListener("click", () => chooseTitleOption(opt.mode));
+      elTitleMenu.appendChild(btn);
+    });
+  }
+
+  function refreshTitleCursor() {
+    elTitleMenu.querySelectorAll(".menu-item").forEach((el) => {
+      const i = parseInt(el.dataset.tidx, 10);
+      el.classList.toggle("menu-selected", i === state.titleCursor);
+    });
+  }
+
+  function chooseTitleOption(mode) {
+    const info = state.titleInfo || {};
+    if (mode === "select") {
+      elBtnScenarios.click();
+      return;
+    }
+    if (mode === "resume") {
+      startScenario(state.currentScenarioPath, "resume");
+      return;
+    }
+    if (mode === "load") {
+      if (info.canResume) {
+        state.titleConfirmMode = "load";
+        elTitleConfirmText.textContent = "オートセーブのデータを読み込むと、継続データは失われます。\nよろしいですか？ (Y / N)";
+        elTitleMenu.classList.add("hidden");
+        elTitleConfirmBox.classList.remove("hidden");
+      } else {
+        startScenario(state.currentScenarioPath, "load");
+      }
+      return;
+    }
+    if (mode === "new") {
+      if (info.canLoad) {
+        state.titleConfirmMode = "new";
+        elTitleConfirmText.textContent = "新規ゲームを開始すると、オートセーブのデータは失われます。\n(スロット1～9にバックアップしているデータは残ります)\nよろしいですか？ (Y / N)";
+        elTitleMenu.classList.add("hidden");
+        elTitleConfirmBox.classList.remove("hidden");
+      } else {
+        startScenario(state.currentScenarioPath, "new");
+      }
+    }
+  }
+
+  function cancelTitleConfirm() {
+    state.titleConfirmMode = null;
+    elTitleConfirmBox.classList.add("hidden");
+    elTitleMenu.classList.remove("hidden");
+  }
+
+  function startScenario(scenarioPath, startMode = "new") {
+    clearWaitTimer();
+    state.inFlight = false;
+    state.pendingSkip = null;
+    state.pendingAction = null;
+    state.inTitle = false;
+    state.titleConfirmMode = null;
+    elTitleOverlay.classList.add("hidden");
     if (window.HizardryMaze3D) window.HizardryMaze3D.stop();
     state.currentScenarioPath = scenarioPath;
     state.preview2d = false;
@@ -121,7 +329,7 @@
       preferredUI: elSelUi.value,
       preferredInput: elSelInput.value,
       language: elSelLang.value,
-      loadSave
+      startMode
     });
   }
 
@@ -138,28 +346,39 @@
         const resp = await fetch("/api/scenarios");
         const data = await resp.json();
         state.scenarios = data.scenarios || [];
-        // Prefer external multi-UI scenario (e.g. mini_crypt) if specified or available, else builtin
         const initial = data.defaultScenario !== null && data.defaultScenario !== undefined
           ? data.defaultScenario
           : (state.scenarios.find((s) => s.uiModes && s.uiModes.includes("gui2d"))?.path ?? null);
-        startScenario(initial, false);
+        openTitleForScenario(initial);
       } catch {
-        startScenario(null, false);
+        openTitleForScenario(null);
       }
     };
 
     ws.onmessage = (ev) => {
       let msg;
       try { msg = JSON.parse(ev.data); } catch { return; }
-      if (msg.type === "frame" && msg.frame) {
+      if (msg.type === "save_status" && msg.info) {
+        renderTitleScreen(msg.info);
+      } else if (msg.type === "frame" && msg.frame) {
+        state.inFlight = false;
+        if (msg.frame.exited) {
+          openTitleForScenario(state.currentScenarioPath);
+          return;
+        }
         renderFrame(msg.frame);
       } else if (msg.type === "error") {
+        state.inFlight = false;
+        state.pendingSkip = null;
+        state.pendingAction = null;
         elMessageContent.textContent = `[Bridge Error] ${msg.message}`;
       }
     };
 
     ws.onclose = () => {
       state.connected = false;
+      state.inFlight = false;
+      state.pendingSkip = false;
       setConn("err", "切断されました（再接続中...）");
       clearWaitTimer();
       setTimeout(connect, 1800);
@@ -176,11 +395,11 @@
 
   const PLACE_LABELS = {
     InCastle: "城下町 (Castle)",
-    "Gilgamesh'sTavern": "ギルガメッシュの酒場",
-    "Adventure'sInn": "冒険者の宿",
-    "Boltac'sTradingPost": "ボルタック商店",
-    TempleOfCant: "カント寺院",
-    InEdgeOfTown: "街はずれ (Edge of Town)",
+    Tavern: "酒場 (Tavern)",
+    Inn: "冒険者の宿 (Inn)",
+    TradingPost: "商店 (Trading Post)",
+    Temple: "寺院 (Temple)",
+    InEdgeOfTown: "町外れ (Edge of Town)",
     TrainingGrounds: "訓練場 (Training Grounds)",
     EnteringMaze: "迷宮へ...",
     InMaze: "迷宮探索",
@@ -225,6 +444,11 @@
 
     elGuiWorkspace.classList.toggle("hidden", useCui);
     elCuiWorkspace.classList.toggle("hidden", !useCui);
+    elTitleOverlay.classList.add("hidden");
+
+    // Policy A: manual AutoSave button enabled only in Castle / Edge of Town
+    const curPlaceName = place.name || "";
+    elBtnSave.disabled = !(curPlaceName === "InCastle" || curPlaceName === "InEdgeOfTown");
 
     // Play BGM / SE via AudioManager
     if (window.HizardryAudio) {
@@ -242,24 +466,88 @@
 
     if (useCui) {
       if (window.HizardryMaze3D) window.HizardryMaze3D.stop();
+      resetVisualEffects();
       renderCuiView(frame, cuiOnly, opts, disp);
     } else {
       renderGui2dView(frame, place, world, wopt, ev, disp, opts, use3d);
     }
 
-    // Schedule WaitClock auto-advance if needed
+    // Handle 1-slot type-ahead / deferred skip / WaitClock auto-advance cleanly
     const itype = ev.inputType || {};
+    const freeMazeNow = isFreeMazeFrame(frame);
+
+    // 1. Flush buffered user action (maze move/turn during Ouch/step flash, or fast menu combo)
+    if (state.pendingAction) {
+      const act = state.pendingAction;
+      state.pendingAction = null;
+      const nonSkippableWait = (itype.kind === "wait_clock" && !itype.skippable);
+      const canFire = !disp.needPhrase && !nonSkippableWait && (!act.onlyInFreeMaze || freeMazeNow);
+      if (canFire) {
+        sendGameInput(act.key, act.raw);
+        return;
+      }
+    }
+
+    // 2. Schedule WaitClock auto-advance (or flush deferred typewriter skip ONLY if still in wait_clock)
     if (itype.kind === "wait_clock") {
+      if (state.pendingSkip && itype.skippable) {
+        const sk = state.pendingSkip;
+        state.pendingSkip = null;
+        sendGameInput(sk.key || "SPACE", sk.raw ?? false);
+        return;
+      }
+      state.pendingSkip = null;
       const ms = Math.abs(itype.ms || 0);
-      elWaitIndicator.classList.remove("hidden");
       state.waitTimer = setTimeout(() => {
         sendGameInput("CLOCK", false);
-      }, Math.max(40, ms));
+      }, Math.max(20, ms));
+    } else {
+      // Typewriter already finished -> discard any pendingSkip so the completed message stays readable!
+      state.pendingSkip = null;
     }
   }
 
+  function isHalfCode(cp) {
+    return cp <= 0x7f || cp === 0x00a5 || cp === 0x203e || (cp >= 0xff61 && cp <= 0xff9f);
+  }
+
+  function renderCuiGridHtml(screenText, sgrText) {
+    const rows = String(screenText || "").split("\n");
+    const sgrRows = String(sgrText || "").split("\n");
+    return rows.map((row, rIdx) => {
+      if (!row) return '<span class="row"> </span>';
+      const chars = Array.from(row);
+      const sgrChars = Array.from(sgrRows[rIdx] || "");
+      let out = '<span class="row">';
+      let plainAsciiBuf = "";
+      const flushAscii = () => {
+        if (plainAsciiBuf) {
+          out += escapeHtml(plainAsciiBuf);
+          plainAsciiBuf = "";
+        }
+      };
+      for (let i = 0; i < chars.length; i++) {
+        const ch = chars[i];
+        const code = sgrChars[i] || ".";
+        const hasColor = code !== "." && code !== " ";
+        const cp = ch.codePointAt(0);
+        if (!hasColor && cp <= 0x7f) {
+          plainAsciiBuf += ch;
+        } else {
+          flushAscii();
+          const wCls = isHalfCode(cp) ? "c1" : "c2";
+          const cCls = hasColor ? ` sgr-${code}` : "";
+          out += `<span class="${wCls}${cCls}">${escapeHtml(ch)}</span>`;
+        }
+      }
+      flushAscii();
+      out += "</span>";
+      return out;
+    }).join("");
+  }
+
   function renderCuiView(frame, cuiOnly, opts, disp) {
-    elCuiTerminal.textContent = frame.cuiScreen || "";
+    elCuiTerminal.innerHTML = renderCuiGridHtml(frame.cuiScreen || "", frame.cuiScreenSgr || "");
     if (cuiOnly) {
       elCuiNotice.textContent = "このシナリオは CUI 専用として宣言されているため、CUI モードで起動しました（右上の「2Dプレビュー」で2D表示も確認できます）。";
       elCuiNotice.classList.remove("hidden");
@@ -277,27 +565,31 @@
     const isPhrase = Boolean(disp.needPhrase);
     elCuiPhraseForm.classList.toggle("hidden", !isPhrase);
     if (isPhrase) {
-      elCuiPhraseInput.value = "";
-      setTimeout(() => elCuiPhraseInput.focus(), 10);
+      elCuiPhraseInput.value = disp.phrasePrefill || "";
+      setTimeout(() => {
+        elCuiPhraseInput.focus();
+        const len = elCuiPhraseInput.value.length;
+        elCuiPhraseInput.setSelectionRange(len, len);
+      }, 10);
     }
   }
 
   function renderGui2dView(frame, place, world, wopt, ev, disp, opts, use3d = false) {
     const pName = place.name || "";
-    elPlaceLabel.textContent = PLACE_LABELS[pName] || pName;
+    elPlaceLabel.textContent = frame.placeLabel || PLACE_LABELS[pName] || pName;
     if (frame.mazeView && frame.mazeView.floorName) {
-      const pos = frame.mazeView.position || {};
-      elFloorLabel.textContent = `${frame.mazeView.floorName}  [${pos.direction || "N"}]`;
+      elFloorLabel.textContent = frame.mazeView.floorName;
     } else {
       elFloorLabel.textContent = frame.saveNotice || "";
     }
 
     const inDungeonPlace = ["InMaze", "InBattle", "FindTreasureChest", "Camping"].includes(pName);
+    const effects = (frame.visual && frame.visual.effects) || null;
 
     // 1. Viewport Background vs 3D WebGL / Classic 2D Perspective Maze
     if (inDungeonPlace && frame.mazeView) {
       elBgImage.classList.add("hidden");
-      if (use3d && window.HizardryMaze3D && window.HizardryMaze3D.updateFrame(elMaze3dCanvas, frame.mazeView, disp.flashBox || "")) {
+      if (use3d && window.HizardryMaze3D && window.HizardryMaze3D.updateFrame(elMaze3dCanvas, frame.mazeView, effects)) {
         elMazeCanvas.classList.add("hidden");
         elMaze3dCanvas.classList.remove("hidden");
         const mv = frame.mazeView;
@@ -331,40 +623,54 @@
       elBgImage.classList.add("hidden");
     }
 
-    // 2. Battle Enemy Formation Cards
+    // 2. Battle Enemy Foreground Sprite (lead 1st group) + CUI-style All-Groups Roster Box
     const enemyVis = (frame.visual && frame.visual.enemyVisuals) || [];
     if (pName === "InBattle" && enemyVis.length > 0) {
+      const lead = enemyVis.find((g) => g.aliveCount > 0) || enemyVis[0];
       elBattleLayer.innerHTML = "";
-      for (const g of enemyVis) {
-        const card = document.createElement("div");
-        card.className = "enemy-card";
-        card.innerHTML = `
-          <div class="enemy-card-line">GROUP ${g.line}</div>
-          <div class="enemy-card-name">${escapeHtml(g.displayName)}</div>
-          <div class="enemy-card-count">${g.aliveCount} / ${g.count}</div>
-        `;
-        if (g.imagePath) {
-          const img = document.createElement("img");
-          img.className = "enemy-card-img";
-          img.src = "/" + g.imagePath.replace(/^\/+/, "");
-          card.appendChild(img);
-        } else if (g.ascii) {
-          const pre = document.createElement("pre");
-          pre.className = "enemy-card-ascii";
-          pre.textContent = g.ascii;
-          card.appendChild(pre);
-        }
-        elBattleLayer.appendChild(card);
+      const stage = document.createElement("div");
+      stage.className = "enemy-stage";
+      if (lead.imagePath) {
+        const img = document.createElement("img");
+        const isJpg = /\.(jpe?g)(\?|$)/i.test(lead.imagePath);
+        img.className = "enemy-sprite-img" + (isJpg ? " sprite-opaque-fade" : "");
+        img.src = "/" + lead.imagePath.replace(/^\/+/, "");
+        img.alt = lead.displayName || "Enemy";
+        stage.appendChild(img);
+      } else if (lead.ascii) {
+        const pre = document.createElement("pre");
+        pre.className = "enemy-sprite-ascii";
+        pre.textContent = lead.ascii;
+        stage.appendChild(pre);
       }
+      elBattleLayer.appendChild(stage);
       elBattleLayer.classList.remove("hidden");
+
+      // Render ALL enemy groups (up to 4 rows, CUI-proportioned box) with healthy/active count in parentheses
+      const rows = enemyVis.slice(0, 4).map((g, idx) => {
+        const lineNo = g.line ?? (idx + 1);
+        const total = g.count ?? 0;
+        const active = (g.activeCount !== undefined && g.activeCount !== null) ? g.activeCount : (g.aliveCount ?? total);
+        const dimCls = active === 0 ? " enemy-roster-dim" : "";
+        return `<div class="enemy-roster-row${dimCls}">
+          <span class="er-line">${lineNo})</span>
+          <span class="er-total">${total}</span>
+          <span class="er-name">${escapeHtml(g.displayName || "")}</span>
+          <span class="er-active">(${active})</span>
+        </div>`;
+      }).join("");
+      elEnemyRosterBox.innerHTML = rows;
+      elEnemyRosterBox.classList.remove("hidden");
     } else {
       elBattleLayer.classList.add("hidden");
+      elEnemyRosterBox.classList.add("hidden");
     }
 
-    // 3. Picture Overlay (Events / NPCs / Items: GUI image preferred, automatic ASCII fallback)
+    // 3. Picture Overlay (Events / NPCs: composited center-stage directly over dungeon/town background!)
     if (frame.pictureImagePath && pName !== "InBattle") {
       const pSrc = frame.pictureImagePath.startsWith("/") ? frame.pictureImagePath : ("/" + frame.pictureImagePath.replace(/^\/+/, ""));
       if (elPicImg.getAttribute("src") !== pSrc) elPicImg.src = pSrc;
+      elPicImg.classList.toggle("sprite-opaque-fade", /\.(jpe?g)(\?|$)/i.test(pSrc));
       elPicImg.classList.remove("hidden");
       elPicAscii.classList.add("hidden");
     } else if (frame.pictureAscii && pName !== "InBattle") {
@@ -384,6 +690,9 @@
       elFlashBanner.classList.add("hidden");
     }
 
+    // 4b. Visual Effects synced 1:1 with CUI engine (frame shake, enemy hit shake, stairs up/down scroll)
+    applyVisualEffects(effects, pName, use3d && inDungeonPlace && Boolean(frame.mazeView));
+
     // 5. Status Sheet Overlay (ShowStatus)
     if (ev.type === "ShowStatus" && frame.statusScreen && frame.statusScreen.character) {
       renderStatusOverlay(frame.statusScreen, disp.commandBox || null);
@@ -401,9 +710,8 @@
       elMapOverlay.classList.add("hidden");
     }
 
-    // 7. On-Screen Maze Nav Pad (only when freely exploring InMaze with no dialog/menu)
+    // 7. Free maze exploration flag (renders exploration commands in the right Command Window instead of shifting viewport)
     const showNav = pName === "InMaze" && !disp.messageBox && !disp.needPhrase && opts.length === 0 && ev.type !== "ShowMap";
-    elMazeNavBar.classList.toggle("hidden", !showNav);
 
     // 8. Live Mini-Map & Compass
     elCompassBadge.textContent = (frame.mazeView && frame.mazeView.position && frame.mazeView.position.direction) || "—";
@@ -417,22 +725,46 @@
     if (disp.messageBox) msgParts.push(disp.messageBox);
     if (ev.type === "ShowMap" && ev.message) msgParts.push(ev.message);
     if (frame.saveNotice) msgParts.push(`[${frame.saveNotice}]`);
-    elMessageContent.textContent = msgParts.join("\n\n") || (showNav ? "方向キー / WASD / ボタンで迷宮を探索してください。" : "");
+    const isEng = (wopt.language === "ENG");
+    const idleMazeMsg = isEng
+      ? "Explore the maze with Arrow keys, WASD, or the Command buttons."
+      : "方向キー / WASD / コマンドボタンで迷宮を探索してください。";
+    elMessageContent.textContent = msgParts.join("\n\n") || (showNav ? idleMazeMsg : "");
 
     // 10. Structured Command Menu & Text Phrase Input
-    elCommandRaw.classList.toggle("hidden", !disp.commandBox || opts.length > 0);
+    elCommandRaw.classList.toggle("hidden", !disp.commandBox || opts.length > 0 || showNav);
     if (disp.commandBox) elCommandRaw.textContent = disp.commandBox;
 
+    elMenuList.classList.toggle("menu-list-grid", showNav);
     elMenuList.innerHTML = "";
-    opts.forEach((opt, idx) => {
-      elMenuList.appendChild(makeMenuButton(opt, idx));
-    });
+    if (showNav) {
+      MAZE_NAV_COMMANDS.forEach((cmd) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "menu-item maze-cmd-item" + (cmd.accent ? " " + cmd.accent : "");
+        const label = isEng ? cmd.labelEng : cmd.labelJpn;
+        btn.innerHTML = `
+          <span class="menu-key">${escapeHtml(cmd.key.toUpperCase())}</span>
+          <span class="menu-label">${escapeHtml(label)}</span>
+        `;
+        btn.addEventListener("click", () => sendGameInput(cmd.key, false));
+        elMenuList.appendChild(btn);
+      });
+    } else {
+      opts.forEach((opt, idx) => {
+        elMenuList.appendChild(makeMenuButton(opt, idx));
+      });
+    }
 
     const isPhrase = Boolean(disp.needPhrase);
     elPhraseForm.classList.toggle("hidden", !isPhrase);
     if (isPhrase) {
-      elPhraseInput.value = "";
-      setTimeout(() => elPhraseInput.focus(), 10);
+      elPhraseInput.value = disp.phrasePrefill || "";
+      setTimeout(() => {
+        elPhraseInput.focus();
+        const len = elPhraseInput.value.length;
+        elPhraseInput.setSelectionRange(len, len);
+      }, 10);
     }
 
     // Show Confirm button when waiting for a single key without explicit menu options
@@ -440,9 +772,116 @@
     const needConfirm = !isPhrase && opts.length === 0 && !showNav && itype.kind === "single_key";
     elConfirmBar.classList.toggle("hidden", !needConfirm);
 
-    elInputHint.textContent = (frame.resolved && frame.resolved.activeInput === "direct_key")
-      ? "キー直押し / クリック"
-      : "↑↓+Enter / クリック / キー";
+    // Maze event/message attention cue:
+    // - Dim ONLY the dungeon background layer (veil z-index: 5, leaving NPC/Enemy sprites at z-index: 8 full brightness!)
+    // - Highlight & flash the right-hand Message Box border cleanly (no flickering header text badge)
+    const mazeEventActive = (pName === "InMaze") && ev.type !== "ShowMap" && Boolean(disp.messageBox || isPhrase || opts.length > 0);
+    if (elMazeFocusVeil) {
+      elMazeFocusVeil.classList.toggle("active", mazeEventActive);
+    }
+    if (elMessageBox) {
+      if (mazeEventActive) {
+        const curMsg = (disp.messageBox || "").trim();
+        const isNewMsg = Boolean(curMsg) && (state.lastMazeMessage === "" || !curMsg.startsWith(state.lastMazeMessage));
+        elMessageBox.classList.add("msg-attention");
+        if (isNewMsg) {
+          elMessageBox.classList.remove("msg-flash");
+          void elMessageBox.offsetWidth;
+          elMessageBox.classList.add("msg-flash");
+        }
+        state.lastMazeMessage = curMsg;
+      } else {
+        elMessageBox.classList.remove("msg-attention", "msg-flash");
+        state.lastMazeMessage = "";
+      }
+    }
+
+    if (showNav) {
+      elInputHint.textContent = isEng ? "Arrows / WASD / Click" : "矢印 / WASD / クリック";
+    } else {
+      elInputHint.textContent = (frame.resolved && frame.resolved.activeInput === "direct_key")
+        ? "キー直押し / クリック"
+        : "↑↓+Enter / クリック / キー";
+    }
+  }
+
+  function resetVisualEffects() {
+    if (elViewportPanel) elViewportPanel.style.transform = "";
+    if (elMazeFocusVeil) elMazeFocusVeil.classList.remove("active");
+    if (elMessageBox) elMessageBox.classList.remove("msg-attention", "msg-flash");
+    state.lastMazeMessage = "";
+    if (elStageFrame) {
+      elStageFrame.style.transform = "";
+      elStageFrame.classList.remove("hit-flash");
+    }
+    if (elBattleLayer) {
+      elBattleLayer.style.transform = "";
+      elBattleLayer.classList.remove("enemy-hit");
+    }
+    for (const cvs of [elMazeCanvas, elMaze3dCanvas]) {
+      if (cvs) {
+        cvs.style.transition = "";
+        cvs.style.transform = "";
+      }
+    }
+    state.lastSceneY = 0;
+  }
+
+  function applyVisualEffects(effects, placeName, active3d) {
+    const fOff = (effects && Array.isArray(effects.frame)) ? effects.frame : [0, 0];
+    const eOff = (effects && Array.isArray(effects.enemy)) ? effects.enemy : [0, 0];
+    const sOff = (effects && Array.isArray(effects.scene)) ? effects.scene : [0, 0];
+
+    const fx = Number(fOff[0]) || 0;
+    const fy = Number(fOff[1]) || 0;
+    const ex = Number(eOff[0]) || 0;
+    const ey = Number(eOff[1]) || 0;
+    const sy = Number(sOff[1]) || 0;
+
+    // 1. Frame shake (wall hit / party damage in battle) on the dungeon stage frame
+    if (elStageFrame) {
+      elStageFrame.style.transform = (fx || fy)
+        ? `translate(${fx * 7}px, ${fy * 7}px)`
+        : "";
+      elStageFrame.classList.toggle("hit-flash", placeName === "InBattle" && (fx !== 0 || fy !== 0));
+    }
+
+    // 2. Enemy hit shake + brief flash (when party attack/spell lands)
+    if (elBattleLayer) {
+      const hitEnemy = (ex !== 0 || ey !== 0);
+      elBattleLayer.style.transform = hitEnemy
+        ? `translate(${ex * 10}px, ${ey * 10}px)`
+        : "";
+      elBattleLayer.classList.toggle("enemy-hit", hitEnemy);
+    }
+
+    // 3. Stairs Up / Down vertical transition (sceneTrans without frame shake)
+    const activeCanvas = active3d ? elMaze3dCanvas : elMazeCanvas;
+    const otherCanvas = active3d ? elMazeCanvas : elMaze3dCanvas;
+    if (otherCanvas) {
+      otherCanvas.style.transition = "";
+      otherCanvas.style.transform = "";
+    }
+
+    const stairsY = (fx === 0 && fy === 0) ? sy : 0;
+    if (activeCanvas) {
+      if (stairsY !== 0 || state.lastSceneY !== 0) {
+        const pctY = (stairsY / 20) * 100;
+        const jumpedFloor = Math.abs(stairsY - state.lastSceneY) > 15;
+        if (jumpedFloor) {
+          activeCanvas.style.transition = "none";
+          activeCanvas.style.transform = `translateY(${pctY}%)`;
+          void activeCanvas.offsetHeight;
+        } else {
+          activeCanvas.style.transition = "transform 55ms linear";
+          activeCanvas.style.transform = stairsY === 0 ? "" : `translateY(${pctY}%)`;
+        }
+      } else {
+        activeCanvas.style.transition = "";
+        activeCanvas.style.transform = "";
+      }
+    }
+    state.lastSceneY = stairsY;
   }
 
   function makeMenuButton(opt, idx) {
@@ -487,8 +926,8 @@
     const pMp = (c.mp && c.mp.priest) || [0, 0, 0, 0, 0, 0, 0];
     const pMax = (c.maxmp && c.maxmp.priest) || [0, 0, 0, 0, 0, 0, 0];
     const stArr = c.statusErrors || [];
-    const statusText = stArr.length > 0 ? stArr.join(", ") : "OK";
-    const statusCls = stArr.length > 0 ? "status-bad" : "status-ok";
+    const statusText = c.statusText || (stArr.length > 0 ? stArr.join(", ") : "OK");
+    const statusCls = (c.statusText || stArr.length > 0) ? "status-bad" : "status-ok";
 
     const attrDefs = [
       ["STR", "str"],
@@ -601,38 +1040,52 @@
     elPartyGrid.innerHTML = "";
     for (let i = 0; i < 6; i++) {
       const c = party[i];
-      const card = document.createElement("div");
+      const row = document.createElement("div");
       if (!c) {
-        card.className = "party-card empty";
-        card.textContent = `#${i + 1} —`;
+        row.className = "party-row empty";
+        row.innerHTML = `
+          <span class="col-num">${i + 1}</span>
+          <span class="col-name">—</span>
+          <span class="col-class"></span>
+          <span class="col-lv"></span>
+          <span class="col-ac"></span>
+          <span class="col-hp"></span>
+          <span class="col-status"></span>
+        `;
       } else {
-        card.className = "party-card";
+        row.className = "party-row";
         const ratio = c.maxhp > 0 ? Math.max(0, Math.min(100, (c.hp / c.maxhp) * 100)) : 0;
         const hpCol = ratio > 50 ? "var(--hp-good)" : ratio > 22 ? "var(--hp-warn)" : "var(--hp-crit)";
         const stArr = c.statusErrors || [];
-        const statusText = stArr.length > 0 ? stArr[0] : "OK";
-        const statusCls = stArr.length > 0 ? "status-bad" : "status-ok";
-        card.innerHTML = `
-          <div class="pc-top">
-            <span>#${i + 1} ${escapeHtml(c.name)}</span>
-            <span>AC ${c.ac}</span>
-          </div>
-          <div class="pc-meta">
-            <span>${escapeHtml(c.alignment)}-${escapeHtml(c.job)}</span>
-            <span>LV ${c.lv}</span>
-          </div>
-          <div class="hp-bar-track"><div class="hp-bar-fill" style="width:${ratio}%;background:${hpCol};"></div></div>
-          <div class="pc-bottom">
-            <span>HP ${c.hp}/${c.maxhp}</span>
-            <span class="${statusCls}">${escapeHtml(statusText)}</span>
-          </div>
+        const cmdText = c.battleCommand || null;
+        const errText = c.statusText || (stArr.length > 0 ? stArr[0] : "");
+        let statusText = "OK";
+        let statusCls = "status-ok";
+        if (cmdText) {
+          statusText = cmdText;
+          statusCls = "status-cmd";
+        } else if (errText) {
+          statusText = errText;
+          statusCls = "status-bad";
+        }
+        row.innerHTML = `
+          <span class="col-num">${i + 1}</span>
+          <span class="col-name">${escapeHtml(c.name)}</span>
+          <span class="col-class">${escapeHtml(c.alignment)}-${escapeHtml(c.job)}</span>
+          <span class="col-lv">${c.lv}</span>
+          <span class="col-ac">${c.ac}</span>
+          <span class="col-hp">
+            <span class="hp-nums">${c.hp}/${c.maxhp}</span>
+            <span class="hp-bar-track hp-bar-inline"><span class="hp-bar-fill" style="width:${ratio}%;background:${hpCol};"></span></span>
+          </span>
+          <span class="col-status ${statusCls}">${escapeHtml(statusText)}</span>
         `;
-        // Clicking a party card sends numeric key "1".."6" when selecting a character!
-        card.addEventListener("click", () => {
+        // Clicking a party row sends numeric key "1".."6" when selecting a character!
+        row.addEventListener("click", () => {
           sendGameInput(String(i + 1), false);
         });
       }
-      elPartyGrid.appendChild(card);
+      elPartyGrid.appendChild(row);
     }
   }
 
@@ -674,39 +1127,85 @@
       return;
     }
 
+    // Classic Title Screen keyboard handling (R / L / N / S / Arrows / Enter / Y / N / Esc)
+    if (state.inTitle) {
+      const k = e.key.toLowerCase();
+      if (state.titleConfirmMode) {
+        e.preventDefault();
+        if (k === "y" || e.key === "Enter") {
+          const m = state.titleConfirmMode;
+          cancelTitleConfirm();
+          startScenario(state.currentScenarioPath, m);
+        } else if (k === "n" || e.key === "Escape") {
+          cancelTitleConfirm();
+        }
+        return;
+      }
+      const optsT = state.titleOptions || [];
+      if (e.key === "ArrowUp" && optsT.length > 0) {
+        e.preventDefault();
+        state.titleCursor = (state.titleCursor - 1 + optsT.length) % optsT.length;
+        refreshTitleCursor();
+        return;
+      }
+      if (e.key === "ArrowDown" && optsT.length > 0) {
+        e.preventDefault();
+        state.titleCursor = (state.titleCursor + 1) % optsT.length;
+        refreshTitleCursor();
+        return;
+      }
+      if (e.key === "Enter" && optsT[state.titleCursor]) {
+        e.preventDefault();
+        chooseTitleOption(optsT[state.titleCursor].mode);
+        return;
+      }
+      const direct = optsT.find((o) => o.key === k);
+      if (direct) {
+        e.preventDefault();
+        chooseTitleOption(direct.mode);
+      }
+      return;
+    }
+
     const frame = state.frame;
     if (!frame) return;
     const ev = frame.event || {};
     const disp = ev.display || {};
     const itype = ev.inputType || {};
     const opts = getEnabledMenuOptions(frame);
-    const placeName = (frame.world && frame.world.place && frame.world.place.name) || "";
-    const inFreeMaze = placeName === "InMaze" && opts.length === 0 && !disp.messageBox && !disp.needPhrase && ev.type !== "ShowMap";
+    const inFreeMaze = isFreeMazeFrame(frame);
+    const inputMeta = { isRepeat: Boolean(e.repeat) };
 
-    // Skippable WaitClock? Enter confirms highlighted option (e.g. Inn W)起きる), other keys pass through or skip
-    if (itype.kind === "wait_clock") {
-      if (itype.skippable) {
-        e.preventDefault();
-        if (e.key === "Enter" && opts.length > 0 && opts[state.cursorIndex] && opts[state.cursorIndex].enabled !== false) {
-          sendGameInput(opts[state.cursorIndex].key, false);
-        } else if (e.key === "Escape") {
-          sendGameInput("ESC", false);
-        } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-          sendGameInput(e.key.toLowerCase(), false);
-        } else {
-          sendGameInput("CLOCK", false);
-        }
+    // Non-skippable WaitClock (e.g. stairs climb/descent animation): wait cleanly
+    if (itype.kind === "wait_clock" && !itype.skippable) {
+      return;
+    }
+
+    // Skippable WaitClock OUTSIDE free maze exploration (NPC typewriter, battle messages, Inn sleep):
+    // Enter confirms highlighted option (e.g. Inn W)起きる), otherwise skip cleanly!
+    if (itype.kind === "wait_clock" && itype.skippable && !inFreeMaze) {
+      e.preventDefault();
+      if (e.key === "Enter" && opts.length > 0 && opts[state.cursorIndex] && opts[state.cursorIndex].enabled !== false) {
+        sendGameInput(opts[state.cursorIndex].key, false, inputMeta);
+      } else if (e.key === "Escape") {
+        sendGameInput("ESC", false, inputMeta);
+      } else if (e.key === "Enter" || e.key === " ") {
+        sendGameInput("SPACE", false, inputMeta);
+      } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        sendGameInput(e.key.toLowerCase(), false, inputMeta);
+      } else {
+        sendGameInput("SPACE", false, inputMeta);
       }
       return;
     }
 
     if (disp.needPhrase) return;
 
-    // Arrow keys: cursor selection when menu exists, or classic maze movement when exploring!
+    // Arrow keys: cursor selection when menu exists, or immediate maze movement (even during Ouch!! / step flash!)
     if (e.key === "ArrowUp") {
       e.preventDefault();
       if (opts.length > 0) moveCursor(-1);
-      else if (inFreeMaze) sendGameInput("w", false);
+      else if (inFreeMaze) sendGameInput("w", false, inputMeta);
       return;
     }
     if (e.key === "ArrowDown") {
@@ -716,43 +1215,43 @@
     }
     if (e.key === "ArrowLeft" && inFreeMaze) {
       e.preventDefault();
-      sendGameInput("a", false);
+      sendGameInput("a", false, inputMeta);
       return;
     }
     if (e.key === "ArrowRight" && inFreeMaze) {
       e.preventDefault();
-      sendGameInput("d", false);
+      sendGameInput("d", false, inputMeta);
       return;
     }
 
     if (e.key === "Enter") {
       e.preventDefault();
       if (opts.length > 0 && opts[state.cursorIndex] && opts[state.cursorIndex].enabled !== false) {
-        sendGameInput(opts[state.cursorIndex].key, false);
+        sendGameInput(opts[state.cursorIndex].key, false, inputMeta);
       } else if (inFreeMaze) {
-        sendGameInput("k", false);
+        sendGameInput("k", false, inputMeta);
       } else {
-        sendGameInput("ENTER", false);
+        sendGameInput("ENTER", false, inputMeta);
       }
       return;
     }
 
     if (e.key === "Escape") {
       e.preventDefault();
-      sendGameInput("ESC", false);
+      sendGameInput("ESC", false, inputMeta);
       return;
     }
 
     if (e.key === " ") {
       e.preventDefault();
-      sendGameInput("SPACE", false);
+      sendGameInput("SPACE", false, inputMeta);
       return;
     }
 
     // Direct single-character key passthrough (Wizardry native keys: w/a/d/k/f/p/s/1-6/y/n...)
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
-      sendGameInput(e.key.toLowerCase(), false);
+      sendGameInput(e.key.toLowerCase(), false, inputMeta);
     }
   });
 
@@ -760,23 +1259,36 @@
   // UI Button & Control Listeners
   // ========================================================================
 
+  function submitPhraseInput(inputEl) {
+    const rawVal = inputEl.value;
+    inputEl.value = "";
+    inputEl.blur();
+    // Empty submit matches CUI-exe's Enter on blank line ("\n") so Ev.Ask exits conversation cleanly!
+    const payload = rawVal.trim() === "" ? "\n" : rawVal;
+    sendGameInput(payload, true);
+  }
+
   elPhraseForm.addEventListener("submit", (e) => {
     e.preventDefault();
-    sendGameInput(elPhraseInput.value, true);
-    elPhraseInput.value = "";
+    submitPhraseInput(elPhraseInput);
   });
 
   elCuiPhraseForm.addEventListener("submit", (e) => {
     e.preventDefault();
-    sendGameInput(elCuiPhraseInput.value, true);
-    elCuiPhraseInput.value = "";
+    submitPhraseInput(elCuiPhraseInput);
+  });
+
+  [elPhraseInput, elCuiPhraseInput].forEach((inp) => {
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        inp.value = "";
+        submitPhraseInput(inp);
+      }
+    });
   });
 
   elBtnConfirm.addEventListener("click", () => sendGameInput("SPACE", false));
-
-  document.querySelectorAll(".nav-btn[data-key]").forEach((btn) => {
-    btn.addEventListener("click", () => sendGameInput(btn.dataset.key, false));
-  });
 
   elSelUi.addEventListener("change", () => {
     wsSend({ type: "preferences", prefs: { preferredUI: elSelUi.value } });
@@ -806,7 +1318,22 @@
   });
 
   elBtnSave.addEventListener("click", () => {
-    wsSend({ type: "save", slot: 0 });
+    if (!elBtnSave.disabled) wsSend({ type: "save", slot: 0 });
+  });
+
+  elBtnTitle.addEventListener("click", () => {
+    openTitleForScenario(state.currentScenarioPath);
+  });
+
+  elBtnTitleYes.addEventListener("click", () => {
+    if (!state.titleConfirmMode) return;
+    const m = state.titleConfirmMode;
+    cancelTitleConfirm();
+    startScenario(state.currentScenarioPath, m);
+  });
+
+  elBtnTitleNo.addEventListener("click", () => {
+    cancelTitleConfirm();
   });
 
   elBtnScenarios.addEventListener("click", async () => {
@@ -829,7 +1356,7 @@
       `;
       btn.addEventListener("click", () => {
         elModal.classList.add("hidden");
-        startScenario(sc.path, elChkLoadSave.checked);
+        openTitleForScenario(sc.path);
       });
       elScenarioList.appendChild(btn);
     }

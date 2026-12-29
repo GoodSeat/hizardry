@@ -2,12 +2,16 @@
 module Data.Formula (
       Formula
     , Data.Formula.parse
+    , parseStrict
     , parse'
     , evalFormula
+    , formulaVars
+    , formulaConst
 ) where
 
 import PreludeL
 import Prelude hiding (read)
+import Data.List (nub)
 import System.Random
 import Text.ParserCombinators.Parsec hiding (token)
 import Text.Parsec.Expr
@@ -38,9 +42,29 @@ main = do
 parse :: String -> Either ParseError Formula
 parse = Text.ParserCombinators.Parsec.parse cmpr ""
 
+-- | Strict formula parser that rejects trailing unparsed input.
+parseStrict :: String -> Either ParseError Formula
+parseStrict = Text.ParserCombinators.Parsec.parse (cmpr <* token eof) ""
+
 parse' :: String -> Formula
 parse' s = case Data.Formula.parse s of Right f -> f
                                         Left msg -> error $ show msg
+
+-- | Extract deduplicated variable names referenced in a Formula.
+formulaVars :: Formula -> [String]
+formulaVars = nub . go
+  where
+    go (Value _)       = []
+    go (Variable v)    = [v]
+    go (Operate _ a b) = go a ++ go b
+    go (Dice a b)      = go a ++ go b
+    go (MinOf a b)     = go a ++ go b
+    go (MaxOf a b)     = go a ++ go b
+
+-- | Return Just n when a Formula is a literal integer constant.
+formulaConst :: Formula -> Maybe Int
+formulaConst (Value n) = Just n
+formulaConst _         = Nothing
 
 -- ================================================================================
 --
@@ -211,18 +235,46 @@ eval' m (Operate GreaterOrEqual n1 n2) = fmap boolToInt $ (>=) <$> eval' m n1 <*
 eval' m (Operate Addition       n1 n2) = (+) <$> eval' m n1 <*> eval' m n2
 eval' m (Operate Subtraction    n1 n2) = (-) <$> eval' m n1 <*> eval' m n2
 eval' m (Operate Production     n1 n2) = (*) <$> eval' m n1 <*> eval' m n2
-eval' m (Operate Division       n1 n2) = div <$> eval' m n1 <*> eval' m n2
-eval' m (Operate Surplus        n1 n2) = mod <$> eval' m n1 <*> eval' m n2
+eval' m (Operate Division       n1 n2) = do
+    v1 <- eval' m n1
+    v2 <- eval' m n2
+    if v2 == 0 then
+        throwError "division by zero"
+    else if v1 == minBound && v2 == (-1) then
+        throwError "division overflow"
+    else
+        return (v1 `div` v2)
+eval' m (Operate Surplus        n1 n2) = do
+    v1 <- eval' m n1
+    v2 <- eval' m n2
+    if v2 == 0 then
+        throwError "modulo by zero"
+    else if v1 == minBound && v2 == (-1) then
+        return 0
+    else
+        return (v1 `mod` v2)
 eval' m (Variable name) = case Map.lookup name m of Nothing -> throwError $ "not defined value of " ++ name
                                                     Just v  -> return v
-eval' _ (Dice (Value 0)  _) = return 0
-eval' m (Dice n1 (Value 1)) = eval' m n1
-eval' m (Dice n1 n2)        = do
+eval' m (Dice n1 n2) = do
     n1' <- eval' m n1
     n2' <- eval' m n2
-    (v, g') <- State.gets (randomR (1, n2'))
-    State.put g'
-    (v + ) <$> eval' m (Dice (Value $ n1' - 1) n2)
+    if n1' < 0 then
+        throwError $ "invalid dice count: " ++ show n1'
+    else if n2' <= 0 then
+        throwError $ "invalid dice faces: " ++ show n2'
+    else if n1' == 0 then
+        return 0
+    else if n2' == 1 then
+        return n1'
+    else
+        rollDice n1' n2' 0
+  where
+    rollDice 0 _ acc = return acc
+    rollDice k s acc = do
+        (v, g') <- State.gets (randomR (1, s))
+        State.put g'
+        let acc' = acc + v
+        acc' `seq` rollDice (k - 1) s acc'
 
 eval' m (MinOf n1 n2) = min <$> eval' m n1 <*> eval' m n2
 eval' m (MaxOf n1 n2) = max <$> eval' m n1 <*> eval' m n2

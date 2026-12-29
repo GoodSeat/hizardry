@@ -1,5 +1,5 @@
 {-# LANGUAGE TupleSections #-}
-module Engine.InBattle (startBattle, startBattle') where
+module Engine.InBattle (startBattle, startBattle', distributeBattleExp, rollInitiative) where
 
 import PreludeL
 import Data.List hiding ((!!))
@@ -16,7 +16,7 @@ import Engine.CharacterAction (inputSpell, useItem, checkItem, castDamageSpell, 
 import Engine.InTreasureChest (actionForTreasureChest, TreasureCondition (TreasureCondition), getTreasures)
 import Data.World
 import Data.Primitive
-import Data.Formula (parse', Formula)
+import Data.Formula (Formula)
 import qualified Data.Characters as Chara
 import qualified Data.Enemies as Enemy
 import qualified Data.Spells as Spell
@@ -30,7 +30,7 @@ data Action = Fight EnemyLine
             | Spell String SpellTarget
             | Hide
             | Ambush EnemyLine
-            | Dispell Formula EnemyLine
+            | Dispel Formula EnemyLine
             | Run
             | Parry
             | UseItem Chara.ItemPos SpellTarget
@@ -121,12 +121,14 @@ startBattle' eid isRB maybeFriendly maybeSurprise (g1, g2) gold items = GameAuto
     ps <- party <$> world
     isFriendly <- happens $ (Enemy.friendlyProb . Enemy.define . head . head) es
     surprise   <- if not maybeSurprise || (maybeFriendly && isFriendly) then return NoSurprise else do
-        r <- randomNext 0 99
-        let partySurpriseProb = 32 - length ps * 2
-            enemySurpriseProb = 22 - length ps
-        return $ if      r < partySurpriseProb                     then PartySurprise
-                 else if r < partySurpriseProb + enemySurpriseProb then EnemySurprise
-                 else                                                   NoSurprise
+        r  <- randomNext 0 99
+        sf <- asks scenarioFormulas
+        mp <- formulaMapP
+        pSurp <- max 0 <$> evalWith mp (partySurpriseProb sf)
+        eSurp <- max 0 <$> evalWith mp (enemySurpriseProb sf)
+        return $ if      r < pSurp         then PartySurprise
+                 else if r < pSurp + eSurp then EnemySurprise
+                 else                           NoSurprise
     txt1 <- switchL $ EnJp "    * Encounter! *    "                   " 何者かに遭遇した !! "
     txt2 <- switchL $ EnJp "    The monsters are unaware of you.    " " モンスターはまだパーティに気づいていない "
     txt3 <- switchL $ EnJp "    The monsters surprised you!    "      " モンスターが突然襲い掛かってきた ! "
@@ -162,7 +164,7 @@ mayChangeAlignmentTo align = do
   forM_ cids $ \cid -> do
     c <- characterByID cid
     m <- formulaMapC c
-    change <- happens =<< evalWith m . parse' =<< asks (changeAlignmentProb . scenarioFormulas)
+    change <- happens =<< evalWith m =<< asks (changeAlignmentProb . scenarioFormulas)
     when (Chara.alignment c /= Chara.N && change) $ updateCharacter cid (c { Chara.alignment = align })
 
 specialBGM :: [[Enemy.Instance]] -> (Event -> Event)
@@ -226,9 +228,9 @@ selectBattleCommand i cmds con surprise = GameAuto $ do
                   ,( Key "f", selectFightTarget c fts  next cancel, Chara.Fight `elem` cs')
                   ,( Key "h", next Hide , Chara.Hide  `elem` cs')
                   ,( Key "p", next Parry, Chara.Parry `elem` cs')
-                  ,( Key "d", selectDispellTarget c (dispellProb cs') next cancel, any isDispellCmd cs')
+                  ,( Key "d", selectDispelTarget c (dispelProb cs') next cancel, any isDispelCmd cs')
                   ,( Key "s"
-                   , inputSpell c spellCommand battleCommand (\s l -> next $ Spell s l) cancel
+                   , inputSpell Spell.InBattle Nothing c spellCommand battleCommand (\s l -> next $ Spell s l) cancel
                    , Chara.Spell `elem` cs')
                   ,( Key "u"
                    , selectItem battleCommand canHandle
@@ -247,7 +249,7 @@ selectBattleCommand i cmds con surprise = GameAuto $ do
               Chara.Hide           -> let lbl = if inENG then "^H)ide" else "^H)隠れる"
                                       in if Chara.Fight `elem` cs' then lbl ++ "\n" else lbl ++ "`*\n"
               Chara.Ambush         -> if inENG then "^A)mbush`*\n" else "^A)奇襲`*\n"
-              Chara.Dispell _      -> if inENG then "^D)ispell\n"  else "^D)解呪\n"
+              Chara.Dispel _       -> if inENG then "^D)ispel\n"   else "^D)解呪\n"
               Chara.Run            -> if inENG then "^R)un\n"      else "^R)逃げる\n"
               Chara.Parry          -> let lbl = if inENG then "^P)arry" else "^P)防御"
                                       in if Chara.Fight `elem` cs' || Chara.Hide `elem` cs' || Chara.Ambush `elem` cs'
@@ -263,12 +265,12 @@ selectBattleCommand i cmds con surprise = GameAuto $ do
         enable <- flip evalWith judge =<< formulaMapC c
         return [cmd | enable /= 0]
     toValidCommand _ cmd = return [cmd]
-    dispellProb :: [Chara.BattleCommand] -> Formula
-    dispellProb []     = read "0"
-    dispellProb (c:cs) = case c of Chara.Dispell f -> f
-                                   _               -> dispellProb cs
-    isDispellCmd c = case c of Chara.Dispell _ -> True
-                               _               -> False
+    dispelProb :: [Chara.BattleCommand] -> Formula
+    dispelProb []     = read "0"
+    dispelProb (c:cs) = case c of Chara.Dispel f -> f
+                                  _              -> dispelProb cs
+    isDispelCmd c = case c of Chara.Dispel _ -> True
+                              _              -> False
     
 
 selectFightTarget :: Chara.Character -> [EnemyLine] -> (Action -> GameMachine) -> GameMachine -> GameMachine
@@ -284,13 +286,13 @@ selectFightTarget c fts next cancel = GameAuto $ do
           else selectWhen1 (battleCommand msg)
                            (cmds ++ [(Key "l", cancel, True), (Key "\ESC", cancel, True)])
 
-selectDispellTarget :: Chara.Character -> Formula -> (Action -> GameMachine) -> GameMachine -> GameMachine
-selectDispellTarget c f next cancel = GameAuto $ do
+selectDispelTarget :: Chara.Character -> Formula -> (Action -> GameMachine) -> GameMachine -> GameMachine
+selectDispelTarget c f next cancel = GameAuto $ do
     el <- length <$> lastEnemies
-    let cmds = cmdNums el (next . Dispell f . toEnemyLine)
+    let cmds = cmdNums el (next . Dispel f . toEnemyLine)
     msg <- switchL (EnJp ("Target group?\n(^1`*~^" ++ show el ++ ")\n\n^L)eave `[`E`S`C`]")
                          ("どのグループを解呪？\n(^1`*~^" ++ show el ++ ")\n\n^L)戻る `[`E`S`C`]"))
-    run $ if el == 1 then next (Dispell f L1)
+    run $ if el == 1 then next (Dispel f L1)
           else select1 (battleCommand msg)
                        (cmds ++ [(Key "l", cancel), (Key "\ESC", cancel)])
 
@@ -302,7 +304,7 @@ tryRun c con surprised = GameAuto $ do
     m    <- formulaMapP
     let canFlee = all (Enemy.enableRun . Enemy.define) es
     suc <- if surprised == Just PartySurprise then return True
-           else happens =<< evalWith m . parse' =<< asks (fleeSucceedProb . scenarioFormulas)
+           else happens =<< evalWith m =<< asks (fleeSucceedProb . scenarioFormulas)
     bm      <- switchL (EnJp (Chara.name c ++ " flees.") (Chara.name c ++ " たちは逃げ出した。"))
     failMsg <- switchL (EnJp "\n\nBut failed!!" "\n\nしかし逃げ切れなかった！")
     if suc && canFlee then run $ events [msgF bm] (afterRun con)
@@ -322,7 +324,7 @@ updateCommand ((cid, act):cs) = do
     updateCommand cs
   where
     toS (Fight _)     = EnJp "Fight"   "戦う"
-    toS (Dispell _ _) = EnJp "Dispell" "解呪"
+    toS (Dispel _ _) = EnJp "Dispel" "解呪"
     toS (Spell s _)   = EnJp s s
     toS Hide          = EnJp "Hide"    "隠れる"
     toS (Ambush _)    = EnJp "Ambush"  "奇襲"
@@ -419,12 +421,21 @@ updateCondition con = do
       )
 
 
+-- | Distribute battle experience points equally among surviving party members
+--   (HP > 0 and not afflicted by Paralysis, Stoned, Dead, Ash, or Lost).
+--   Returns the experience points awarded to each survivor.
+distributeBattleExp :: Int -> GameState Int
+distributeBattleExp totalExp = do
+    survivors <- survivingPartyMembers
+    let eachExp = if null survivors then 0 else totalExp `div` length survivors
+    forM_ survivors $ flip updateCharacterWith (Chara.getExp eachExp)
+    return eachExp
+
+
 wonBattle :: Condition -> GameMachine
 wonBattle con = GameAuto $ do
-    ps <- party <$> world
-    let e  = gotExps con `div` length ps
-        ft = isRoomBattle con && (dropGold con > 0 || not (null $ dropItems con))
-    forM_ ps $ flip updateCharacterWith (Chara.getExp e)
+    e <- distributeBattleExp (gotExps con)
+    let ft = isRoomBattle con && (dropGold con > 0 || not (null $ dropItems con))
     epMsg <- switchL (EnJp ("Each survivor got " ++ show e ++ " E.P.")
                            ("生存者はそれぞれ " ++ show e ++ " の経験値を得た。"))
     run $ events [withBGM WinBattle $ message epMsg]
@@ -438,7 +449,7 @@ findTreasureChest con = GameAuto $ do
     run $ actionForTreasureChest (TreasureCondition (afterWin con) (dropGold con) (dropItems con) trap whenAlarm) []
 
 findTreasures :: Condition -> GameMachine
-findTreasures con = getTreasures $ TreasureCondition (afterWin con) (dropGold con) (dropItems con) undefined undefined
+findTreasures con = getTreasures $ TreasureCondition (afterWin con) (dropGold con) (dropItems con) Enemy.DropDirectly (const (afterWin con))
 
 
 
@@ -462,7 +473,7 @@ act escape (ByParties id a) next = GameAuto $ do
     run $ if cantFight then next else case a of
         Fight l     -> fightOfCharacter id l next
         Spell s l   -> spell escape s (Left id) l next
-        Dispell f l -> dispellOfCharacter f id l next
+        Dispel f l  -> dispelOfCharacter f id l next
         Parry       -> with [updateCharacterWith id $ \c -> c { Chara.paramDelta = Spell.applyChangeParam (TillPastTime 1) parryParamChange (Chara.paramDelta c) }] next
         Run         -> next
         CantMove    -> next
@@ -506,9 +517,9 @@ act escape (ByEnemies l e a) next = GameAuto $ do
               breathHdr <- switchL (EnJp (en ++ " breathes!\n") (en ++ " はブレスを吐いた！\n"))
               let acc (_, t, d, _) = let msg = breathHdr ++ t
                                      in if d then toEffect True msg else events [msgF msg] 
-              run $ foldr acc (with (fst4 <$> ts) next) ((undefined, "", False, False) : ts)
+              run $ foldr acc (with (fst4 <$> ts) next) ((return (), "", False, False) : ts)
 
-          Enemy.CallBakup f      -> do
+          Enemy.CallBackup f     -> do
               ess <- lastEnemies
               let num = length $ ess !! (l - 1)
               m    <- Map.insert "num" num <$> formulaMapSO (Right e') (Right e')
@@ -549,11 +560,11 @@ determineActions cmds surprise = do
     toCharacterAction :: (CharacterID, Action) -> GameState (Int, BattleAction)
     toCharacterAction (id, act) = do
         c   <- characterByID id
-        key <- agiBonus . agility =<< paramOf (Left c)
+        key <- rollInitiative (Left c)
         return (if act == Parry then -9999 else key, ByParties id act)
     toEnemyAction :: Maybe Surprise -> (Int, Enemy.Instance) -> GameState [(Int, BattleAction)]
     toEnemyAction surprise (l, ei) = do
-        key <- agiBonus . agility =<< paramOf (Right ei)
+        key <- rollInitiative (Right ei)
         let possibleActions = Enemy.actions (Enemy.define ei)
             actions' = case surprise of
                 Just EnemySurprise -> filter (not . isSpellAction) possibleActions
@@ -566,22 +577,11 @@ determineActions cmds surprise = do
     isSpellAction (Enemy.Spelling _) = True
     isSpellAction _                  = False
 
-agiBonus :: Int -> GameState Int
-agiBonus agi = do
-    b <- (+) <$> randomNext 1 10 <*> pure (bonus agi)
-    return $ max 2 (min 10 b)
-  where
-    bonus agi | agi <=  3 =  3
-              | agi <=  5 =  2
-              | agi <=  7 =  1
-              | agi <= 14 =  0
-              | agi <= 15 = -1
-              | agi <= 16 = -2
-              | agi <= 17 = -3
-              | agi <= 18 = -4
-              | agi <= 19 = -5
-              | agi <= 20 = -6
-              | otherwise = -7
+rollInitiative :: TargetSO -> GameState Int
+rollInitiative actor = do
+    f <- asks (initiativeFormula . scenarioFormulas)
+    m <- formulaMapS actor
+    evalWith m f
 
 -- ==========================================================================
 

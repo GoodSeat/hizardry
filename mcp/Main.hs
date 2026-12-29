@@ -5,11 +5,11 @@ import Data.Version (showVersion)
 import Paths_hizardry (version)
 import System.Environment (getArgs, lookupEnv)
 
+import qualified BuiltinPictures
+import Data.ScenarioLoader (LoadedScenario(..), defaultScenarioPath, loadScenarioFromPath)
 import Data.ScenarioPack (defaultPackKey)
-import Engine.GameAuto (initScenario)
 import Engine.InCastle (inCastle)
 import MCP.Server (McpConfig (..), runMcpServer)
-import qualified Scenario1.Home as Scenario
 
 resolveLiveDir :: [String] -> IO (Maybe FilePath)
 resolveLiveDir args
@@ -32,17 +32,17 @@ main :: IO ()
 main = do
   args <- getArgs
   liveDir <- resolveLiveDir args
-  let mScPath = parseArg "--scenario" args
+  let scPath  = maybe defaultScenarioPath id (parseArg "--scenario" args)
       packKey = maybe defaultPackKey id (parseArg "--key" args)
   runMcpServer McpConfig
     { cfgInitScenario = do
-        (is, iw) <- Scenario.initScenario
-        let s' = initScenario is inCastle
-            s  = Scenario.modScenario s'
-        return (s, iw)
-    , cfgDefaultScenario = mScPath
+        res <- loadScenarioFromPath inCastle packKey defaultScenarioPath
+        case res of
+          Left err -> error ("Failed to load default scenario '" ++ defaultScenarioPath ++ "': " ++ err)
+          Right ls -> return (loadedScenario ls, loadedInitWorld ls)
+    , cfgDefaultScenario = Just scPath
     , cfgDefaultPackKey  = packKey
-    , cfgFallbackPic     = Scenario.pic
+    , cfgFallbackPic     = BuiltinPictures.pic
     , cfgServerName      = "hizardry-mcp"
     , cfgServerVer       = showVersion version
     , cfgLiveDir         = liveDir

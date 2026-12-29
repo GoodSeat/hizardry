@@ -4,10 +4,10 @@ module MCP.Server
   ) where
 
 import PreludeL
-import Control.Monad (forM, forM_, when)
+import Control.Monad (forM, when)
 import Data.Char (toLower, toUpper)
-import Data.IORef (IORef, modifyIORef', newIORef, readIORef, writeIORef)
-import Data.List (delete, isPrefixOf, isSuffixOf, sort)
+import Data.IORef (IORef, modifyIORef', newIORef, readIORef)
+import Data.List (delete, isSuffixOf, partition, sort)
 import qualified Data.Map as Map
 import Data.Maybe (fromMaybe)
 import System.Directory (doesDirectoryExist, doesFileExist, listDirectory)
@@ -15,7 +15,6 @@ import System.IO
   ( BufferMode (LineBuffering)
   , hFlush
   , hIsEOF
-  , hPutStrLn
   , hSetBuffering
   , hSetEncoding
   , stderr
@@ -23,10 +22,9 @@ import System.IO
   , stdout
   , utf8
   )
-import System.Random (mkStdGen, randomIO)
+import System.Random (mkStdGen)
 import Text.Read (readMaybe)
 
-import Control.CUI (Craphic)
 import Data.Characters as Chara
 import qualified Data.Enemies as Enemy
 import qualified Data.Items as Item
@@ -35,56 +33,20 @@ import qualified Data.Maze as Maze
 import Data.PlayEvent
 import Data.Primitive
 import Data.SaveData (saveWorldJson, loadWorldJson)
-import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath, resolveScenarioPic)
+import Data.ScenarioLoader (LoadedScenario(..), MazeFloorSummary(..), defaultScenarioPath, loadScenarioFromPath)
 import Data.ScenarioPack (defaultPackKey, packDirectoryToHizpack)
 import Data.World
-import Engine.GameAuto (GameMachine, Scenario (..), nextInputType, stepGame)
+import Engine.GameAuto (Scenario (..))
 import qualified Engine.GameAuto as GA
 import Engine.InCastle (inCastle)
 import Engine.InEdgeOfTown (inEdgeOfTown)
 import Engine.InMaze (encountEnemy, enterWithoutEncount)
 import MCP.Json
 import MCP.LiveLog
+import MCP.Resources (getPromptContent, mcpInstructions, promptDefinitions, readResourceContentIO, resourceDefinitions)
 import MCP.Serialize
-
--- ==========================================================================
--- Configuration & Session State
--- ==========================================================================
-
-data McpConfig = McpConfig
-  { cfgInitScenario    :: IO (Scenario, InitWorld)
-  , cfgDefaultScenario :: !(Maybe FilePath)
-  , cfgDefaultPackKey  :: !String
-  , cfgFallbackPic     :: PictureInf -> Craphic
-  , cfgServerName      :: String
-  , cfgServerVer       :: String
-  , cfgLiveDir         :: Maybe FilePath
-  }
-
-data GameSession = GameSession
-  { sessScenario     :: !Scenario
-  , sessScenarioPath :: !(Maybe FilePath)
-  , sessPicOf        :: !(Maybe PictureInf -> Craphic)
-  , sessWorld        :: !World
-  , sessMachine      :: !GameMachine
-  , sessLastEvent    :: !Event
-  , sessCurrentEvent :: !Event
-  , sessNextFn       :: !(Input -> GameMachine)
-  , sessAutoSkipWait :: !Bool
-  , sessLogWaitMode  :: !String -- ^ "off" | "messages" | "all"
-  , sessInputLog     :: ![Input]
-  , sessExited       :: !Bool
-  , sessVirtualSlots :: !(Map.Map Int World)
-  }
-
-data ServerState = ServerState
-  { stConfig             :: !McpConfig
-  , stActiveScenarioPath :: !(Maybe FilePath)
-  , stActivePackKey      :: !String
-  , stSession            :: !(Maybe GameSession)
-  , stSnapshots          :: !(Map.Map String GameSession)
-  , stLiveLog            :: !LiveLog
-  }
+import MCP.Session
+import MCP.ToolDefs (toolDefinitions)
 
 -- ==========================================================================
 -- Main JSON-RPC Loop (stdio, UTF-8, newline-delimited)
@@ -140,28 +102,6 @@ rpcError reqId code msg = JObj
       ]
   ]
 
-toolOk :: JValue -> JValue
-toolOk payload = JObj
-  [ "content" .= JArr
-      [ JObj
-          [ "type" .= JStr "text"
-          , "text" .= JStr (encodeJson payload)
-          ]
-      ]
-  , "isError" .= JBool False
-  ]
-
-toolErr :: String -> JValue
-toolErr msg = JObj
-  [ "content" .= JArr
-      [ JObj
-          [ "type" .= JStr "text"
-          , "text" .= JStr (encodeJson (JObj ["error" .= JStr msg]))
-          ]
-      ]
-  , "isError" .= JBool True
-  ]
-
 handleRpc :: IORef ServerState -> JValue -> IO (Maybe JValue)
 handleRpc stRef req = do
   let mId     = jLookup "id" req
@@ -179,16 +119,53 @@ handleRpc stRef req = do
           res = JObj
             [ "protocolVersion" .= JStr clientVer
             , "capabilities" .= JObj
-                [ "tools" .= JObj [] ]
+                [ "tools"     .= JObj []
+                , "resources" .= JObj []
+                , "prompts"   .= JObj []
+                ]
             , "serverInfo" .= JObj
                 [ "name"    .= JStr (cfgServerName cfg)
                 , "version" .= JStr (cfgServerVer cfg)
                 ]
+            , "instructions" .= JStr mcpInstructions
             ]
       return (Just (rpcResult reqId res))
 
     (Just "ping", Just reqId) ->
       return (Just (rpcResult reqId (JObj [])))
+
+    (Just "resources/list", Just reqId) ->
+      return (Just (rpcResult reqId (JObj ["resources" .= resourceDefinitions])))
+
+    (Just "resources/read", Just reqId) ->
+      case jLookupStr "uri" params of
+        Nothing -> return (Just (rpcError reqId (-32602) "Missing required parameter: uri"))
+        Just uri -> do
+          mRes <- readResourceContentIO uri
+          case mRes of
+            Nothing -> return (Just (rpcError reqId (-32002) ("Resource not found: " ++ uri)))
+            Just (mime, txt) ->
+              return (Just (rpcResult reqId (JObj
+                [ "contents" .= JArr
+                    [ JObj
+                        [ "uri"      .= JStr uri
+                        , "mimeType" .= JStr mime
+                        , "text"     .= JStr txt
+                        ]
+                    ]
+                ])))
+
+    (Just "prompts/list", Just reqId) ->
+      return (Just (rpcResult reqId (JObj ["prompts" .= promptDefinitions])))
+
+    (Just "prompts/get", Just reqId) ->
+      case jLookupStr "name" params of
+        Nothing -> return (Just (rpcError reqId (-32602) "Missing required parameter: name"))
+        Just nm ->
+          let pArgs = fromMaybe (JObj []) (jLookup "arguments" params)
+          in case getPromptContent nm pArgs of
+               Nothing  -> return (Just (rpcError reqId (-32602) ("Prompt not found: " ++ nm)))
+               Just res -> return (Just (rpcResult reqId res))
 
     (Just "tools/list", Just reqId) ->
       return (Just (rpcResult reqId (JObj ["tools" .= toolDefinitions])))
@@ -206,560 +183,6 @@ handleRpc stRef req = do
 
     (Nothing, Just reqId) ->
       return (Just (rpcError reqId (-32600) "Invalid Request: missing method"))
-
--- ==========================================================================
--- Game Stepping Helpers
--- ==========================================================================
-
-maxAutoWaitSteps :: Int
-maxAutoWaitSteps = 200
-
-initNewSession :: McpConfig
-               -> Maybe FilePath
-               -> String
-               -> Maybe Int
-               -> Maybe Language
-               -> Bool
-               -> Bool
-               -> String
-               -> Maybe FilePath
-               -> IO (Either String GameSession)
-initNewSession cfg mScPath packKey mSeed mLang dbg autoSkip waitMode mLoadPath = do
-  eLoaded <- case mScPath of
-    Nothing -> do
-      (s, iw) <- cfgInitScenario cfg
-      return $ Right (s, iw, maybe mempty (cfgFallbackPic cfg))
-    Just scPath -> do
-      res <- loadScenarioFromPath inCastle packKey scPath
-      return $ case res of
-        Left err -> Left ("Failed to load scenario '" ++ scPath ++ "': " ++ err)
-        Right ls -> Right
-          ( loadedScenario ls
-          , loadedInitWorld ls
-          , resolveScenarioPic (loadedPictureAAs ls) (cfgFallbackPic cfg)
-          )
-  case eLoaded of
-    Left err -> return (Left err)
-    Right (s, iw, picFn) -> do
-      seed <- maybe randomIO return mSeed
-      let wBase = initWorld iw seed dbg
-          wOpt0 = worldOption wBase
-          wOpt1 = maybe wOpt0 (\l -> wOpt0 { language = l }) mLang
-          w0    = wBase { worldOption = wOpt1 }
-      eWorld <- case mLoadPath of
-        Nothing -> return (Right w0)
-        Just fp -> do
-          res <- loadWorldJson (GA.saveContextOf s) fp
-          return $ case res of
-            Left err       -> Left err
-            Right (wl, _)  ->
-              let wlOpt = maybe (worldOption wl) (\l -> (worldOption wl) { language = l }) mLang
-              in Right wl { worldOption = wlOpt, debugMode = dbg }
-      case eWorld of
-        Left err -> return (Left err)
-        Right wInit -> do
-          let startMachine = if place wInit == InEdgeOfTown then inEdgeOfTown else inCastle
-              sess0 = GameSession
-                { sessScenario     = s
-                , sessScenarioPath = mScPath
-                , sessPicOf        = picFn
-                , sessWorld        = wInit
-                , sessMachine      = startMachine
-                , sessLastEvent    = None
-                , sessCurrentEvent = None
-                , sessNextFn       = const startMachine
-                , sessAutoSkipWait = autoSkip
-                , sessLogWaitMode  = normalizeWaitMode waitMode
-                , sessInputLog     = []
-                , sessExited       = False
-                , sessVirtualSlots = Map.empty
-                }
-          (sess1, _, _) <- stepToNextState True sess0 startMachine None
-          return (Right sess1)
-
-normalizeWaitMode :: String -> String
-normalizeWaitMode s = case map toLower s of
-  "off"      -> "off"
-  "all"      -> "all"
-  "messages" -> "messages"
-  _          -> "messages"
-
--- | Advance a GameMachine once, handling SaveGame/LoadGame virtually and
---   optionally skipping WaitClock events until user input is needed.
---   Also returns skipped (Event, World) snapshots for live viewer replay.
-stepToNextState :: Bool -> GameSession -> GameMachine -> Event -> IO (GameSession, [JValue], [(Event, World)])
-stepToNextState allowSkip sess0 g0 prevEv = go 0 sess0 g0 prevEv [] []
-  where
-    s = sessScenario sess0
-    go steps sess g e0 acc snaps =
-      let (e1, w', nextFn) = stepGame s (sessWorld sess) g
-      in case e1 of
-        Exit ->
-          let sess' = sess
-                { sessWorld        = w'
-                , sessMachine      = g
-                , sessLastEvent    = e0
-                , sessCurrentEvent = Exit
-                , sessNextFn       = nextFn
-                , sessExited       = True
-                }
-          in return (sess', reverse (serializeEvent Exit : acc), reverse snaps)
-        _ -> do
-          let (wn, slots', emsg) = case e1 of
-                SaveGame slot _ ->
-                  let sl = Map.insert slot w' (sessVirtualSlots sess)
-                  in (w', sl, "")
-                LoadGame slot ->
-                  case Map.lookup slot (sessVirtualSlots sess) of
-                    Just loaded -> (loaded, sessVirtualSlots sess, "")
-                    Nothing     -> (w', sessVirtualSlots sess, "* no virtual save in slot " ++ show slot ++ " *")
-                _ -> (w', sessVirtualSlots sess, "")
-              e2
-                | not (null emsg) = changeFlashTime emsg 3000 e0
-                | otherwise = case e1 of
-                    Resume f -> f e0
-                    _        -> e1
-              eu = case e2 of
-                SaveGame _ _ -> e0
-                LoadGame _   -> e0
-                _            -> e2
-              sess' = sess
-                { sessWorld        = wn
-                , sessMachine      = g
-                , sessLastEvent    = e0
-                , sessCurrentEvent = eu
-                , sessNextFn       = nextFn
-                , sessExited       = False
-                , sessVirtualSlots = slots'
-                }
-              itype = nextInputType e2
-              shouldSkip = allowSkip && sessAutoSkipWait sess && steps < maxAutoWaitSteps && case itype of
-                WaitClock _ -> True
-                _           -> False
-              isSaveLoad = case e2 of
-                SaveGame _ _ -> True
-                LoadGame _   -> True
-                _            -> False
-          if shouldSkip
-            then
-              let evSummary = serializeEvent eu
-                  snaps' = if isSaveLoad then snaps else (eu, wn) : snaps
-                  sessLogged = sess' { sessWorld = wn { debugMessage = "Clock(auto)" : debugMessage wn } }
-              in go (steps + 1) sessLogged (nextFn Clock) eu (evSummary : acc) snaps'
-            else
-              return (sess', reverse acc, reverse snaps)
-
-applyGameInput :: GameSession -> Input -> IO (GameSession, [JValue], [(Event, World)])
-applyGameInput sess inp =
-  if sessExited sess
-    then return (sess, [], [])
-    else
-      let w0 = sessWorld sess
-          w1 = w0 { debugMessage = show inp : debugMessage w0 }
-          sess1 = sess { sessWorld = w1, sessInputLog = sessInputLog sess ++ [inp] }
-          nextG = sessNextFn sess inp
-      in stepToNextState True sess1 nextG (sessCurrentEvent sess)
-
-parseInputString :: Bool -> String -> Input
-parseInputString True raw = Key raw
-parseInputString False s = case map toUpper s of
-  "ESC"      -> Key "\ESC"
-  "<ESC>"    -> Key "\ESC"
-  "\\ESC"    -> Key "\ESC"
-  "\\X1B"    -> Key "\ESC"
-  "ENTER"    -> Key "\n"
-  "<ENTER>"  -> Key "\n"
-  "\\N"      -> Key "\n"
-  "RETURN"   -> Key "\n"
-  "SPACE"    -> Key " "
-  "<SPACE>"  -> Key " "
-  "CLOCK"    -> Clock
-  _          -> Key s
-
--- Build standard response payload with screen text + event + compact place summary
-buildScreenPayload :: McpConfig -> GameSession -> [JValue] -> IO JValue
-buildScreenPayload _ sess intermediates = do
-  screenTxt <- renderEventText (sessScenario sess) (sessPicOf sess) (sessCurrentEvent sess) (sessWorld sess)
-  return $ JObj
-    [ "screen"             .= JStr screenTxt
-    , "event"              .= serializeEvent (sessCurrentEvent sess)
-    , "place"              .= serializePlace (place (sessWorld sess))
-    , "scenarioName"       .= JStr (scenarioName (sessScenario sess))
-    , "scenarioPath"       .= jMaybe JStr (sessScenarioPath sess)
-    , "exited"             .= JBool (sessExited sess)
-    , "intermediateEvents" .= JArr intermediates
-    , "inputCount"         .= jIntVal (length (sessInputLog sess))
-    ]
-
--- | Emit intermediate WaitClock snapshots according to sessLogWaitMode.
-emitWaitSnapshots :: IORef ServerState -> McpConfig -> GameSession -> String -> [(Event, World)] -> IO ()
-emitWaitSnapshots stRef _ sess inputLabel snaps = do
-  let mode = sessLogWaitMode sess
-      selected = case mode of
-        "off"      -> []
-        "all"      -> snaps
-        _          -> dedupWaitSnaps snaps
-  st <- readIORef stRef
-  forM_ selected $ \(ev, w) -> do
-    screenTxt <- renderEventText (sessScenario sess) (sessPicOf sess) ev w
-    let evJson = serializeEvent ev
-        note   = fromMaybe "" (waitSnapText ev)
-    emitLiveFrame (stLiveLog st) (makeLiveFrameWith sess w ("WAIT:" ++ inputLabel) screenTxt evJson note True)
-
-waitSnapText :: Event -> Maybe String
-waitSnapText ev = case ev of
-  General d         -> pick d
-  ShowStatus _ _ d  -> pick d
-  ShowMap m _ _ _   -> let t = clean m in if null t then Nothing else Just t
-  _                 -> Nothing
-  where
-    pick d = case messageBox d of
-      Just m | not (null (clean m)) -> Just (clean m)
-      _ -> case flashBox d of
-        Just f | not (null (clean f)) -> Just (clean f)
-        _                             -> Nothing
-    clean = unwords . words . stripMarkup
-
-dedupWaitSnaps :: [(Event, World)] -> [(Event, World)]
-dedupWaitSnaps = go []
-  where
-    go acc [] = acc
-    go acc (cur@(ev, _):rest) = case waitSnapText ev of
-      Nothing -> go acc rest
-      Just txt -> case reverse acc of
-        [] -> go [cur] rest
-        ((prevEv, _):_) -> case waitSnapText prevEv of
-          Just prevTxt
-            | prevTxt == txt           -> go acc rest
-            | prevTxt `isPrefixOf` txt -> go (init acc ++ [cur]) rest
-          _ -> go (acc ++ [cur]) rest
-
--- | Emit a viewer-friendly frame snapshot and return the standard MCP payload.
-buildAndLogFrame :: IORef ServerState -> McpConfig -> GameSession -> String -> [JValue] -> [(Event, World)] -> String -> IO JValue
-buildAndLogFrame stRef cfg sess inputLabel intermediates snaps fallbackNote = do
-  emitWaitSnapshots stRef cfg sess inputLabel snaps
-  screenTxt <- renderEventText (sessScenario sess) (sessPicOf sess) (sessCurrentEvent sess) (sessWorld sess)
-  st <- readIORef stRef
-  let evJson = serializeEvent (sessCurrentEvent sess)
-      note   = pickNote intermediates fallbackNote
-  emitLiveFrame (stLiveLog st) (makeLiveFrameWith sess (sessWorld sess) inputLabel screenTxt evJson note False)
-  return $ JObj
-    [ "screen"             .= JStr screenTxt
-    , "event"              .= evJson
-    , "place"              .= serializePlace (place (sessWorld sess))
-    , "scenarioName"       .= JStr (scenarioName (sessScenario sess))
-    , "scenarioPath"       .= jMaybe JStr (sessScenarioPath sess)
-    , "exited"             .= JBool (sessExited sess)
-    , "intermediateEvents" .= JArr intermediates
-    , "inputCount"         .= jIntVal (length (sessInputLog sess))
-    ]
-
-logLiveOnly :: IORef ServerState -> McpConfig -> GameSession -> String -> [JValue] -> [(Event, World)] -> String -> IO ()
-logLiveOnly stRef cfg sess inputLabel intermediates snaps fallbackNote = do
-  emitWaitSnapshots stRef cfg sess inputLabel snaps
-  screenTxt <- renderEventText (sessScenario sess) (sessPicOf sess) (sessCurrentEvent sess) (sessWorld sess)
-  st <- readIORef stRef
-  let evJson = serializeEvent (sessCurrentEvent sess)
-      note   = pickNote intermediates fallbackNote
-  emitLiveFrame (stLiveLog st) (makeLiveFrameWith sess (sessWorld sess) inputLabel screenTxt evJson note False)
-
-pickNote :: [JValue] -> String -> String
-pickNote evs fallback =
-  let raw = [ cleanStr m
-            | e <- evs
-            , Just d <- [jLookup "display" e]
-            , Just m <- [firstJust (jLookupStr "messageBox" d) (jLookupStr "flashBox" d)]
-            ]
-      nonEmpty = filter (not . null) raw
-      dedup = foldl mergeMsg [] nonEmpty
-  in case dedup of
-       [] -> fallback
-       _  -> take 120 (last dedup)
-  where
-    firstJust (Just x) _ = Just x
-    firstJust Nothing  y = y
-    cleanStr = unwords . words
-    mergeMsg [] m = [m]
-    mergeMsg acc m
-      | last acc `isPrefixOf` m = init acc ++ [m]
-      | last acc == m           = acc
-      | otherwise               = acc ++ [m]
-
-makeLiveFrameWith :: GameSession -> World -> String -> String -> JValue -> String -> Bool -> JValue
-makeLiveFrameWith sess w inputLabel screenTxt evJson note isWait =
-  let pName = case place w of
-        InCastle               -> "InCastle"
-        Gilgamesh'sTavern      -> "Gilgamesh'sTavern"
-        Adventure'sInn         -> "Adventure'sInn"
-        Boltac'sTradingPost    -> "Boltac'sTradingPost"
-        TempleOfCant           -> "TempleOfCant"
-        InEdgeOfTown           -> "InEdgeOfTown"
-        TrainingGrounds        -> "TrainingGrounds"
-        EnteringMaze           -> "EnteringMaze"
-        TotalAnnihilation      -> "TotalAnnihilation"
-        InMaze _               -> "InMaze"
-        InBattle _ _           -> "InBattle"
-        FindTreasureChest _ _  -> "FindTreasureChest"
-        Camping _ _            -> "Camping"
-      mPos = case place w of
-        InMaze p              -> Just p
-        InBattle p _          -> Just p
-        FindTreasureChest p _ -> Just p
-        Camping p _           -> Just p
-        _                     -> Nothing
-      posStr = maybe "" (\p -> show (x p) ++ "," ++ show (y p) ++ "," ++ show (z p) ++ " " ++ show (direction p)) mPos
-      partyArr =
-        [ JObj
-            [ "id"     .= jIntVal (characterId cid)
-            , "name"   .= JStr (Chara.name c)
-            , "job"    .= JStr (jobID (Chara.job c))
-            , "lv"     .= jIntVal (Chara.lv c)
-            , "hp"     .= jIntVal (Chara.hp c)
-            , "maxhp"  .= jIntVal (Chara.maxhp c)
-            , "gold"   .= jIntVal (Chara.gold c)
-            , "exp"    .= jIntVal (Chara.exp c)
-            , "status" .= JStr (unwords (map show (Chara.statusErrors c)))
-            ]
-        | cid <- party w
-        , Just c <- [Map.lookup cid (allCharacters w)]
-        ]
-      enemyArr = case place w of
-        InBattle _ ess ->
-          [ JObj
-              [ "line"   .= jIntVal lineNo
-              , "count"  .= jIntVal (length es)
-              , "active" .= jIntVal (length (filter (null . Enemy.statusErrors) es))
-              , "detail" .= JStr (unwords [langText w (if Enemy.determined e then Enemy.name (Enemy.define e) else Enemy.nameUndetermined (Enemy.define e)) ++ "(" ++ show (Enemy.hp e) ++ "/" ++ show (Enemy.maxhp e) ++ ")" | e <- es])
-              ]
-          | (lineNo, es) <- zip [1 :: Int ..] ess
-          ]
-        _ -> []
-  in JObj
-    [ "input"      .= JStr inputLabel
-    , "screen"     .= JStr screenTxt
-    , "place"      .= JStr pName
-    , "pos"        .= JStr posStr
-    , "time"       .= jIntVal (globalTime w)
-    , "inputCount" .= jIntVal (length (sessInputLog sess))
-    , "exited"     .= JBool (sessExited sess)
-    , "note"       .= JStr note
-    , "eventType"  .= JStr (fromMaybe "None" (jLookupStr "type" evJson))
-    , "isWait"     .= JBool isWait
-    , "party"      .= JArr partyArr
-    , "enemies"    .= JArr enemyArr
-    ]
-
-withSession :: IORef ServerState -> (McpConfig -> GameSession -> IO JValue) -> IO JValue
-withSession stRef f = do
-  st <- readIORef stRef
-  case stSession st of
-    Nothing   -> return (toolErr "No active game session. Call start_game first.")
-    Just sess -> f (stConfig st) sess
-
-updateSession :: IORef ServerState -> GameSession -> IO ()
-updateSession stRef sess =
-  modifyIORef' stRef (\st -> st { stSession = Just sess })
-
--- ==========================================================================
--- Tool Definitions
--- ==========================================================================
-
-prop :: String -> String -> String -> (String, JValue)
-prop name typ desc = name .= JObj ["type" .= JStr typ, "description" .= JStr desc]
-
-toolDef :: String -> String -> [(String, JValue)] -> [String] -> JValue
-toolDef name desc props req = JObj
-  [ "name"        .= JStr name
-  , "description" .= JStr desc
-  , "inputSchema" .= JObj
-      [ "type"       .= JStr "object"
-      , "properties" .= JObj props
-      , "required"   .= jStrList req
-      ]
-  ]
-
-toolDefinitions :: JValue
-toolDefinitions = JArr
-  [ toolDef "list_scenarios"
-      "List available scenarios (built-in Scenario 1 plus plain directories and encrypted .hizpack archives under scenarios/)."
-      []
-      []
-  , toolDef "validate_scenario"
-      "Load and validate an external scenario pack (plain directory or .hizpack) from disk, reporting any parse errors or broken ID references."
-      [ prop "path" "string" "Path to scenario directory (e.g. 'scenarios/my_dungeon') or .hizpack file."
-      , prop "key"  "string" "Optional encryption key for custom-keyed .hizpack files."
-      ]
-      ["path"]
-  , toolDef "pack_scenario"
-      "Package a plain external scenario directory (JSON, ASCII art, images, textures, audio) into a spoiler-free encrypted .hizpack archive."
-      [ prop "sourceDir"  "string" "Source scenario directory (e.g. 'scenarios/my_dungeon')."
-      , prop "outputPath" "string" "Destination .hizpack file path (e.g. 'scenarios/my_dungeon.hizpack')."
-      , prop "key"        "string" "Optional custom encryption key (defaults to engine standard pack key)."
-      ]
-      ["sourceDir", "outputPath"]
-  , toolDef "start_game"
-      "Start or restart a Hizardry game session in memory, hot-reloading the scenario pack from disk without restarting MCP."
-      [ prop "scenarioPath" "string"  "Optional path to external scenario dir or .hizpack (hot-reloads from disk!). Pass 'builtin' or '' to switch back to built-in Scenario 1."
-      , prop "key"          "string"  "Optional encryption key when loading a custom-keyed .hizpack."
-      , prop "seed"         "integer" "Optional RNG seed for deterministic playtesting."
-      , prop "language"     "string"  "UI language: 'JPN' or 'ENG'."
-      , prop "debugMode"    "boolean" "Enable debugMode (default true)."
-      , prop "autoSkipWait" "boolean" "Automatically advance WaitClock events until player input is needed (default true)."
-      , prop "logWaitMode"  "string"  "Live viewer WaitClock logging mode: 'messages' (default, deduplicated completed messages), 'all' (every frame including typewriter), or 'off'."
-      , prop "loadFile"     "string"  "Optional save file path to load as initial world state."
-      ]
-      []
-  , toolDef "send_input"
-      "Send a single key or text input to the active game session and return the updated screen and event."
-      [ prop "input" "string"  "Key or text to send. Special names: 'ESC', 'ENTER', 'SPACE', 'CLOCK'."
-      , prop "raw"   "boolean" "If true, send the exact string as Key without special-name translation."
-      ]
-      ["input"]
-  , toolDef "send_inputs"
-      "Send a sequence of inputs in order (useful for fast navigation or batch testing) and return the final screen plus event summaries."
-      [ "inputs" .= JObj
-          [ "type" .= JStr "array"
-          , "items" .= JObj ["type" .= JStr "string"]
-          , "description" .= JStr "Sequence of inputs (same format as send_input)."
-          ]
-      , prop "raw" "boolean" "If true, treat each entry as a literal Key string."
-      ]
-      ["inputs"]
-  , toolDef "advance_clock"
-      "Send Clock events explicitly to step through timed messages or animations."
-      [ prop "steps" "integer" "Number of Clock ticks to advance (default 1, max 200)."
-      ]
-      []
-  , toolDef "get_screen"
-      "Render the current game screen as plain UTF-8 text (no ANSI codes) alongside structured Event metadata."
-      []
-      []
-  , toolDef "get_state"
-      "Return structured JSON of the full World state: place, party stats/items/spells, battle enemies, flags, shop stock, options."
-      []
-      []
-  , toolDef "get_maze_info"
-      "Inspect a maze floor: ASCII map, dimensions, event tiles, encounter tiles, and room battle tiles."
-      [ prop "z" "integer" "Floor index (0 = B1F, 1 = B2F, ...). Defaults to current floor or 0."
-      ]
-      []
-  , toolDef "inspect_database"
-      "Inspect immutable scenario definitions for balance analysis and tuning."
-      [ prop "category" "string"  "One of: summary, formulas, enemies, items, spells, jobs, races."
-      , prop "id"       "integer" "Optional numeric ID to fetch a single enemy, item, or spell."
-      ]
-      ["category"]
-  , toolDef "save_snapshot"
-      "Save the current in-memory session (including automaton continuation and RNG state) under a name for rollback or A/B testing."
-      [ prop "name" "string" "Snapshot name."
-      ]
-      ["name"]
-  , toolDef "load_snapshot"
-      "Restore a previously saved in-memory snapshot."
-      [ prop "name" "string" "Snapshot name."
-      ]
-      ["name"]
-  , toolDef "list_snapshots"
-      "List all saved in-memory snapshot names."
-      []
-      []
-  , toolDef "save_to_file"
-      "Write the current World state to a standard Hizardry save file."
-      [ prop "path" "string" "Destination file path."
-      ]
-      ["path"]
-  , toolDef "load_from_file"
-      "Load a World state from a standard Hizardry save file and restart at Castle or Edge of Town."
-      [ prop "path" "string" "Source file path."
-      ]
-      ["path"]
-  , toolDef "get_input_log"
-      "Return the recorded input sequence for the current session for bug reproduction or regression testing."
-      []
-      []
-  , toolDef "replay_inputs"
-      "Restart a new game with a given seed and replay an input list to reproduce a state or test a scenario change."
-      [ prop "seed"         "integer" "RNG seed for the replay."
-      , prop "language"     "string"  "Optional UI language: 'JPN' or 'ENG'."
-      , prop "debugMode"    "boolean" "Optional debugMode flag."
-      , "inputs" .= JObj
-          [ "type" .= JStr "array"
-          , "items" .= JObj ["type" .= JStr "string"]
-          , "description" .= JStr "Input sequence to replay."
-          ]
-      ]
-      ["seed", "inputs"]
-  , toolDef "teleport"
-      "Jump directly to Castle, Edge of Town, or a maze coordinate with synchronized automaton state (for testing/tuning)."
-      [ prop "destination" "string"  "Optional: 'castle', 'edge_of_town', or 'maze' (default 'maze' if x/y/z given)."
-      , prop "x"           "integer" "Maze X coordinate."
-      , prop "y"           "integer" "Maze Y coordinate."
-      , prop "z"           "integer" "Maze floor index (0 = B1F)."
-      , prop "direction"   "string"  "Facing direction: 'N', 'E', 'S', or 'W' (default 'N')."
-      ]
-      []
-  , toolDef "start_battle"
-      "Force an encounter with a specific EnemyID (useful for combat balance testing and drop verification)."
-      [ prop "enemyId"      "integer" "Enemy ID to encounter."
-      , prop "isRoomBattle" "boolean" "Whether this counts as a room battle (default false)."
-      ]
-      ["enemyId"]
-  , toolDef "update_character"
-      "Directly modify a character's stats, HP, MP, gold, exp, level, status errors, or full heal (for testing/tuning)."
-      [ prop "characterId"     "integer" "Target CharacterID."
-      , prop "hp"              "integer" "Set HP."
-      , prop "maxhp"           "integer" "Set MaxHP."
-      , prop "gold"            "integer" "Set gold."
-      , prop "exp"             "integer" "Set experience points."
-      , prop "lv"              "integer" "Set level."
-      , prop "age"             "integer" "Set age."
-      , prop "fullHeal"        "boolean" "If true, restore HP to MaxHP, MP to MaxMP, and clear status errors."
-      , prop "clearStatus"     "boolean" "If true, clear all status errors."
-      , prop "str"             "integer" "Set strength."
-      , prop "iq"              "integer" "Set I.Q."
-      , prop "pie"             "integer" "Set piety."
-      , prop "vit"             "integer" "Set vitality."
-      , prop "agi"             "integer" "Set agility."
-      , prop "luk"             "integer" "Set luck."
-      ]
-      ["characterId"]
-  , toolDef "give_item"
-      "Give an item to a character (respecting or checking the 10-item limit)."
-      [ prop "characterId" "integer" "Target CharacterID."
-      , prop "itemId"      "integer" "ItemID to grant."
-      , prop "identified"  "boolean" "Whether the item is identified (default true)."
-      ]
-      ["characterId", "itemId"]
-  , toolDef "remove_item"
-      "Remove an item from a character by 0-based inventory index."
-      [ prop "characterId" "integer" "Target CharacterID."
-      , prop "index"       "integer" "0-based inventory index."
-      ]
-      ["characterId", "index"]
-  , toolDef "set_event_flag"
-      "Set a global scenario event flag value by index."
-      [ prop "index" "integer" "Flag index (>= 0)."
-      , prop "value" "integer" "New integer value."
-      ]
-      ["index", "value"]
-  , toolDef "set_option"
-      "Adjust WorldOption / debug flags on the active session."
-      [ prop "language"         "string"  "'JPN' or 'ENG'."
-      , prop "minimapType"      "string"  "'Disable', 'Normal', or 'AlwaysN'."
-      , prop "hpHealType"       "string"  "'Classic', 'CureWhenInn', or 'CureWhenReturnCastle'."
-      , prop "ignoreAlignment"  "boolean" "Allow mixing Good and Evil in party."
-      , prop "waitTimeInBattle" "integer" "Battle message wait time in ms (0 = wait for key)."
-      , prop "debugMode"        "boolean" "Toggle debugMode."
-      , prop "autoSkipWait"     "boolean" "Toggle automatic WaitClock skipping in MCP."
-      , prop "logWaitMode"      "string"  "Live viewer WaitClock logging mode: 'messages', 'all', or 'off'."
-      ]
-      []
-  , toolDef "set_random_seed"
-      "Replace the current World's RNG seed for controlled probability testing."
-      [ prop "seed" "integer" "New integer RNG seed."
-      ]
-      ["seed"]
-  ]
 
 -- ==========================================================================
 -- Tool Dispatch
@@ -783,6 +206,30 @@ parseDir s = case map toUpper s of
 
 dispatchTool :: IORef ServerState -> String -> JValue -> IO JValue
 dispatchTool stRef name args = case name of
+  "get_authoring_guide" -> do
+    let topic = map toLower (fromMaybe "all" (jLookupStr "topic" args))
+        pick uri = maybe "" snd <$> readResourceContentIO uri
+    body <- case topic of
+      "dungeon"          -> pick "hizardry://docs/dungeon-design"
+      "dungeon-design"   -> pick "hizardry://docs/dungeon-design"
+      "spec"             -> pick "hizardry://docs/scenario-spec"
+      "scenario-spec"    -> pick "hizardry://docs/scenario-spec"
+      "events"           -> pick "hizardry://docs/events-and-traps"
+      "traps"            -> pick "hizardry://docs/events-and-traps"
+      "events-and-traps" -> pick "hizardry://docs/events-and-traps"
+      "example"          -> pick "hizardry://examples/mini-crypt"
+      "mini-crypt"       -> pick "hizardry://examples/mini-crypt"
+      "mini_crypt"       -> pick "hizardry://examples/mini-crypt"
+      _ -> do
+        d1 <- pick "hizardry://docs/dungeon-design"
+        d2 <- pick "hizardry://docs/scenario-spec"
+        d3 <- pick "hizardry://docs/events-and-traps"
+        return (d1 ++ "\n---\n\n" ++ d2 ++ "\n---\n\n" ++ d3)
+    return $ toolOk $ JObj
+      [ "topic" .= JStr topic
+      , "guide" .= JStr body
+      ]
+
   "list_scenarios" -> do
     st <- readIORef stRef
     scDirExists <- doesDirectoryExist "scenarios"
@@ -794,27 +241,24 @@ dispatchTool stRef name args = case name of
         then do
           hasMeta <- doesFileExist (full ++ "/scenario.json")
           if hasMeta
-            then return $ Just $ JObj
+            then return $ Just (full, JObj
               [ "path"      .= JStr full
               , "kind"      .= JStr "directory"
               , "encrypted" .= JBool False
-              ]
+              ])
             else return Nothing
         else if ".hizpack" `isSuffixOf` map toLower e
-          then return $ Just $ JObj
+          then return $ Just (full, JObj
             [ "path"      .= JStr full
             , "kind"      .= JStr "hizpack"
             , "encrypted" .= JBool True
-            ]
+            ])
           else return Nothing
-    let builtinEntry = JObj
-          [ "path"      .= JStr "builtin"
-          , "kind"      .= JStr "builtin"
-          , "encrypted" .= JBool False
-          ]
-        allSc = builtinEntry : [ x | Just x <- extItems ]
+    let present = [ pair | Just pair <- extItems ]
+        (defSc, otherSc) = partition (\(p, _) -> p == defaultScenarioPath) present
+        allSc = map snd (defSc ++ otherSc)
     return $ toolOk $ JObj
-      [ "activeScenarioPath" .= JStr (fromMaybe "builtin" (stActiveScenarioPath st))
+      [ "activeScenarioPath" .= JStr (fromMaybe defaultScenarioPath (stActiveScenarioPath st))
       , "scenarios"          .= JArr allSc
       ]
 
@@ -833,14 +277,26 @@ dispatchTool stRef name args = case name of
           Right ls ->
             let s  = loadedScenario ls
                 ws = loadedWarnings ls
+                serializeFloor mfs = JObj
+                  [ "z"                .= jIntVal (mfsZ mfs)
+                  , "name"             .= JStr (mfsName mfs)
+                  , "infinite"         .= JBool (mfsInfinite mfs)
+                  , "doors"            .= jIntVal (mfsDoorCount mfs)
+                  , "enclosedRooms"    .= jIntVal (mfsEnclosedRooms mfs)
+                  , "roomBattles"      .= jIntVal (mfsRoomBattleCount mfs)
+                  , "validRoomBattles" .= jIntVal (mfsValidRoomBattles mfs)
+                  , "roomGroups"       .= jIntVal (mfsRoomGroupCount mfs)
+                  , "unreachableTiles" .= jIntVal (mfsUnreachableTiles mfs)
+                  ]
             in return $ toolOk $ JObj
               [ "valid"        .= JBool (null ws)
               , "path"         .= JStr scPath
               , "scenarioName" .= JStr (scenarioName s)
               , "warningCount" .= jIntVal (length ws)
               , "warnings"     .= jStrList ws
+              , "mazes"        .= JArr (map serializeFloor (loadedMazeSummaries ls))
               , "counts"       .= JObj
-                  [ "races"   .= jIntVal (length (racies s))
+                  [ "races"   .= jIntVal (length (races s))
                   , "jobs"    .= jIntVal (length (jobs s))
                   , "spells"  .= jIntVal (Map.size (GA.spells s))
                   , "items"   .= jIntVal (Map.size (GA.items s))
@@ -873,9 +329,9 @@ dispatchTool stRef name args = case name of
         waitMode = fromMaybe "messages" (jLookupStr "logWaitMode" args)
         mLoad    = jLookupStr "loadFile" args
         nextPath = case jLookupStr "scenarioPath" args of
-          Nothing        -> stActiveScenarioPath st
-          Just ""        -> Nothing
-          Just "builtin" -> Nothing
+          Nothing        -> Just (fromMaybe defaultScenarioPath (stActiveScenarioPath st))
+          Just ""        -> Just defaultScenarioPath
+          Just "builtin" -> Just defaultScenarioPath
           Just p         -> Just p
         nextKey  = fromMaybe (stActivePackKey st) (jLookupStr "key" args)
     res <- initNewSession (stConfig st) nextPath nextKey mSeed mLang dbg autoSkip waitMode mLoad
@@ -934,7 +390,7 @@ dispatchTool stRef name args = case name of
             then return (cur, reverse acc)
             else do
               let w0 = sessWorld cur
-                  w1 = w0 { debugMessage = "Clock" : debugMessage w0 }
+                  w1 = appendDebugMessage "Clock" w0
                   cur1 = cur { sessWorld = w1, sessInputLog = sessInputLog cur ++ [Clock] }
               (cur', _, _) <- stepToNextState False cur1 (sessNextFn cur Clock) (sessCurrentEvent cur)
               go (n - 1) cur' (serializeEvent (sessCurrentEvent cur') : acc)
@@ -1203,9 +659,7 @@ dispatchTool stRef name args = case name of
           then return (toolErr "Flag index must be >= 0.")
           else
             let w = sessWorld sess
-                flags = eventFlags w
-                flags' = take idx flags ++ [val] ++ drop (idx + 1) flags
-                w' = w { eventFlags = flags' }
+                w' = setEventFlag idx val w
             in do
               updateSession stRef (sess { sessWorld = w' })
               return (toolOk (JObj ["index" .= jIntVal idx, "value" .= jIntVal val]))
@@ -1255,12 +709,3 @@ dispatchTool stRef name args = case name of
           return (toolOk (JObj ["seed" .= jIntVal seed]))
 
   other -> return (toolErr ("Unknown tool: " ++ other))
-
-inputToStr :: Input -> String
-inputToStr Clock      = "CLOCK"
-inputToStr AnyKey     = "ANYKEY"
-inputToStr Abort      = "ABORT"
-inputToStr (Key "\ESC") = "ESC"
-inputToStr (Key "\n")   = "ENTER"
-inputToStr (Key " ")    = "SPACE"
-inputToStr (Key s)      = s

@@ -5,6 +5,7 @@ module Data.ScenarioExporter
   , ExportEncounterRule(..)
   , ExportMazeKind(..)
   , exportScenarioToDirectory
+  , encodePrettyJson
   , mazeToAsciiLines
   ) where
 
@@ -13,7 +14,11 @@ import Control.Monad (forM_)
 import qualified Data.Aeson as Aeson
 import Data.Aeson ((.=))
 import qualified Data.Aeson.Key as Key
+import qualified Data.Aeson.KeyMap as KM
+import qualified Data.ByteString.Builder as BSB
 import qualified Data.ByteString.Lazy as LBS
+import Data.Foldable (toList)
+import Data.List (intersperse, sortOn)
 import qualified Data.Map as Map
 import Data.Maybe (catMaybes)
 import qualified Data.Text as T
@@ -87,7 +92,7 @@ exportScenarioToDirectory outDir is iw mazeSpecs assetM audioM = do
   createDirectoryIfMissing True (outDir ++ "/mazes")
 
   writeJson (outDir ++ "/scenario.json") (encodeScenarioMeta is iw)
-  writeJson (outDir ++ "/races.json")    (Aeson.toJSON (map encodeRace (initRacies is)))
+  writeJson (outDir ++ "/races.json")    (Aeson.toJSON (map encodeRace (initRaces is)))
   writeJson (outDir ++ "/jobs.json")     (Aeson.toJSON (map encodeJob  (initJobs is)))
   writeJson (outDir ++ "/spells.json")   (Aeson.toJSON [encodeSpell sid d | (sid, d) <- Map.toAscList (initSpells is)])
   writeJson (outDir ++ "/items.json")    (Aeson.toJSON [encodeItem iid d | (iid, d) <- Map.toAscList (initItems is)])
@@ -100,7 +105,65 @@ exportScenarioToDirectory outDir is iw mazeSpecs assetM audioM = do
     writeJson (outDir ++ "/mazes/" ++ emsFileName ms) (encodeMazeSpec ms)
 
 writeJson :: FilePath -> Aeson.Value -> IO ()
-writeJson path val = LBS.writeFile path (Aeson.encode val <> "\n")
+writeJson path val = LBS.writeFile path (encodePrettyJson val <> "\n")
+
+-- | Pretty-print an Aeson 'Aeson.Value' with 2-space indentation, sorted object
+--   keys, UTF-8 text preserved verbatim, and short primitive-only arrays kept
+--   compact on a single line for readability.
+encodePrettyJson :: Aeson.Value -> LBS.ByteString
+encodePrettyJson = BSB.toLazyByteString . go 0
+  where
+    indent n = BSB.string7 (replicate (n * 2) ' ')
+
+    isScalar (Aeson.Number _) = True
+    isScalar (Aeson.Bool _)   = True
+    isScalar Aeson.Null       = True
+    isScalar _                = False
+
+    isShortIdent (Aeson.String t) =
+      T.length t <= 20 && not (T.any (\c -> c == '\n' || c == '\r' || c == ' ') t)
+    isShortIdent _ = False
+
+    isInlineArray elems
+      | null elems = True
+      | all isScalar elems = length elems <= 16
+      | all isShortIdent elems =
+          length elems <= 6 && sum (map (\v -> case v of Aeson.String t -> T.length t + 4; _ -> 4) elems) <= 72
+      | otherwise = False
+
+    go _ (Aeson.Object km)
+      | KM.null km = BSB.string7 "{}"
+    go lvl (Aeson.Object km) =
+      let kvs = sortOn (Key.toText . fst) (KM.toList km)
+          renderPair (k, v) =
+            indent (lvl + 1)
+              <> BSB.lazyByteString (Aeson.encode (Key.toText k))
+              <> BSB.string7 ": "
+              <> go (lvl + 1) v
+      in BSB.string7 "{\n"
+           <> mconcat (intersperse (BSB.string7 ",\n") (map renderPair kvs))
+           <> BSB.char7 '\n'
+           <> indent lvl
+           <> BSB.char7 '}'
+
+    go _ (Aeson.Array arr)
+      | null elems = BSB.string7 "[]"
+      | isInlineArray elems =
+          BSB.char7 '['
+            <> mconcat (intersperse (BSB.string7 ", ") (map (BSB.lazyByteString . Aeson.encode) elems))
+            <> BSB.char7 ']'
+      where
+        elems = toList arr
+    go lvl (Aeson.Array arr) =
+      let elems = toList arr
+          renderElem v = indent (lvl + 1) <> go (lvl + 1) v
+      in BSB.string7 "[\n"
+           <> mconcat (intersperse (BSB.string7 ",\n") (map renderElem elems))
+           <> BSB.char7 '\n'
+           <> indent lvl
+           <> BSB.char7 ']'
+
+    go _ v = BSB.lazyByteString (Aeson.encode v)
 
 -- ==========================================================================
 -- Helpers
@@ -181,6 +244,7 @@ encodeScenarioMeta :: InitScenario -> InitWorld -> Aeson.Value
 encodeScenarioMeta is iw =
   let opt  = initScenarioOption is
       caps = scenarioCapabilities opt
+      tn   = scenarioTownNames opt
       fms  = initScenarioFormulas is
       uiTag UICui   = "cui" :: String
       uiTag UIGui2D = "gui2d"
@@ -212,11 +276,42 @@ encodeScenarioMeta is iw =
         , "itemCompendium"  .= enableItemCompendium opt
         , "enemyCompendium" .= enableEnemyCompendium opt
         ]
+    , "townNames"           .= Aeson.object
+        [ "castle"          .= encodeLang (townCastle tn)
+        , "tavern"          .= encodeLang (townTavern tn)
+        , "inn"             .= encodeLang (townInn tn)
+        , "tradingPost"     .= encodeLang (townTradingPost tn)
+        , "temple"          .= encodeLang (townTemple tn)
+        , "edgeOfTown"      .= encodeLang (townEdgeOfTown tn)
+        , "trainingGrounds" .= encodeLang (townTrainingGrounds tn)
+        ]
     , "formulas"            .= Aeson.object
-        [ "invokeTrapInspectProb" .= invokeTrapInspectProb fms
-        , "invokeTrapDisarmProb"  .= invokeTrapDisarmProb fms
-        , "fleeSucceedProb"       .= fleeSucceedProb fms
-        , "changeAlignmentProb"   .= changeAlignmentProb fms
+        [ "invokeTrapInspectProb"   .= show (invokeTrapInspectProb fms)
+        , "invokeTrapDisarmProb"    .= show (invokeTrapDisarmProb fms)
+        , "fleeSucceedProb"         .= show (fleeSucceedProb fms)
+        , "changeAlignmentProb"     .= show (changeAlignmentProb fms)
+        , "templeResurrectDeadProb" .= show (templeResurrectDeadProb fms)
+        , "templeResurrectAshProb"  .= show (templeResurrectAshProb fms)
+        , "templeFeeDead"           .= show (templeFeeDead fms)
+        , "templeFeeAsh"            .= show (templeFeeAsh fms)
+        , "templeFeeStoned"         .= show (templeFeeStoned fms)
+        , "templeFeeParalysis"      .= show (templeFeeParalysis fms)
+        , "partySurpriseProb"       .= show (partySurpriseProb fms)
+        , "enemySurpriseProb"       .= show (enemySurpriseProb fms)
+        , "hideSucceedProb"         .= show (hideSucceedProb fms)
+        , "initiativeFormula"       .= show (initiativeFormula fms)
+        , "strHitBonus"             .= show (strHitBonus fms)
+        , "strDamageBonus"          .= show (strDamageBonus fms)
+        ]
+    , "innPlans"            .=
+        [ Aeson.object
+            [ "key"         .= innPlanKey p
+            , "name"        .= encodeLang (innPlanName p)
+            , "healPerWeek" .= innPlanHealPerWeek p
+            , "costPerWeek" .= innPlanCostPerWeek p
+            , "daysPerTick" .= innPlanDaysPerTick p
+            ]
+        | p <- innPlans fms
         ]
     , "shopItems"            .= shopObj
     , "initialParty"         .= map characterId (initParty iw)
@@ -245,7 +340,7 @@ encodeBattleCmd Chara.Ambush  = Aeson.String "Ambush"
 encodeBattleCmd Chara.Run     = Aeson.String "Run"
 encodeBattleCmd Chara.Parry   = Aeson.String "Parry"
 encodeBattleCmd Chara.UseItem = Aeson.String "UseItem"
-encodeBattleCmd (Chara.Dispell f) = Aeson.object ["kind" .= ("Dispell" :: String), "formula" .= encodeFormula f]
+encodeBattleCmd (Chara.Dispel f)  = Aeson.object ["kind" .= ("Dispel" :: String), "formula" .= encodeFormula f]
 encodeBattleCmd (Chara.EnableWhen c f) = Aeson.object ["kind" .= ("EnableWhen" :: String), "cmd" .= encodeBattleCmd c, "when" .= encodeFormula f]
 
 encodeJob :: Chara.Job -> Aeson.Value
@@ -340,7 +435,7 @@ encodeWeaponAttr w = Aeson.object
   , "doubleLabels"    .= map (\(EnemyLabel s) -> s) (Item.doubleLabels w)
   , "attrLabels"      .= map (\(EffectLabel s) -> s) (Item.attrLabels w)
   , "addStatusErrors" .= map encodeAddStatusError (Item.addStatusErrors w)
-  , "attackMessages"  .= encodeLangList (Item.atackMessages w)
+  , "attackMessages"  .= encodeLangList (Item.attackMessages w)
   , "targetRange"     .= show (Item.targetRange w)
   ]
 
@@ -363,7 +458,7 @@ encodeEquipObject (Item.Weapon b w) = Aeson.object $
   , "doubleLabels"    .= map (\(EnemyLabel s) -> s) (Item.doubleLabels w)
   , "attrLabels"      .= map (\(EffectLabel s) -> s) (Item.attrLabels w)
   , "addStatusErrors" .= map encodeAddStatusError (Item.addStatusErrors w)
-  , "attackMessages"  .= encodeLangList (Item.atackMessages w)
+  , "attackMessages"  .= encodeLangList (Item.attackMessages w)
   , "targetRange"     .= show (Item.targetRange w)
   ] ++ encodeEquipBasePairs b
 encodeEquipObject (Item.Shield b)    = Aeson.object (("slot" .= ("Shield" :: String))    : encodeEquipBasePairs b)
@@ -427,8 +522,8 @@ encodeEnemyAction (Enemy.Spelling f) =
   Aeson.object ["kind" .= ("Spelling" :: String), "spellId" .= encodeFormula f]
 encodeEnemyAction (Enemy.Breath dmg ls) =
   Aeson.object ["kind" .= ("Breath" :: String), "damage" .= encodeFormula dmg, "labels" .= map (\(EffectLabel s) -> s) ls]
-encodeEnemyAction (Enemy.CallBakup f) =
-  Aeson.object ["kind" .= ("CallBakup" :: String), "prob" .= encodeFormula f]
+encodeEnemyAction (Enemy.CallBackup f) =
+  Aeson.object ["kind" .= ("CallBackup" :: String), "prob" .= encodeFormula f]
 
 encodeEnemy :: EnemyID -> Enemy.Define -> Aeson.Value
 encodeEnemy eid d = Aeson.object $

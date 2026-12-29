@@ -46,31 +46,61 @@ data PromptMode = PromptNone
                 | PromptWait
     deriving (Show, Eq)
 
+data VisualEffectKind = NoVisualEffect
+                      | FrameShake
+                      | EnemyHit
+                      | StairsUp
+                      | StairsDown
+    deriving (Show, Eq)
+
+data VisualEffect = VisualEffect {
+      veKind        :: !VisualEffectKind
+    , veFrameOffset :: !(Int, Int)
+    , veEnemyOffset :: !(Int, Int)
+    , veSceneOffset :: !(Int, Int)
+} deriving (Show, Eq)
+
+noVisualEffect :: VisualEffect
+noVisualEffect = VisualEffect NoVisualEffect (0, 0) (0, 0) (0, 0)
+
+frameShakeEffect :: (Int, Int) -> VisualEffect
+frameShakeEffect off = VisualEffect FrameShake off (0, 0) off
+
+enemyHitEffect :: (Int, Int) -> VisualEffect
+enemyHitEffect off = VisualEffect EnemyHit (0, 0) off (0, 0)
+
+stairsEffect :: Bool -> Int -> VisualEffect
+stairsEffect toUp dy = VisualEffect (if toUp then StairsUp else StairsDown) (0, 0) (0, 0) (0, dy)
+
 data Display = Display {
-      messageBox  :: !(Maybe String)
-    , commandBox  :: !(Maybe String)
-    , flashBox    :: !(Maybe String)
-    , waitTime    :: !(Maybe Int)       -- ^ negative wait time means enable to skip by key input
-    , picture     :: !(Maybe PictureInf)
-    , needPhrase  :: !Bool
-    , typeSE      :: !SEType
-    , typeBGM     :: !BGMType
-    , menuOptions :: ![MenuOption]
-    , promptMode  :: !PromptMode
+      messageBox   :: !(Maybe String)
+    , commandBox   :: !(Maybe String)
+    , flashBox     :: !(Maybe String)
+    , waitTime     :: !(Maybe Int)       -- ^ negative wait time means enable to skip by key input
+    , picture      :: !(Maybe PictureInf)
+    , needPhrase    :: !Bool
+    , phrasePrefill :: !(Maybe String)    -- ^ optional pre-filled prefix when entering direct text input
+    , typeSE        :: !SEType
+    , typeBGM      :: !BGMType
+    , visualEffect :: !VisualEffect
+    , menuOptions  :: ![MenuOption]
+    , promptMode   :: !PromptMode
 } deriving (Show, Eq)
 
 emptyDisplay :: Display
 emptyDisplay = Display {
-      messageBox  = Nothing
-    , commandBox  = Nothing
-    , flashBox    = Nothing
-    , waitTime    = Nothing
-    , picture     = Nothing
-    , needPhrase  = False
-    , typeSE      = NoSE
-    , typeBGM     = Ambient
-    , menuOptions = []
-    , promptMode  = PromptNone
+      messageBox   = Nothing
+    , commandBox   = Nothing
+    , flashBox     = Nothing
+    , waitTime     = Nothing
+    , picture       = Nothing
+    , needPhrase    = False
+    , phrasePrefill = Nothing
+    , typeSE        = NoSE
+    , typeBGM      = Ambient
+    , visualEffect = noVisualEffect
+    , menuOptions  = []
+    , promptMode   = PromptNone
 }
 
 data SEType = NoSE
@@ -140,8 +170,17 @@ withPhrase None = withPhrase $ General emptyDisplay
 withPhrase (Resume c) = Resume (c . withPhrase)
 withPhrase e = e
 
+withPhrasePrefill :: Maybe String -> Event -> Event
+withPhrasePrefill mp = mapEventDisplay (\d -> d { needPhrase = True, phrasePrefill = mp })
+
 withMenuOptions :: [MenuOption] -> Event -> Event
 withMenuOptions opts = mapEventDisplay (\d -> d { menuOptions = opts, promptMode = inferPromptMode d opts })
+
+withVisualEffect :: VisualEffect -> Event -> Event
+withVisualEffect ve = mapEventDisplay (\d -> d { visualEffect = ve })
+
+eventVisualEffect :: Event -> VisualEffect
+eventVisualEffect ev = maybe noVisualEffect visualEffect (eventDisplay ev)
 
 setPromptMode :: PromptMode -> Event -> Event
 setPromptMode pm = mapEventDisplay (\d -> d { promptMode = pm })
@@ -244,7 +283,7 @@ parseMarkedTokens ('^':k1:'/':'^':k2:rest)
          : parseMarkedTokens rest'
 -- Standard "^K)Label" or "^K`)Label" (e.g. spellbook list) menu token
 parseMarkedTokens ('^':k:'`':')':rest)
-  | isAlphaNum k || k == '?' =
+  | isAlphaNum k || k == '?' || k == '/' || k == '-' =
       let (rawLbl, after) = takeLabel rest
           hasStar = "`*" `isInfixOf'` rawLbl
           lbl = cleanLabel rawLbl
@@ -255,7 +294,7 @@ parseMarkedTokens ('^':k:'`':')':rest)
     isInfixOf' _ [] = False
     isInfixOf' pat xs@(_:xs') = take (length pat) xs == pat || isInfixOf' pat xs'
 parseMarkedTokens ('^':k:')':rest)
-  | isAlphaNum k || k == '?' =
+  | isAlphaNum k || k == '?' || k == '/' || k == '-' =
       let (rawLbl, after) = takeLabel rest
           hasStar = "`*" `isInfixOf'` rawLbl
           lbl = cleanLabel rawLbl

@@ -7,20 +7,22 @@ import Control.Monad.Reader (runReader)
 import Control.Monad.State (runStateT)
 import Control.Monad.Except (runExceptT)
 import qualified Data.Map as Map
+import qualified Data.IntMap.Strict as IntMap
 import Data.Maybe (fromJust)
 import Data.String (IsString(..))
 import System.Random (mkStdGen)
 
-import Engine.GameAuto (GameState, Scenario(..), ScenarioOption(..), InitScenario(..), initScenario, GameMachine, defaultFormulas, defaultCapabilities)
+import Engine.GameAuto (GameState, Scenario(..), ScenarioOption(..), InitScenario(..), initScenario, GameMachine, defaultFormulas, defaultCapabilities, defaultTownNames, stepGameEither, Event(None))
+import Engine.BattleAction (cast, verbForSpell)
 import Data.World
 import Data.Primitive
 import Data.Formula (Formula, parse')
-import Data.Maze (Direction(..), Position(..))
+import Data.Maze (Direction(..), Position(..), Grid(..), Face(..), rotateGrid)
 import qualified Data.Characters as Chara
 import qualified Data.Enemies as Enemy -- Added
 import qualified Data.Items as Item
 import qualified Data.Spells as Spell
-import Engine.CharacterAction (castResurrectionSpell, castAddStatusErrorSpell) -- Added castAddStatusErrorSpell
+import Engine.CharacterAction (castResurrectionSpell, castAddStatusErrorSpell, castCureSpell) -- Added castCureSpell
 import Engine.Utils (statusErrorMessage, switchL') -- Added
 
 -- Helper function to run GameState in tests
@@ -46,7 +48,7 @@ testJob = Chara.Job {
     , Chara.inspectTrapAbility   = parse' "0"
     , Chara.disarmTrapAbility    = parse' "0"
     , Chara.needParameter        = Parameter { strength = 11, iq = 0, piety = 0, vitality = 0, agility = 0, luck = 0 }
-    , Chara.baseWeaponAttr       = Item.WeaponAttr { Item.targetF = [], Item.targetB = [], Item.damage = parse' "2d2", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.atackMessages = EnJp [] [], Item.targetRange = Item.ToSingle }
+    , Chara.baseWeaponAttr       = Item.WeaponAttr { Item.targetF = [], Item.targetB = [], Item.damage = parse' "2d2", Item.doubleLabels = [], Item.attrLabels = [], Item.addStatusErrors = [], Item.attackMessages = EnJp [] [], Item.targetRange = Item.ToSingle }
     , Chara.fightTryCount        = parse' "1"
     , Chara.fightHitBonus        = parse' "2"
     , Chara.baseAC               = parse' "10"
@@ -112,9 +114,9 @@ testScenario :: Scenario
 testScenario = initScenario (InitScenario {
       initScenarioName     = "TestScenario"
     , initScenarioVersion  = [1,0,0,0]
-    , initScenarioOption   = ScenarioOption [] [] True True defaultCapabilities
+    , initScenarioOption   = ScenarioOption [] [] True True defaultCapabilities defaultTownNames
     , initEnteringMazeMessage = ""
-    , initRacies           = [testRace]
+    , initRaces            = [testRace]
     , initJobs             = [testJob]
     , initMazes            = []
     , initEncountMap       = Map.empty
@@ -167,14 +169,11 @@ initialWorld = World {
     , partyLight      = 0
     , partyLight'     = 0
     , partyParamDelta = []
-    , visitHitory     = Map.empty
+    , visitHistory    = Map.empty
     , inTavernMember  = []
     , inMazeMember    = []
     , shopItems       = Map.empty
-    , sceneTrans      = id
-    , enemyTrans      = id
-    , frameTrans      = id
-    , eventFlags      = []
+    , eventFlags      = IntMap.empty
     , debugMode       = False, debugMessage = []
     , globalTime      = 0
     , itemCompendium  = Map.empty
@@ -277,3 +276,28 @@ spec = describe "castResurrectionSpell" $ do
 
                 msg `shouldBe` switchL' testLanguage (Enemy.name (Enemy.define targetEnemyInstance)) ++ " resisted." -- Expected message for failure
                 Enemy.statusErrors updatedEnemy `shouldBe` []
+
+    describe "safe handling of formerly undefined edge cases" $ do
+        it "returns Left GameState error instead of crashing when BattleAction.cast gets mismatched effect x target" $ do
+            let badSpell = Spell.Define "bad" Spell.M 1 [] Spell.AllySingle (Spell.Damage (parse' "1d6")) [Spell.InBattle] (fromString "")
+                gm = cast (pure None) verbForSpell "bad" badSpell (Left (CharacterID 1)) (Left F1) (pure None)
+            case stepGameEither testScenario initialWorld gm of
+                Left msg -> msg `shouldContain` "Unsupported spell target"
+                Right _  -> expectationFailure "Expected Left error for mismatched Damage x AllySingle"
+
+        it "returns Left GameState error instead of undefined when castCureSpell/castResurrectionSpell get mismatched sides" $ do
+            let (resCure, _) = runGame (castCureSpell (parse' "10") [] (Left initialCaster) (Right [testEnemyInstance])) testScenario initialWorld
+                (resRes,  _) = runGame (castResurrectionSpell (parse' "10") [] (Right testEnemyInstance) (Left [F1])) testScenario initialWorld
+            case resCure of
+                Left msg -> msg `shouldContain` "mismatched"
+                Right _  -> expectationFailure "Expected Left error for mismatched castCureSpell"
+            case resRes of
+                Left msg -> msg `shouldContain` "mismatched"
+                Right _  -> expectationFailure "Expected Left error for mismatched castResurrectionSpell"
+
+        it "handles rotateGrid N, empty lvupExps, and stale equips without undefined" $ do
+            let g = Grid (Wall, Door, Passage, SecretDoor) []
+            rotateGrid N g `shouldBe` g
+            Chara.totalExpToLv (testJob { Chara.lvupExps = [] }) 5 `shouldBe` 0
+            Chara.totalExpToLv testJob 0 `shouldBe` 0
+            Chara.equipPoss (initialCaster { Chara.items = [], Chara.equips = [ItemInf (ItemID 1) True] }) `shouldBe` []

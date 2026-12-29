@@ -181,6 +181,34 @@ toSGR c | c == 'B' = Just [SetColor Foreground Vivid Black]
 
         | otherwise = Nothing
 
+-- | Inverse of toSGR: maps an [SGR] list back to its single-char code ('.' for default/none).
+fromSGR :: [SGR] -> Char
+fromSGR [SetColor Foreground Vivid Black]   = 'B'
+fromSGR [SetColor Foreground Vivid Red]     = 'R'
+fromSGR [SetColor Foreground Vivid Green]   = 'G'
+fromSGR [SetColor Foreground Vivid Yellow]  = 'Y'
+fromSGR [SetColor Foreground Vivid Blue]    = 'L'
+fromSGR [SetColor Foreground Vivid Magenta] = 'M'
+fromSGR [SetColor Foreground Vivid Cyan]    = 'C'
+fromSGR [SetColor Foreground Vivid White]   = 'W'
+fromSGR [SetColor Foreground Dull Black]    = 'b'
+fromSGR [SetColor Foreground Dull Red]      = 'r'
+fromSGR [SetColor Foreground Dull Green]    = 'g'
+fromSGR [SetColor Foreground Dull Yellow]   = 'y'
+fromSGR [SetColor Foreground Dull Blue]     = 'l'
+fromSGR [SetColor Foreground Dull Magenta]  = 'm'
+fromSGR [SetColor Foreground Dull Cyan]     = 'c'
+fromSGR [SetColor Foreground Dull White]    = 'w'
+fromSGR [SetColor Background Vivid Black]   = '0'
+fromSGR [SetColor Background Dull Red]      = '1'
+fromSGR [SetColor Background Dull Green]    = '2'
+fromSGR [SetColor Background Dull Yellow]   = '3'
+fromSGR [SetColor Background Dull Blue]     = '4'
+fromSGR [SetColor Background Dull Magenta]  = '5'
+fromSGR [SetColor Background Dull Cyan, SetColor Foreground Dull Cyan] = '6'
+fromSGR [SetColor Background Dull White]    = '7'
+fromSGR _                                   = '.'
+
 
 -- | initialize Craphic from text lines.
 fromTexts :: Char     -- ^ character that treat as blank.
@@ -203,13 +231,13 @@ fromTextsSGR blank s cs = Craphic $ \(c, r) -> at (lineOf s r) (lineOf cs r) c
   where
     lineOf tl r = if length tl < r || r < 1 then [] else tl !! (r - 1)
     at txt sgrs c = case dotAt (==blank) txt c of
-                      Blank  -> Blank
-                      NoDraw -> NoDraw
-                      Draw t -> case dotAt (==blank) sgrs c of
-                                  Draw s -> case toSGR s of Just ss -> DrawSGR t ss
-                                                            Nothing -> Draw t
-                                  _      -> Draw t
-                      _      -> undefined
+                      Blank       -> Blank
+                      NoDraw      -> NoDraw
+                      Draw t      -> case dotAt (==blank) sgrs c of
+                                       Draw s -> case toSGR s of Just ss -> DrawSGR t ss
+                                                                 Nothing -> Draw t
+                                       _      -> Draw t
+                      DrawSGR t s -> DrawSGR t s
 
 -- | Dot from text at specified index.
 dotAt :: (Char -> Bool) -- ^ judge method that chara is blank.

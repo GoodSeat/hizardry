@@ -4,24 +4,31 @@ module UI.Bridge
   , BridgeSession(..)
   , runUiBridge
   , initBridgeSession
+  , initBridgeSessionWithMode
+  , checkBridgeSaves
   , stepBridgeInput
   , serializeUiFrame
   , buildMazeViewJson
   , parseClientInput
   , resolvePlaceBackground
   , resolvePictureImageUrl
+  , resolveAssetUrl
   , resolveThemeTextureUrl
+  , serializeEnemyVisuals
+  , renderPicAscii
   , primaryPictureId
+  , serializeVisualEffect
   ) where
 
 import PreludeL
-import Control.Monad (void, when)
-import Data.Char (toLower, toUpper)
+import Control.Monad (when)
+import Data.Char (isSpace, toLower, toUpper)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.List (find, isInfixOf, isPrefixOf, isSuffixOf)
 import qualified Data.Map as Map
 import Data.Maybe (fromMaybe)
-import System.Directory (createDirectoryIfMissing, doesFileExist)
+import System.Directory (doesFileExist)
+import Text.Read (readMaybe)
 import System.IO
   ( BufferMode (LineBuffering)
   , hFlush
@@ -56,21 +63,34 @@ import Data.Manifest
 import Data.Maze
 import Data.PlayEvent
 import Data.Primitive
-import Data.SaveData (loadWorldJson, saveWorldJson)
+import Data.SaveSlot
+  ( GameStartMode(..)
+  , SaveStatus(..)
+  , appendRtsdInput
+  , inspectSaveStatus
+  , loadSlotData
+  , replayInputsPure
+  , resetRtsdLog
+  , saveSlotData
+  , updateBackUpList
+  )
 import Data.ScenarioLoader (resolveScenarioPic)
 import Data.ScenarioPack (PackStore(..), encodeBase64, normalizeRelPath)
 import Data.World
 import Engine.GameAuto
   ( GameMachine
+  , RecoveryState(..)
   , Scenario(..)
   , ScenarioCapabilities(..)
   , ScenarioOption(..)
+  , isInteractiveEvent
   , nextInputType
+  , placeDisplayName
   , resolveInputMode
   , resolveUIMode
   , runGameState
   , saveContextOf
-  , stepGame
+  , stepGameRecover
   )
 import Engine.InCastle (inCastle)
 import Engine.InEdgeOfTown (inEdgeOfTown)
@@ -78,7 +98,7 @@ import MCP.Json
 import MCP.Serialize
   ( craphicToText
   , langText
-  , renderEventText
+  , renderEventTextAndStyle
   , serializeCharacter
   , serializeEvent
   , serializePlace
@@ -122,6 +142,7 @@ data BridgeSession = BridgeSession
   , bsClientInputs   :: ![InputMode]
   , bsLastBgmPath    :: !(Maybe String)
   , bsSaveNotice     :: !(Maybe String)
+  , bsRecovery       :: !(Maybe RecoveryState)
   }
 
 -- ==========================================================================
@@ -171,12 +192,54 @@ rpcErr reqId code msg = JObj
   ]
 
 -- ==========================================================================
--- Session Lifecycle & Stepping
+-- Session Lifecycle & Stepping (Unified with CUI SaveSlot & Real-Time Log)
 -- ==========================================================================
 
-saveSlotPath :: BridgeConfig -> Scenario -> Int -> FilePath
-saveSlotPath cfg s slot =
-  bcSaveDir cfg ++ "/" ++ scenarioName s ++ "_slot" ++ show slot ++ ".json"
+parseVersionBranch :: String -> [Int]
+parseVersionBranch s =
+  let parts = splitDots s
+      nums  = mapM readMaybe parts
+  in case nums of
+       Just xs | not (null xs) -> xs
+       _                       -> [0, 1, 0, 0]
+  where
+    splitDots [] = []
+    splitDots xs =
+      let (a, b) = break (== '.') xs
+      in a : case b of
+               []     -> []
+               (_:rs) -> splitDots rs
+
+parseStartMode :: Maybe String -> Bool -> GameStartMode
+parseStartMode (Just s) _ = case map toLower s of
+  "resume" -> StartResume
+  "load"   -> StartLoad
+  "new"    -> StartNew
+  _        -> StartNew
+parseStartMode Nothing True  = StartLoad
+parseStartMode Nothing False = StartNew
+
+checkBridgeSaves :: BridgeConfig -> IO JValue
+checkBridgeSaves cfg = do
+  bsd <- bcInitScenario cfg
+  let s      = bsdScenario bsd
+      caps   = scenarioCapabilities (scenarioOption s)
+      appVer = parseVersionBranch (bcServerVer cfg)
+  st <- inspectSaveStatus (bcSaveDir cfg) appVer s
+  return $ JObj
+    [ "scenarioName"    .= JStr (scenarioName s)
+    , "scenarioVersion" .= JArr (map jIntVal (scenarioVersion s))
+    , "canLoad"         .= JBool (ssCanLoad st)
+    , "canResume"       .= JBool (ssCanResume st)
+    , "backupSlots"     .= JArr (map JStr (ssBackupSlots st))
+    , "titleBgmPath"    .= JStr "res/openingTitle.mp3"
+    , "capabilities"    .= JObj
+        [ "supportedUIModes"    .= JArr (map (JStr . uiModeTag) (supportedUIModes caps))
+        , "defaultUIMode"       .= JStr (uiModeTag (defaultUIMode caps))
+        , "supportedInputModes" .= JArr (map (JStr . inputModeTag) (supportedInputModes caps))
+        , "defaultInputMode"    .= JStr (inputModeTag (defaultInputMode caps))
+        ]
+    ]
 
 initBridgeSession :: BridgeConfig
                   -> [UIMode]
@@ -185,58 +248,80 @@ initBridgeSession :: BridgeConfig
                   -> Bool
                   -> Maybe Language
                   -> IO BridgeSession
-initBridgeSession cfg clientUIs clientIns mSeed tryLoad mLang = do
+initBridgeSession cfg clientUIs clientIns mSeed tryLoad mLang =
+  initBridgeSessionWithMode cfg clientUIs clientIns mSeed (if tryLoad then StartLoad else StartNew) mLang
+
+initBridgeSessionWithMode :: BridgeConfig
+                          -> [UIMode]
+                          -> [InputMode]
+                          -> Maybe Int
+                          -> GameStartMode
+                          -> Maybe Language
+                          -> IO BridgeSession
+initBridgeSessionWithMode cfg clientUIs clientIns mSeed reqMode mLang = do
   bsd <- bcInitScenario cfg
-  let s    = bsdScenario bsd
-      iw   = bsdInitWorld bsd
-      am   = bsdAssetManifest bsd
-      audM = bsdAudioManifest bsd
-  seed <- maybe randomIO return mSeed
-  let wBase = initWorld iw seed False
-  wLoaded <- if tryLoad
-    then do
-      let sp = saveSlotPath cfg s 0
-      ex <- doesFileExist sp
-      if ex
-        then do
-          res <- loadWorldJson (saveContextOf s) sp
-          case res of
-            Right (w0, _) -> return w0
-            Left  _       -> return wBase
-        else return wBase
-    else return wBase
-  let w1 = case mLang of
-        Just l  -> wLoaded { worldOption = (worldOption wLoaded) { language = l } }
-        Nothing -> wLoaded
-      startMachine = case place w1 of
-        InCastle -> inCastle
-        _        -> inEdgeOfTown
-      baseSess = BridgeSession
+  let s      = bsdScenario bsd
+      iw     = bsdInitWorld bsd
+      am     = bsdAssetManifest bsd
+      audM   = bsdAudioManifest bsd
+      appVer = parseVersionBranch (bcServerVer cfg)
+  st <- inspectSaveStatus (bcSaveDir cfg) appVer s
+  seedFresh <- maybe randomIO return mSeed
+  let wFresh = (initWorld iw seedFresh False) { backUpSlotInfo = ssBackupSlots st }
+      applyLang w0 = case mLang of
+        Just l  -> w0 { worldOption = (worldOption w0) { language = l } }
+        Nothing -> w0
+      startMachineFor w0 = case place w0 of
+        InEdgeOfTown -> inEdgeOfTown
+        _            -> inCastle
+      mkBase w0 = BridgeSession
         { bsScenario      = s
         , bsInitWorld     = iw
         , bsAssetManifest = am
         , bsAudioManifest = audM
         , bsPackStore     = bsdPackStore bsd
         , bsPictureAAs    = bsdPictureAAs bsd
-        , bsWorld         = w1
+        , bsWorld         = w0
         , bsCurrentEvent  = None
-        , bsNextFn        = const startMachine
+        , bsNextFn        = const (startMachineFor w0)
         , bsExited        = False
         , bsClientUIs     = if null clientUIs then [UICui, UIGui2D] else clientUIs
         , bsClientInputs  = if null clientIns then [DirectKey, CursorMenu] else clientIns
         , bsLastBgmPath   = Nothing
         , bsSaveNotice    = Nothing
+        , bsRecovery      = Nothing
         }
-  advanceMachine cfg baseSess startMachine None
+  case reqMode of
+    StartResume
+      | ssCanResume st
+      , Just (w0, _) <- ssSlot0 st
+      , Just inps    <- ssResumeInputs st -> do
+          let w1 = applyLang (w0 { backUpSlotInfo = ssBackupSlots st })
+              gm0 = startMachineFor w1
+              (lastEv, wRep, gmRep) = replayInputsPure s w1 gm0 inps
+              baseSess = mkBase wRep
+          advanceMachine cfg baseSess gmRep lastEv
+    StartLoad
+      | Just (w0, sed0) <- ssSlot0 st -> do
+          let w1 = applyLang (w0 { backUpSlotInfo = ssBackupSlots st })
+          resetRtsdLog (bcSaveDir cfg) appVer s sed0
+          advanceMachine cfg (mkBase w1) (startMachineFor w1) None
+    _ -> do
+      let w1 = applyLang wFresh
+      resetRtsdLog (bcSaveDir cfg) appVer s seedFresh
+      advanceMachine cfg (mkBase w1) (startMachineFor w1) None
 
--- | Advance GameMachine until it produces a user-visible Event (handling SaveGame/LoadGame on disk).
+-- | Advance GameMachine until it produces a user-visible Event (handling SaveGame/LoadGame
+--   with unified SaveSlot & real-time rtsd_<Scenario>.iks logging identical to CUI).
 advanceMachine :: BridgeConfig -> BridgeSession -> GameMachine -> Event -> IO BridgeSession
 advanceMachine cfg sess0 gm prevEv = go (0 :: Int) sess0 gm prevEv
   where
+    appVer = parseVersionBranch (bcServerVer cfg)
     go steps sess g e0
       | steps > 32 = return sess
       | otherwise =
-          let (ev, wn, nextFn) = stepGame (bsScenario sess) (bsWorld sess) g
+          let s = bsScenario sess
+              (ev, wn, nextFn, didErr) = stepGameRecover s (bsWorld sess) g (bsRecovery sess)
           in case ev of
             Exit -> return sess
               { bsWorld        = wn
@@ -244,54 +329,84 @@ advanceMachine cfg sess0 gm prevEv = go (0 :: Int) sess0 gm prevEv
               , bsNextFn       = nextFn
               , bsExited       = True
               }
-            SaveGame slot _ -> do
-              createDirectoryIfMissing True (bcSaveDir cfg)
-              let sp = saveSlotPath cfg (bsScenario sess) slot
-              void $ saveWorldJson (saveContextOf (bsScenario sess)) wn sp
-              let sess' = sess
-                    { bsWorld      = wn
-                    , bsSaveNotice = Just ("Saved to slot " ++ show slot)
+            SaveGame slot tag -> do
+              mRes <- saveSlotData (bcSaveDir cfg) slot tag s wn
+              slots <- updateBackUpList (bcSaveDir cfg) s
+              wNext <- case mRes of
+                Just (wSaved, sed) -> do
+                  resetRtsdLog (bcSaveDir cfg) appVer s sed
+                  appendRtsdInput (bcSaveDir cfg) s Clock
+                  return (wSaved { backUpSlotInfo = slots })
+                Nothing ->
+                  return (wn { backUpSlotInfo = slots })
+              let notice = if slot == 0 then Nothing else Just ("Saved to slot " ++ show slot)
+                  sess' = sess
+                    { bsWorld      = wNext
+                    , bsSaveNotice = notice
                     }
               go (steps + 1) sess' (nextFn Clock) e0
             LoadGame slot -> do
-              let sp = saveSlotPath cfg (bsScenario sess) slot
-              ex <- doesFileExist sp
-              wNext <- if ex
-                then do
-                  res <- loadWorldJson (saveContextOf (bsScenario sess)) sp
-                  return $ either (const wn) fst res
-                else return wn
+              mRes <- loadSlotData (bcSaveDir cfg) slot s
+              slots <- updateBackUpList (bcSaveDir cfg) s
+              (wNext, loaded) <- case mRes of
+                Just (wLoaded, sed) -> do
+                  resetRtsdLog (bcSaveDir cfg) appVer s sed
+                  appendRtsdInput (bcSaveDir cfg) s Clock
+                  return (wLoaded { backUpSlotInfo = slots }, True)
+                Nothing ->
+                  return (wn { backUpSlotInfo = slots }, False)
               let sess' = sess
                     { bsWorld      = wNext
                     , bsSaveNotice = Just ("Loaded slot " ++ show slot)
+                    , bsRecovery   = if loaded then Nothing else bsRecovery sess
                     }
               go (steps + 1) sess' (nextFn Clock) e0
             Resume f ->
               let eu = f e0
+                  rec' = if not didErr && isInteractiveEvent eu
+                           then Just (RecoveryState eu wn nextFn)
+                           else bsRecovery sess
               in return sess
                 { bsWorld        = wn
                 , bsCurrentEvent = eu
                 , bsNextFn       = nextFn
                 , bsExited       = False
+                , bsRecovery     = rec'
                 }
             _ ->
-              return sess
+              let rec' = if not didErr && isInteractiveEvent ev
+                           then Just (RecoveryState ev wn nextFn)
+                           else bsRecovery sess
+              in return sess
                 { bsWorld        = wn
                 , bsCurrentEvent = ev
                 , bsNextFn       = nextFn
                 , bsExited       = False
+                , bsRecovery     = rec'
                 }
+
+isWaitClockEvent :: Event -> Bool
+isWaitClockEvent ev = case nextInputType ev of
+  WaitClock _ -> True
+  _           -> False
 
 stepBridgeInput :: BridgeConfig -> BridgeSession -> Input -> IO BridgeSession
 stepBridgeInput cfg sess inp
   | bsExited sess = return sess
-  | otherwise =
+  | inp == Clock && not (isWaitClockEvent (bsCurrentEvent sess)) = return sess
+  | otherwise = do
+      appendRtsdInput (bcSaveDir cfg) (bsScenario sess) inp
       let sess1 = sess { bsSaveNotice = Nothing }
           nextG = bsNextFn sess inp
-      in advanceMachine cfg sess1 nextG (bsCurrentEvent sess)
+      sess' <- advanceMachine cfg sess1 nextG (bsCurrentEvent sess)
+      when (bsExited sess') $
+        appendRtsdInput (bcSaveDir cfg) (bsScenario sess') Abort
+      return sess'
 
 parseClientInput :: Bool -> String -> Input
-parseClientInput True raw = Key raw
+parseClientInput True raw
+  | all isSpace raw = Key "\n"
+  | otherwise       = Key raw
 parseClientInput False s = case map toUpper s of
   "ESC"      -> Key "\ESC"
   "<ESC>"    -> Key "\ESC"
@@ -312,13 +427,18 @@ handleRpc cfg sessRef req = do
       method = fromMaybe "" (jLookupStr "method" req)
       params = fromMaybe (JObj []) (jLookup "params" req)
   case method of
+    "ui/check_saves" -> do
+      info <- checkBridgeSaves cfg
+      return (rpcOk reqId info)
+
     "ui/init" -> do
       let clientUIs = parseUIs (jLookup "clientUIModes" params)
           clientIns = parseIns (jLookup "clientInputModes" params)
           mSeed     = jLookupInt "seed" params
           tryLoad   = fromMaybe False (jLookupBool "loadSave" params)
+          mode      = parseStartMode (jLookupStr "startMode" params) tryLoad
           mLang     = jLookupStr "language" params >>= parseLangStr
-      sess <- initBridgeSession cfg clientUIs clientIns mSeed tryLoad mLang
+      sess <- initBridgeSessionWithMode cfg clientUIs clientIns mSeed mode mLang
       let sess' = applyOptionalPrefs params sess
       writeIORef sessRef (Just sess')
       frame <- serializeUiFrame cfg sess'
@@ -363,14 +483,31 @@ handleRpc cfg sessRef req = do
       case mSess of
         Nothing   -> return (rpcErr reqId (-32000) "Session not initialized.")
         Just sess -> do
-          let slot = fromMaybe 0 (jLookupInt "slot" params)
-              sp   = saveSlotPath cfg (bsScenario sess) slot
-          createDirectoryIfMissing True (bcSaveDir cfg)
-          void $ saveWorldJson (saveContextOf (bsScenario sess)) (bsWorld sess) sp
-          let sess' = sess { bsSaveNotice = Just ("Saved to " ++ sp) }
-          writeIORef sessRef (Just sess')
-          frame <- serializeUiFrame cfg sess'
-          return (rpcOk reqId frame)
+          let w = bsWorld sess
+              s = bsScenario sess
+              appVer = parseVersionBranch (bcServerVer cfg)
+          if place w `elem` [InCastle, InEdgeOfTown]
+            then do
+              mRes <- saveSlotData (bcSaveDir cfg) 0 "AutoSave" s w
+              slots <- updateBackUpList (bcSaveDir cfg) s
+              sess' <- case mRes of
+                Just (wSaved, sed) -> do
+                  resetRtsdLog (bcSaveDir cfg) appVer s sed
+                  appendRtsdInput (bcSaveDir cfg) s Clock
+                  return sess
+                    { bsWorld      = wSaved { backUpSlotInfo = slots }
+                    , bsSaveNotice = Just "セーブしました"
+                    }
+                Nothing ->
+                  return sess { bsSaveNotice = Just "セーブに失敗しました" }
+              writeIORef sessRef (Just sess')
+              frame <- serializeUiFrame cfg sess'
+              return (rpcOk reqId frame)
+            else do
+              let sess' = sess { bsSaveNotice = Just "城下町または町外れでのみ手動保存できます" }
+              writeIORef sessRef (Just sess')
+              frame <- serializeUiFrame cfg sess'
+              return (rpcOk reqId frame)
 
     "ui/reset" -> do
       mSess <- readIORef sessRef
@@ -378,8 +515,9 @@ handleRpc cfg sessRef req = do
           prevIns = maybe [DirectKey, CursorMenu] bsClientInputs mSess
           mSeed   = jLookupInt "seed" params
           tryLoad = fromMaybe False (jLookupBool "loadSave" params)
+          mode    = parseStartMode (jLookupStr "startMode" params) tryLoad
           mLang   = jLookupStr "language" params >>= parseLangStr
-      sess <- initBridgeSession cfg prevUIs prevIns mSeed tryLoad mLang
+      sess <- initBridgeSessionWithMode cfg prevUIs prevIns mSeed mode mLang
       writeIORef sessRef (Just sess)
       frame <- serializeUiFrame cfg sess
       return (rpcOk reqId frame)
@@ -523,7 +661,7 @@ serializeUiFrame cfg sess = do
     Just pi0 -> resolvePictureImageUrl mStore (bcScenarioPath cfg) pi0
   (bgmJ, seJ) <- resolveAudioFrame mStore (bcScenarioPath cfg) audM (place w) ev
   enemyVisJ   <- serializeEnemyVisuals picFn mStore (bcScenarioPath cfg) am w (place w)
-  cuiScreen   <- renderEventText s picFn ev w
+  (cuiScreen, cuiScreenSgr) <- renderEventTextAndStyle s picFn ev w
   return $ JObj
     [ "protocolVersion" .= jIntVal 1
     , "serverVersion"   .= JStr (bcServerVer cfg)
@@ -549,18 +687,40 @@ serializeUiFrame cfg sess = do
     , "pictureAscii"     .= jMaybe JStr picAscii
     , "pictureImagePath" .= jMaybe JStr picImagePath
     , "cuiScreen"        .= JStr cuiScreen
+    , "cuiScreenSgr"     .= JStr cuiScreenSgr
+    , "placeLabel"       .= jMaybe JStr (placeDisplayName (scenarioTownNames (scenarioOption s)) (language opt) (place w))
     , "world"            .= serializeWorld s w
     , "mazeView"         .= mazeJ
     , "statusScreen"     .= statusJ
     , "visual"           .= JObj
         [ "backgroundPath" .= jMaybe JStr bgAsset0
         , "enemyVisuals"   .= enemyVisJ
+        , "effects"        .= serializeVisualEffect (eventVisualEffect ev)
         ]
     , "audio"            .= JObj
         [ "bgm" .= bgmJ
         , "se"  .= seJ
         ]
     ]
+
+-- | Serialize structured VisualEffect from Display directly (no CUI Filter probing).
+serializeVisualEffect :: VisualEffect -> JValue
+serializeVisualEffect ve =
+  let (fx, fy) = veFrameOffset ve
+      (ex, ey) = veEnemyOffset ve
+      (sx, sy) = veSceneOffset ve
+      kindStr = case veKind ve of
+        NoVisualEffect -> "none"
+        FrameShake     -> "frame_shake"
+        EnemyHit       -> "enemy_hit"
+        StairsUp       -> "stairs_up"
+        StairsDown     -> "stairs_down"
+  in JObj
+       [ "kind"  .= JStr kindStr
+       , "frame" .= JArr [jIntVal fx, jIntVal fy]
+       , "enemy" .= JArr [jIntVal ex, jIntVal ey]
+       , "scene" .= JArr [jIntVal sx, jIntVal sy]
+       ]
 
 renderPicAscii :: (Maybe PictureInf -> Craphic) -> Maybe PictureInf -> Maybe String
 renderPicAscii _     Nothing = Nothing
@@ -650,10 +810,10 @@ resolvePlaceBackground :: AssetManifest -> Place -> Maybe FilePath
 resolvePlaceBackground scM pl = do
   vid <- case pl of
     InCastle              -> Just BgCastle
-    Gilgamesh'sTavern     -> Just BgTavern
-    Adventure'sInn        -> Just BgInn
-    Boltac'sTradingPost   -> Just BgTradingPost
-    TempleOfCant          -> Just BgTemple
+    Tavern                -> Just BgTavern
+    Inn                   -> Just BgInn
+    TradingPost           -> Just BgTradingPost
+    Temple                -> Just BgTemple
     InEdgeOfTown          -> Just BgEdgeOfTown
     EnteringMaze          -> Just BgEdgeOfTown
     TrainingGrounds       -> Just BgTrainingGrounds
@@ -679,8 +839,9 @@ serializeEnemyVisuals picFn mStore mScPath scM w (InBattle _ ess) =
           eid  = Enemy.id lead
           vid  = if det then EnemyPicAsset eid else EnemyUnidPicAsset eid
           pInf = if det then Enemy.pic def else Enemy.picUndetermined def
-          aa   = renderPicAscii picFn (Just pInf)
-          alive = length (filter (\e -> Enemy.hp e > 0) es)
+          aa     = renderPicAscii picFn (Just pInf)
+          alive  = length (filter (\e -> Enemy.hp e > 0) es)
+          active = length (filter (null . Enemy.statusErrors) es)
       -- Priority: 1) explicit AssetManifest override, 2) 1-ID convention (pictures/<id>.png -> res/pictures/<id>.png)
       mImg <- case resolveVisualAsset scM defaultAssetManifest vid >>= vaImagePath of
         Just explicitPath -> Just <$> resolveAssetUrl mStore mScPath explicitPath
@@ -692,6 +853,7 @@ serializeEnemyVisuals picFn mStore mScPath scM w (InBattle _ ess) =
         , "determined"  .= JBool det
         , "count"       .= jIntVal (length es)
         , "aliveCount"  .= jIntVal alive
+        , "activeCount" .= jIntVal active
         , "imagePath"   .= jMaybe JStr mImg
         , "ascii"       .= jMaybe JStr aa
         ]
@@ -862,7 +1024,7 @@ buildMazeViewJson mStore mScPath s w am ev =
               cy0 = y pos
               localCells =
                 [ let Grid (fn, fe, fs, fw) nts = mz (gx, gy)
-                      vis = Map.findWithDefault False (gx, gy, fz) (visitHitory w)
+                      vis = Map.findWithDefault False (gx, gy, fz) (visitHistory w)
                   in JObj
                     [ "x"       .= jIntVal gx
                     , "y"       .= jIntVal gy

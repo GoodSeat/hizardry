@@ -1,7 +1,9 @@
 module MCP.Serialize
   ( stripMarkup
   , craphicToText
+  , craphicToStyledText
   , renderEventText
+  , renderEventTextAndStyle
   , serializeInputType
   , serializeEvent
   , serializePlace
@@ -18,19 +20,22 @@ import Data.IORef (newIORef, readIORef, writeIORef)
 import Data.List (dropWhileEnd, find)
 import Data.Maybe (fromMaybe)
 import qualified Data.Map as Map
+import qualified Data.IntMap.Strict as IntMap
 
-import Control.CUI (Craphic (..), Dot (..), Size, len)
+import Control.CUI (Craphic (..), Dot (..), Size, fromSGR, len)
 import Data.Characters as Chara
 import qualified Data.Enemies as Enemy
 import qualified Data.Formula as Formula
+import qualified Data.GameEvent as GE
 import qualified Data.Items as Item
 import Data.Maze
 import Data.PlayEvent
 import Data.Primitive
 import qualified Data.Spells as Spell
 import Data.World
-import Engine.GameAuto (Scenario (..), ScenarioFormulas (..), nextInputType, runGameState)
+import Engine.GameAuto (InnPlan (..), Scenario (..), ScenarioFormulas (..), TownNames (..), nextInputType, runGameState)
 import qualified Engine.GameAuto as GA
+import Engine.InTreasureChest (trapAliases, trapName)
 import Engine.Utils (acOf, mazeInfAt, paramOf, switchL')
 import MCP.Json
 import UI.CuiRender (cuiRender)
@@ -44,33 +49,46 @@ langText w = switchL' (language $ worldOption w)
 
 -- | Convert a Craphic buffer into plain UTF-8 text without ANSI codes.
 craphicToText :: Size -> Craphic -> String
-craphicToText (w, h) g =
+craphicToText sz g = fst (craphicToStyledText sz g)
+
+-- | Convert a Craphic buffer into (plainText, sgrCodeLines) with 1-to-1 character alignment.
+--   Each char in sgrCodeLines corresponds to the same-index char in plainText ('.' = default).
+--   Trailing plain (' ', '.') cells are trimmed, while colored background spaces (e.g. minimap)
+--   are preserved intact.
+craphicToStyledText :: Size -> Craphic -> (String, String)
+craphicToStyledText (w, h) g =
   let rows = [trimRight (renderRow r [1..w]) | r <- [1..h]]
-  in unlines (trimEmptyTail rows)
+      rows' = dropWhileEnd null rows
+      txtLines = map (map fst) rows'
+      sgrLines = map (map snd) rows'
+  in (unlines txtLines, unlines sgrLines)
   where
-    renderRow _ []     = ""
+    renderRow _ []     = []
     renderRow r (c:cs) =
       let dot1 = at g (c, r)
           dot2 = at g (c + 1, r)
           dot  = if len (show dot1) > 1 && dot2 /= NoDraw then Draw ' ' else dot1
       in case dot of
-           Blank        -> ' ' : renderRow r cs
-           Draw ch      -> ch  : renderRow r cs
-           DrawSGR ch _ -> ch  : renderRow r cs
-           NoDraw       -> renderRow r cs
-    trimRight = dropWhileEnd (== ' ')
-    trimEmptyTail = dropWhileEnd null
+           Blank          -> (' ', '.')       : renderRow r cs
+           Draw ch        -> (ch,  '.')       : renderRow r cs
+           DrawSGR ch sgr -> (ch, fromSGR sgr) : renderRow r cs
+           NoDraw         -> renderRow r cs
+    trimRight = dropWhileEnd (== (' ', '.'))
 
 -- | Render a game Event into plain text using the existing cuiRender layout.
 renderEventText :: Scenario -> (Maybe PictureInf -> Craphic) -> Event -> World -> IO String
-renderEventText _ _ Exit _       = return "(game exited)"
-renderEventText _ _ (Resume _) _ = return "(resume event)"
-renderEventText s picOf ev w = do
+renderEventText s picOf ev w = fst <$> renderEventTextAndStyle s picOf ev w
+
+-- | Render a game Event into (plainText, sgrCodeLines) preserving all CUI ANSI/SGR colors.
+renderEventTextAndStyle :: Scenario -> (Maybe PictureInf -> Craphic) -> Event -> World -> IO (String, String)
+renderEventTextAndStyle _ _ Exit _       = return ("(game exited)", replicate 13 '.')
+renderEventTextAndStyle _ _ (Resume _) _ = return ("(resume event)", replicate 14 '.')
+renderEventTextAndStyle s picOf ev w = do
   ref <- newIORef mempty
   let rm _ g = writeIORef ref g
   cuiRender rm picOf s ev w
   g <- readIORef ref
-  return (craphicToText (77, 42) g)
+  return (craphicToStyledText (77, 42) g)
 
 -- ==========================================================================
 -- Input / Event
@@ -108,9 +126,10 @@ serializeDisplay d = jObjClean
   [ ("messageBox" , JStr . stripMarkup <$> messageBox d)
   , ("commandBox" , JStr . stripMarkup <$> commandBox d)
   , ("flashBox"   , JStr . stripMarkup <$> flashBox d)
-  , ("waitTime"   , jIntVal <$> waitTime d)
-  , ("needPhrase" , Just (JBool (needPhrase d)))
-  , ("hasPicture" , Just (JBool (picture d /= Nothing)))
+  , ("waitTime"      , jIntVal <$> waitTime d)
+  , ("needPhrase"    , Just (JBool (needPhrase d)))
+  , ("phrasePrefill" , JStr <$> phrasePrefill d)
+  , ("hasPicture"    , Just (JBool (picture d /= Nothing)))
   , ("typeSE"     , Just (JStr (serializeSE (typeSE d))))
   , ("typeBGM"    , Just (JStr (serializeBGM (typeBGM d))))
   , ("promptMode" , Just (JStr (show (promptMode d))))
@@ -177,10 +196,10 @@ serializePosition p = JObj
 serializePlace :: Place -> JValue
 serializePlace p = case p of
   InCastle               -> JObj ["name" .= JStr "InCastle"]
-  Gilgamesh'sTavern      -> JObj ["name" .= JStr "Gilgamesh'sTavern"]
-  Adventure'sInn         -> JObj ["name" .= JStr "Adventure'sInn"]
-  Boltac'sTradingPost    -> JObj ["name" .= JStr "Boltac'sTradingPost"]
-  TempleOfCant           -> JObj ["name" .= JStr "TempleOfCant"]
+  Tavern                 -> JObj ["name" .= JStr "Tavern"]
+  Inn                    -> JObj ["name" .= JStr "Inn"]
+  TradingPost            -> JObj ["name" .= JStr "TradingPost"]
+  Temple                 -> JObj ["name" .= JStr "Temple"]
   InEdgeOfTown           -> JObj ["name" .= JStr "InEdgeOfTown"]
   TrainingGrounds        -> JObj ["name" .= JStr "TrainingGrounds"]
   EnteringMaze           -> JObj ["name" .= JStr "EnteringMaze"]
@@ -203,7 +222,8 @@ serializeParam p = JObj
   ]
 
 serializeStatusError :: StatusError -> JValue
-serializeStatusError se = JStr (show se)
+serializeStatusError (Command s) = JStr s
+serializeStatusError se          = JStr (show se)
 
 serializeItemEntry :: Scenario -> World -> [Int] -> (Int, ItemInf) -> JValue
 serializeItemEntry s w eqIndices (idx, inf@(ItemInf iid isId)) =
@@ -243,6 +263,11 @@ serializeCharacter s w cid c =
                   | sid <- Chara.spells c
                   ]
       nextLvExp = totalExpToLv (Chara.job c) (Chara.lv c + 1)
+      mBattleCmd = case [cmd | Command cmd <- Chara.statusErrors c] of
+        (cmd:_) -> Just cmd
+        []      -> Nothing
+      realStatusErrs = filter (not . (`areSameStatusError` Command "")) (Chara.statusErrors c)
+      localizedStatus = langText w (EnJp (toStatusTextEN realStatusErrs) (toStatusText realStatusErrs))
   in JObj
     [ "id" .= jIntVal (characterId cid)
     , "name" .= JStr (Chara.name c)
@@ -265,6 +290,8 @@ serializeCharacter s w cid c =
     , "baseParam" .= serializeParam (Chara.param c)
     , "effectiveParam" .= serializeParam effParam
     , "statusErrors" .= JArr (map serializeStatusError (Chara.statusErrors c))
+    , "statusText" .= JStr localizedStatus
+    , "battleCommand" .= jMaybe JStr mBattleCmd
     , "mp" .= JObj
         [ "mage"   .= JArr (map jIntVal (fst (Chara.mp c)))
         , "priest" .= JArr (map jIntVal (snd (Chara.mp c)))
@@ -357,11 +384,11 @@ serializeWorld s w =
         ]
       nonZeroFlags =
         [ JObj ["index" .= jIntVal idx, "value" .= jIntVal val]
-        | (idx, val) <- zip [0..] (take 1000 (eventFlags w))
+        | (idx, val) <- IntMap.toAscList (eventFlags w)
         , val /= 0
         ]
       visited = [JObj ["x" .= jIntVal vx, "y" .= jIntVal vy, "z" .= jIntVal vz]
-                | ((vx, vy, vz), True) <- Map.toList (visitHitory w)]
+                | ((vx, vy, vz), True) <- Map.toList (visitHistory w)]
       roomBat = [JObj ["x" .= jIntVal rx, "y" .= jIntVal ry, "z" .= jIntVal rz]
                 | (rx, ry, rz) <- roomBattled w]
       itemComp = [JObj ["itemId" .= jIntVal (itemId iid), "identified" .= JBool isId, "obtained" .= jIntVal cnt]
@@ -463,6 +490,18 @@ serializeMazeInfo s w mZ =
                         ]
               in (enc, rb)
             Nothing -> ([], [])
+          floorRooms =
+            [ JArr [ JObj ["x" .= jIntVal rx, "y" .= jIntVal ry]
+                   | (rx, ry, rz) <- grp, rz == targetZ
+                   ]
+            | grp <- roomDefine s
+            , any (\(_, _, rz) -> rz == targetZ) grp
+            ]
+          floorRoomBattled =
+            [ JObj ["x" .= jIntVal rx, "y" .= jIntVal ry]
+            | (rx, ry, rz) <- roomBattled w
+            , rz == targetZ
+            ]
       in JObj
         [ "z" .= jIntVal targetZ
         , "name" .= JStr mName
@@ -473,6 +512,8 @@ serializeMazeInfo s w mZ =
         , "inspectEvents" .= JArr evInspectCoords
         , "encounters" .= JArr encTiles
         , "roomBattles" .= JArr rbTiles
+        , "rooms" .= JArr floorRooms
+        , "roomBattled" .= JArr floorRoomBattled
         ]
 
 -- ==========================================================================
@@ -483,14 +524,27 @@ serializeDatabase :: Scenario -> World -> String -> Maybe Int -> JValue
 serializeDatabase s w category mId = case category of
   "summary" ->
     let caps = GA.scenarioCapabilities (GA.scenarioOption s)
+        tn   = GA.scenarioTownNames (GA.scenarioOption s)
     in JObj
     [ "scenarioName" .= JStr (scenarioName s)
     , "scenarioVersion" .= JArr (map jIntVal (scenarioVersion s))
     , "enemyCount" .= jIntVal (Map.size (enemies s))
     , "itemCount" .= jIntVal (Map.size (GA.items s))
     , "spellCount" .= jIntVal (Map.size (GA.spells s))
+    , "eventCount" .= jIntVal (Map.size (mazeEvents s))
+    , "roomGroupCount" .= jIntVal (length (roomDefine s))
+    , "castleReturnEventId" .= jMaybe (jIntVal . mazeEventID) (castleReturnEvent s)
     , "jobCount" .= jIntVal (length (jobs s))
-    , "raceCount" .= jIntVal (length (racies s))
+    , "raceCount" .= jIntVal (length (races s))
+    , "townNames" .= JObj
+        [ "castle"          .= JStr (langText w (townCastle tn))
+        , "tavern"          .= JStr (langText w (townTavern tn))
+        , "inn"             .= JStr (langText w (townInn tn))
+        , "tradingPost"     .= JStr (langText w (townTradingPost tn))
+        , "temple"          .= JStr (langText w (townTemple tn))
+        , "edgeOfTown"      .= JStr (langText w (townEdgeOfTown tn))
+        , "trainingGrounds" .= JStr (langText w (townTrainingGrounds tn))
+        ]
     , "capabilities" .= JObj
         [ "supportedUIModes"    .= jStrList (map show (GA.supportedUIModes caps))
         , "defaultUIMode"       .= JStr (show (GA.defaultUIMode caps))
@@ -515,16 +569,49 @@ serializeDatabase s w category mId = case category of
       Just def -> serializeSpellDef w (SpellID i) def
       Nothing  -> JObj ["error" .= JStr ("spell not found: " ++ show i)]
     Nothing -> JArr [serializeSpellDef w sid def | (sid, def) <- Map.toList (GA.spells s)]
+  "events" -> case mId of
+    Just i -> case Map.lookup (GameEventID i) (mazeEvents s) of
+      Just def -> serializeEventEntry s w (GameEventID i) def True
+      Nothing  -> JObj ["error" .= JStr ("event not found: " ++ show i)]
+    Nothing -> JArr [serializeEventEntry s w gid def False | (gid, def) <- Map.toList (mazeEvents s)]
+  "traps" ->
+    let trapObjs = [ serializeTrapDef idx t | (idx, t) <- zip [0..] Enemy.allTraps ]
+    in case mId of
+      Just i  -> if i >= 0 && i < length trapObjs
+                   then trapObjs !! i
+                   else JObj ["error" .= JStr ("trap index out of range: " ++ show i)]
+      Nothing -> JArr trapObjs
   "jobs" -> JArr [serializeJobDef w j | j <- jobs s]
-  "races" -> JArr [serializeRaceDef w r | r <- racies s]
-  other -> JObj ["error" .= JStr ("unknown category: " ++ other ++ " (expected: summary|formulas|enemies|items|spells|jobs|races)")]
+  "races" -> JArr [serializeRaceDef w r | r <- races s]
+  other -> JObj ["error" .= JStr ("unknown category: " ++ other ++ " (expected: summary|formulas|enemies|items|spells|events|traps|jobs|races)")]
 
 serializeFormulas :: ScenarioFormulas -> JValue
 serializeFormulas f = JObj
-  [ "invokeTrapInspectProb" .= JStr (invokeTrapInspectProb f)
-  , "invokeTrapDisarmProb"  .= JStr (invokeTrapDisarmProb f)
-  , "fleeSucceedProb"       .= JStr (fleeSucceedProb f)
-  , "changeAlignmentProb"   .= JStr (changeAlignmentProb f)
+  [ "invokeTrapInspectProb"   .= JStr (show (invokeTrapInspectProb f))
+  , "invokeTrapDisarmProb"    .= JStr (show (invokeTrapDisarmProb f))
+  , "fleeSucceedProb"         .= JStr (show (fleeSucceedProb f))
+  , "changeAlignmentProb"     .= JStr (show (changeAlignmentProb f))
+  , "templeResurrectDeadProb" .= JStr (show (templeResurrectDeadProb f))
+  , "templeResurrectAshProb"  .= JStr (show (templeResurrectAshProb f))
+  , "templeFeeDead"           .= JStr (show (templeFeeDead f))
+  , "templeFeeAsh"            .= JStr (show (templeFeeAsh f))
+  , "templeFeeStoned"         .= JStr (show (templeFeeStoned f))
+  , "templeFeeParalysis"      .= JStr (show (templeFeeParalysis f))
+  , "partySurpriseProb"       .= JStr (show (partySurpriseProb f))
+  , "enemySurpriseProb"       .= JStr (show (enemySurpriseProb f))
+  , "hideSucceedProb"         .= JStr (show (hideSucceedProb f))
+  , "initiativeFormula"       .= JStr (show (initiativeFormula f))
+  , "strHitBonus"             .= JStr (show (strHitBonus f))
+  , "strDamageBonus"          .= JStr (show (strDamageBonus f))
+  , "innPlans"                .= JArr
+      [ JObj
+          [ "key"         .= JStr (innPlanKey p)
+          , "healPerWeek" .= jIntVal (innPlanHealPerWeek p)
+          , "costPerWeek" .= jIntVal (innPlanCostPerWeek p)
+          , "daysPerTick" .= jIntVal (innPlanDaysPerTick p)
+          ]
+      | p <- innPlans f
+      ]
   ]
 
 serializeEnemyDef :: World -> EnemyID -> Enemy.Define -> JValue
@@ -599,3 +686,163 @@ serializeRaceDef w r = JObj
   , "maxParam" .= serializeParam (maxParam r)
   , "initialBonus" .= JStr (show (initialBonus r))
   ]
+
+serializeTrapDef :: Int -> Enemy.Trap -> JValue
+serializeTrapDef idx t =
+  let (en, jp) = case trapName t of
+        EnJp e j -> (e, j)
+        En e     -> (e, e)
+        Jp j     -> (j, j)
+  in JObj
+    [ "index"   .= jIntVal idx
+    , "id"      .= JStr (show t)
+    , "nameEn"  .= JStr en
+    , "nameJp"  .= JStr jp
+    , "aliases" .= jStrList (trapAliases t)
+    ]
+
+eventKindName :: GE.Define -> String
+eventKindName ev = case ev of
+  GE.ReturnCastle       -> "ReturnCastle"
+  GE.MoveTo _           -> "MoveTo"
+  GE.StairsToUpper _    -> "StairsToUpper"
+  GE.StairsToLower _    -> "StairsToLower"
+  GE.Message _ _        -> "Message"
+  GE.MessageTime _ _ _  -> "MessageTime"
+  GE.Select _ _ _       -> "Select"
+  GE.Ask _ _ _          -> "Ask"
+  GE.SelectC _ _ _ _    -> "SelectC"
+  GE.AskC _ _ _ _       -> "AskC"
+  GE.MessageT _ _ _     -> "MessageT"
+  GE.MessageTimeT _ _ _ _ -> "MessageTimeT"
+  GE.SelectT _ _ _ _    -> "SelectT"
+  GE.AskT _ _ _ _       -> "AskT"
+  GE.FlashMessage _     -> "FlashMessage"
+  GE.FlashMessageTime _ _ -> "FlashMessageTime"
+  GE.SelectItem _ _ _   -> "SelectItem"
+  GE.SelectRandom _ _ _ _ -> "SelectRandom"
+  GE.Switch _           -> "Switch"
+  GE.GetItem _ _ _ _    -> "GetItem"
+  GE.LostItem _ _ _     -> "LostItem"
+  GE.StripItems _ _     -> "StripItems"
+  GE.GetGold _ _        -> "GetGold"
+  GE.LostGold _ _ _     -> "LostGold"
+  GE.SetGold _ _        -> "SetGold"
+  GE.ChangeHP _ _       -> "ChangeHP"
+  GE.ChangeMP _ _ _ _   -> "ChangeMP"
+  GE.ChangeLevel _ _    -> "ChangeLevel"
+  GE.ChangeJob _ _      -> "ChangeJob"
+  GE.LearningSpell _ _  -> "LearningSpell"
+  GE.ForgetSpell _ _    -> "ForgetSpell"
+  GE.GiveTitle _ _      -> "GiveTitle"
+  GE.RemoveTitle _ _    -> "RemoveTitle"
+  GE.ChangeEventFlag _ _ -> "ChangeEventFlag"
+  GE.ChangeLeader _     -> "ChangeLeader"
+  GE.PlaySoundEffect _  -> "PlaySoundEffect"
+  GE.PlayBGM _          -> "PlayBGM"
+  GE.StartBattle _ _ _  -> "StartBattle"
+  GE.DismissEnemies _   -> "DismissEnemies"
+  GE.AsSpell _          -> "AsSpell"
+  GE.ApplySpellEffect _ _ -> "ApplySpellEffect"
+  GE.LocateInMaze _ _   -> "LocateInMaze"
+  GE.Reference _        -> "Reference"
+  GE.End                -> "End"
+  GE.Escape             -> "Escape"
+  GE.Events _           -> "Events"
+
+serializeEventHooks :: Scenario -> GameEventID -> JValue
+serializeEventHooks s gid = JArr $ concat
+  [ [ JObj ["type" .= JStr "eventMap", "x" .= jIntVal cx, "y" .= jIntVal cy, "z" .= jIntVal cz]
+    | ((cx, cy, cz), eid) <- Map.toList (eventMap s), eid == gid
+    ]
+  , [ JObj ["type" .= JStr "eventMapDir", "position" .= serializePosition p]
+    | (p, eid) <- Map.toList (eventMapDir s), eid == gid
+    ]
+  , [ JObj ["type" .= JStr "eventInspect", "position" .= serializePosition p]
+    | (p, eid) <- Map.toList (eventInspect s), eid == gid
+    ]
+  , [ JObj ["type" .= JStr "castleReturn"]
+    | castleReturnEvent s == Just gid
+    ]
+  ]
+
+serializeEventEntry :: Scenario -> World -> GameEventID -> GE.Define -> Bool -> JValue
+serializeEventEntry s w gid def includeBody =
+  let base =
+        [ "eventId" .= jIntVal (mazeEventID gid)
+        , "kind"    .= JStr (eventKindName def)
+        , "hooks"   .= serializeEventHooks s gid
+        ]
+  in JObj $ if includeBody
+              then base ++ ["body" .= serializeGameEventDef w def]
+              else base
+
+serializeConditionDef :: World -> GE.Condition -> JValue
+serializeConditionDef w cond = case cond of
+  GE.Otherwise                -> JStr "Otherwise"
+  GE.PartyHasItem iid isId    -> JObj ["kind" .= JStr "PartyHasItem", "itemId" .= jIntVal (itemId iid), "identified" .= JBool isId]
+  GE.PartyHasTitle ttl        -> JObj ["kind" .= JStr "PartyHasTitle", "title" .= JStr (langText w ttl)]
+  GE.PartyExistAlignment as   -> JObj ["kind" .= JStr "PartyExistAlignment", "alignments" .= jStrList (map show as)]
+  GE.PartyNotExistAlignment as -> JObj ["kind" .= JStr "PartyNotExistAlignment", "alignments" .= jStrList (map show as)]
+  GE.PartyPositionIs ps       -> JObj ["kind" .= JStr "PartyPositionIs", "positions" .= JArr (map serializePosition ps)]
+  GE.LeaderKnowSpell sid      -> JObj ["kind" .= JStr "LeaderKnowSpell", "spellId" .= jIntVal (spellId sid)]
+  GE.AnyOneKnowSpell sid      -> JObj ["kind" .= JStr "AnyOneKnowSpell", "spellId" .= jIntVal (spellId sid)]
+  GE.LeaderIsJobOf js         -> JObj ["kind" .= JStr "LeaderIsJobOf", "jobs" .= jStrList js]
+  GE.AnyOneIsJobOf js         -> JObj ["kind" .= JStr "AnyOneIsJobOf", "jobs" .= jStrList js]
+  GE.FormulaCheckParty f      -> JObj ["kind" .= JStr "FormulaCheckParty", "formula" .= JStr (show f)]
+  GE.FormulaCheckLeader f     -> JObj ["kind" .= JStr "FormulaCheckLeader", "formula" .= JStr (show f)]
+  GE.And cs                   -> JObj ["kind" .= JStr "And", "conditions" .= JArr (map (serializeConditionDef w) cs)]
+  GE.Or cs                    -> JObj ["kind" .= JStr "Or", "conditions" .= JArr (map (serializeConditionDef w) cs)]
+
+serializeGameEventDef :: World -> GE.Define -> JValue
+serializeGameEventDef w ev =
+  let coordJ (cx, cy, cz) = JArr [jIntVal cx, jIntVal cy, jIntVal cz]
+      tgtJ t = JStr (show t)
+      brJ (m, sub) = JObj ["match" .= JStr m, "event" .= serializeGameEventDef w sub]
+  in case ev of
+    GE.ReturnCastle         -> JObj ["kind" .= JStr "ReturnCastle"]
+    GE.MoveTo c             -> JObj ["kind" .= JStr "MoveTo", "coord" .= coordJ c]
+    GE.StairsToUpper c      -> JObj ["kind" .= JStr "StairsToUpper", "coord" .= coordJ c]
+    GE.StairsToLower c      -> JObj ["kind" .= JStr "StairsToLower", "coord" .= coordJ c]
+    GE.Message txt _        -> JObj ["kind" .= JStr "Message", "text" .= JStr (langText w txt)]
+    GE.MessageTime txt _ ms -> JObj ["kind" .= JStr "MessageTime", "text" .= JStr (langText w txt), "ms" .= jIntVal ms]
+    GE.FlashMessage txt     -> JObj ["kind" .= JStr "FlashMessage", "text" .= JStr (langText w txt)]
+    GE.FlashMessageTime txt ms -> JObj ["kind" .= JStr "FlashMessageTime", "text" .= JStr (langText w txt), "ms" .= jIntVal ms]
+    GE.Select txt _ bs      -> JObj ["kind" .= JStr "Select", "text" .= JStr (langText w txt), "branches" .= JArr (map brJ bs)]
+    GE.Ask txt _ bs         -> JObj ["kind" .= JStr "Ask", "text" .= JStr (langText w txt), "branches" .= JArr (map brJ bs)]
+    GE.SelectC txt cmd _ bs -> JObj ["kind" .= JStr "SelectC", "text" .= JStr (langText w txt), "cmd" .= JStr (langText w cmd), "branches" .= JArr (map brJ bs)]
+    GE.AskC txt cmd _ bs    -> JObj ["kind" .= JStr "AskC", "text" .= JStr (langText w txt), "cmd" .= JStr (langText w cmd), "branches" .= JArr (map brJ bs)]
+    GE.MessageT ti txt _    -> JObj ["kind" .= JStr "MessageT", "targetIndex" .= jIntVal ti, "text" .= JStr (langText w txt)]
+    GE.MessageTimeT ti txt _ ms -> JObj ["kind" .= JStr "MessageTimeT", "targetIndex" .= jIntVal ti, "text" .= JStr (langText w txt), "ms" .= jIntVal ms]
+    GE.SelectT ti txt _ bs  -> JObj ["kind" .= JStr "SelectT", "targetIndex" .= jIntVal ti, "text" .= JStr (langText w txt), "branches" .= JArr (map brJ bs)]
+    GE.AskT ti txt _ bs     -> JObj ["kind" .= JStr "AskT", "targetIndex" .= jIntVal ti, "text" .= JStr (langText w txt), "branches" .= JArr (map brJ bs)]
+    GE.SelectItem txt _ bs  -> JObj ["kind" .= JStr "SelectItem", "text" .= JStr (langText w txt), "branches" .= JArr [JObj ["itemId" .= jMaybe (JStr . show) mf, "event" .= serializeGameEventDef w sub] | (mf, sub) <- bs]]
+    GE.SelectRandom n txt _ cs -> JObj ["kind" .= JStr "SelectRandom", "count" .= jIntVal n, "text" .= JStr (langText w txt), "choices" .= JArr [JObj ["label" .= JStr (langText w lbl), "event" .= serializeGameEventDef w sub] | (lbl, sub) <- cs]]
+    GE.Switch cs            -> JObj ["kind" .= JStr "Switch", "cases" .= JArr [JObj ["when" .= serializeConditionDef w c, "event" .= serializeGameEventDef w sub] | (c, sub) <- cs]]
+    GE.GetItem t f isId subs -> JObj ["kind" .= JStr "GetItem", "target" .= tgtJ t, "itemId" .= JStr (show f), "identified" .= JBool isId, "onResult" .= JArr (map (serializeGameEventDef w) subs)]
+    GE.LostItem t f subs    -> JObj ["kind" .= JStr "LostItem", "target" .= tgtJ t, "itemId" .= JStr (show f), "onResult" .= JArr (map (serializeGameEventDef w) subs)]
+    GE.StripItems t incD    -> JObj ["kind" .= JStr "StripItems", "target" .= tgtJ t, "includeDead" .= JBool incD]
+    GE.GetGold t f          -> JObj ["kind" .= JStr "GetGold", "target" .= tgtJ t, "amount" .= JStr (show f)]
+    GE.LostGold t f subs    -> JObj ["kind" .= JStr "LostGold", "target" .= tgtJ t, "amount" .= JStr (show f), "onResult" .= JArr (map (serializeGameEventDef w) subs)]
+    GE.SetGold t f          -> JObj ["kind" .= JStr "SetGold", "target" .= tgtJ t, "amount" .= JStr (show f)]
+    GE.ChangeHP t f         -> JObj ["kind" .= JStr "ChangeHP", "target" .= tgtJ t, "amount" .= JStr (show f)]
+    GE.ChangeMP t k lvs f   -> JObj ["kind" .= JStr "ChangeMP", "target" .= tgtJ t, "spellKind" .= JStr (show k), "levels" .= JArr (map jIntVal lvs), "amount" .= JStr (show f)]
+    GE.ChangeLevel t f      -> JObj ["kind" .= JStr "ChangeLevel", "target" .= tgtJ t, "delta" .= JStr (show f)]
+    GE.ChangeJob t jid      -> JObj ["kind" .= JStr "ChangeJob", "target" .= tgtJ t, "jobId" .= JStr jid]
+    GE.LearningSpell t f    -> JObj ["kind" .= JStr "LearningSpell", "target" .= tgtJ t, "spellId" .= JStr (show f)]
+    GE.ForgetSpell t sid    -> JObj ["kind" .= JStr "ForgetSpell", "target" .= tgtJ t, "spellId" .= jIntVal (spellId sid)]
+    GE.GiveTitle t ttl      -> JObj ["kind" .= JStr "GiveTitle", "target" .= tgtJ t, "title" .= JStr (langText w ttl)]
+    GE.RemoveTitle t ttl    -> JObj ["kind" .= JStr "RemoveTitle", "target" .= tgtJ t, "title" .= JStr (langText w ttl)]
+    GE.ChangeEventFlag idx f -> JObj ["kind" .= JStr "ChangeEventFlag", "index" .= jIntVal idx, "value" .= JStr (show f)]
+    GE.ChangeLeader pos     -> JObj ["kind" .= JStr "ChangeLeader", "pos" .= JStr (show pos)]
+    GE.PlaySoundEffect se   -> JObj ["kind" .= JStr "PlaySoundEffect", "id" .= JStr (serializeSE se)]
+    GE.PlayBGM bgm          -> JObj ["kind" .= JStr "PlayBGM", "id" .= JStr (serializeBGM bgm)]
+    GE.StartBattle f onW onR -> JObj ["kind" .= JStr "StartBattle", "enemyId" .= JStr (show f), "onWin" .= serializeGameEventDef w onW, "onRun" .= serializeGameEventDef w onR]
+    GE.DismissEnemies rw    -> JObj ["kind" .= JStr "DismissEnemies", "withRewards" .= JBool rw]
+    GE.AsSpell sid          -> JObj ["kind" .= JStr "AsSpell", "spellId" .= jIntVal (spellId sid)]
+    GE.ApplySpellEffect t e -> JObj ["kind" .= JStr "ApplySpellEffect", "target" .= JStr (show t), "effect" .= JStr (show e)]
+    GE.LocateInMaze m1 m2   -> JObj ["kind" .= JStr "LocateInMaze", "noTargetMsg" .= JStr (langText w m1), "promptMsg" .= JStr (langText w m2)]
+    GE.Reference gid        -> JObj ["kind" .= JStr "Reference", "eventId" .= jIntVal (mazeEventID gid)]
+    GE.End                  -> JObj ["kind" .= JStr "End"]
+    GE.Escape               -> JObj ["kind" .= JStr "Escape"]
+    GE.Events subs          -> JObj ["kind" .= JStr "Events", "steps" .= JArr (map (serializeGameEventDef w) subs)]

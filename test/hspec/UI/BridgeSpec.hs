@@ -1,26 +1,35 @@
 module UI.BridgeSpec (spec) where
 
 import PreludeL
+import Control.Exception (bracket_)
+import System.Directory (createDirectoryIfMissing, doesDirectoryExist, doesFileExist, removeDirectoryRecursive, removeFile)
 import Test.Hspec
 
+import qualified Data.Map as Map
 import Data.Manifest (emptyAssetManifest, defaultAudioManifest)
-import Data.PlayEvent (Input(..))
-import Data.Primitive (PictureID(..), PictureInf(..))
+import Data.PlayEvent (Input(..), noVisualEffect, frameShakeEffect, enemyHitEffect, stairsEffect)
+import Data.Primitive (PictureID(..), PictureInf(..), StatusError(..))
+import Data.SaveSlot (GameStartMode(..))
 import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath)
 import Data.ScenarioPack (PackStore(..), defaultPackKey)
 import Data.World (InputMode(..), Language(..), UIMode(..), Place(..), World(..), WorldOption(..))
+import qualified Data.Characters as Chara
 import Engine.InCastle (inCastle)
-import MCP.Json (JValue(..), jLookup, jLookupArr, jLookupBool, jLookupInt, jLookupStr)
+import MCP.Json (JValue(..), jIntVal, jLookup, jLookupArr, jLookupBool, jLookupInt, jLookupStr)
+import MCP.Serialize (serializeCharacter)
 import UI.Bridge
   ( BridgeConfig(..)
   , BridgeScenarioData(..)
   , BridgeSession(..)
+  , checkBridgeSaves
   , initBridgeSession
+  , initBridgeSessionWithMode
   , parseClientInput
   , resolvePictureImageUrl
   , resolvePlaceBackground
   , resolveThemeTextureUrl
   , serializeUiFrame
+  , serializeVisualEffect
   , stepBridgeInput
   )
 
@@ -49,7 +58,7 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
   it "resolves Engine RTP backgrounds for town places when scenario manifest is empty" $ do
     resolvePlaceBackground emptyAssetManifest InCastle
       `shouldBe` Just "res/backgrounds/inCastle.jpg"
-    resolvePlaceBackground emptyAssetManifest Gilgamesh'sTavern
+    resolvePlaceBackground emptyAssetManifest Tavern
       `shouldBe` Just "res/backgrounds/inTavern.jpg"
     resolvePlaceBackground emptyAssetManifest TotalAnnihilation
       `shouldBe` Just "res/backgrounds/annihilation.jpg"
@@ -60,6 +69,8 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
     parseClientInput False "SPACE"  `shouldBe` Key " "
     parseClientInput False "CLOCK"  `shouldBe` Clock
     parseClientInput True  "CLOCK"  `shouldBe` Key "CLOCK"
+    parseClientInput True  ""       `shouldBe` Key "\n"
+    parseClientInput True  "   "    `shouldBe` Key "\n"
 
   it "negotiates gui2d capability, emits town frame, and builds 2D perspective mazeView on entry" $ do
     s0 <- initBridgeSession miniCryptBridgeConfig [UICui, UIGui2D] [DirectKey, CursorMenu] (Just 42) False (Just JPN)
@@ -86,9 +97,15 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
     locCount `shouldBe` Just 169
 
   it "resolves PictureID to scenario pack image first, then Engine RTP res/pictures/<id>, then Nothing" $ do
-    -- Engine RTP fallback (res/pictures/2129.jpg exists!)
-    rtpHit <- resolvePictureImageUrl Nothing Nothing (Single (PictureID 2129))
-    rtpHit `shouldBe` Just "res/pictures/2129.jpg"
+    -- Engine RTP fallback (tested deterministically with a temporary res/pictures/99998.png)
+    let tmpRtp = "res/pictures/99998.png"
+    bracket_
+      (createDirectoryIfMissing True "res/pictures" >> writeFile tmpRtp "PNG")
+      (doesFileExist tmpRtp >>= \ex -> if ex then removeFile tmpRtp else return ())
+      (do
+        rtpHit <- resolvePictureImageUrl Nothing Nothing (Single (PictureID 99998))
+        rtpHit `shouldBe` Just tmpRtp
+      )
 
     -- Unknown ID falls back to Nothing (GUI uses ASCII art)
     miss <- resolvePictureImageUrl Nothing Nothing (Single (PictureID 99999))
@@ -129,6 +146,11 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
     f0 <- serializeUiFrame sc1Cfg s0Pref
     (jLookup "resolved" f0 >>= jLookupStr "activeUI") `shouldBe` Just "gui3d"
     (jLookup "resolved" f0 >>= jLookupBool "cuiOnly") `shouldBe` Just False
+    -- Verify cuiScreen and cuiScreenSgr have 1-to-1 character alignment and carry ANSI/SGR highlight codes
+    let mScr = jLookupStr "cuiScreen" f0
+        mSgr = jLookupStr "cuiScreenSgr" f0
+    (length <$> mScr) `shouldBe` (length <$> mSgr)
+    (maybe False ('W' `elem`) mSgr) `shouldBe` True
 
   it "resolves dungeon textures by convention: scenario theme -> scenario default -> RTP theme -> RTP default" $ do
     -- Engine RTP theme-specific wall (res/textures/boundless_memory/wall.png)
@@ -155,6 +177,72 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
     -- Floor theme falls back to scenario-wide textures/default/door.jpg before Engine RTP!
     scDoor <- resolveThemeTextureUrl (Just fakeTexPack) (Just "tex.hizpack") "ashen_mausoleum" "door" ""
     scDoor `shouldBe` Just "/api/pack-asset/textures/default/door.jpg"
+
+  it "serializes Japanese battle commands without Haskell Show escaping and localizes statusText" $ do
+    s0 <- initBridgeSession miniCryptBridgeConfig [UIGui2D] [CursorMenu] (Just 42) False (Just JPN)
+    let w = bsWorld s0
+        (cid, c0) = head (Map.toList (allCharacters w))
+        cCmd = c0 { Chara.statusErrors = [Command "戦う", Poison 1] }
+        cj = serializeCharacter (bsScenario s0) w cid cCmd
+    jLookupStr "battleCommand" cj `shouldBe` Just "戦う"
+    jLookupStr "statusText" cj `shouldBe` Just "毒"
+    jLookupArr "statusErrors" cj `shouldBe` Just [JStr "戦う", JStr "Poison 1"]
+
+  it "serializes structured VisualEffects (frame shake, enemy hit, stairs) without CUI Filter probing" $ do
+    let jNone  = serializeVisualEffect noVisualEffect
+        jShake = serializeVisualEffect (frameShakeEffect (-1, 1))
+        jHit   = serializeVisualEffect (enemyHitEffect (1, 0))
+        jUp    = serializeVisualEffect (stairsEffect True 20)
+        jDown  = serializeVisualEffect (stairsEffect False (-20))
+    jLookupStr "kind"  jNone  `shouldBe` Just "none"
+    jLookupArr "frame" jNone  `shouldBe` Just [jIntVal 0, jIntVal 0]
+    jLookupStr "kind"  jShake `shouldBe` Just "frame_shake"
+    jLookupArr "frame" jShake `shouldBe` Just [jIntVal (-1), jIntVal 1]
+    jLookupArr "scene" jShake `shouldBe` Just [jIntVal (-1), jIntVal 1]
+    jLookupStr "kind"  jHit   `shouldBe` Just "enemy_hit"
+    jLookupArr "enemy" jHit   `shouldBe` Just [jIntVal 1, jIntVal 0]
+    jLookupStr "kind"  jUp    `shouldBe` Just "stairs_up"
+    jLookupArr "scene" jUp    `shouldBe` Just [jIntVal 0, jIntVal 20]
+    jLookupStr "kind"  jDown  `shouldBe` Just "stairs_down"
+    jLookupArr "scene" jDown  `shouldBe` Just [jIntVal 0, jIntVal (-20)]
+
+  it "unifies AutoSave slot 0 and per-scenario rtsd_<Scenario>.iks for exact Resume and Load" $ do
+    let tmpSaveDir = "savedata_bridge_rtsd_test"
+        cfg = miniCryptBridgeConfig { bcSaveDir = tmpSaveDir, bcServerVer = "0.1.0.0" }
+        cleanup = do
+          ex <- doesDirectoryExist tmpSaveDir
+          if ex then removeDirectoryRecursive tmpSaveDir else return ()
+    bracket_ (createDirectoryIfMissing True tmpSaveDir) cleanup $ do
+      -- Initially no save exists
+      st0 <- checkBridgeSaves cfg
+      jLookupBool "canLoad" st0 `shouldBe` Just False
+      jLookupBool "canResume" st0 `shouldBe` Just False
+
+      -- Play from New Game into B1F Maze (g=Tavern, a+111+l=form party, e=Edge, m=EnterMaze, space=splash, l=leave camp, w=step north)
+      s0 <- initBridgeSessionWithMode cfg [UIGui2D] [CursorMenu] (Just 42) StartNew (Just JPN)
+      let keys = ["g", "a", "1", "1", "1", "l", "e", "m", " ", "l", "w"]
+      sMaze <- foldM (\acc k -> stepBridgeInput cfg acc (Key k)) s0 keys
+      let expectedPlace = place (bsWorld sMaze)
+      case expectedPlace of
+        InMaze _ -> return ()
+        other    -> expectationFailure ("Expected InMaze after stepping, got: " ++ show other)
+
+      -- Unified files must exist on disk
+      doesFileExist (tmpSaveDir ++ "/AutoSave_MiniCrypt.0") `shouldReturn` True
+      doesFileExist (tmpSaveDir ++ "/rtsd_MiniCrypt.iks")   `shouldReturn` True
+
+      -- Title status now enables both Resume and Load
+      st1 <- checkBridgeSaves cfg
+      jLookupBool "canLoad" st1 `shouldBe` Just True
+      jLookupBool "canResume" st1 `shouldBe` Just True
+
+      -- Resume replays rtsd_MiniCrypt.iks back to the EXACT same maze position!
+      sResumed <- initBridgeSessionWithMode cfg [UIGui2D] [CursorMenu] Nothing StartResume (Just JPN)
+      place (bsWorld sResumed) `shouldBe` expectedPlace
+
+      -- Load starts from slot 0 AutoSave (Edge of Town)
+      sLoaded <- initBridgeSessionWithMode cfg [UIGui2D] [CursorMenu] Nothing StartLoad (Just JPN)
+      place (bsWorld sLoaded) `shouldBe` InEdgeOfTown
   where
     foldM _ a []     = return a
     foldM f a (x:xs) = f a x >>= \a' -> foldM f a' xs
