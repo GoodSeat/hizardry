@@ -1,4 +1,4 @@
-module Engine.InCastle (inCastle, tryCureCharacter, templeCureFee) where
+module Engine.InCastle (inCastle, tryCureCharacter, templeCureFee, toSellGreet) where
 
 import PreludeL
 import Control.Monad (when)
@@ -14,7 +14,7 @@ import Engine.CharacterAction (inspectCharacter)
 import Data.World
 import Data.Primitive
 import Data.Bifunctor (bimap)
-import Data.List (sort, sortOn, find, intersperse)
+import Data.List (delete, sort, sortOn, find, intersperse)
 import Data.Maybe (catMaybes)
 import Data.Formula
 import Data.Char (toLower, toUpper)
@@ -375,18 +375,29 @@ buy cid next idItem = GameAuto $ do
 
 -----
 
+sellEquipMarks :: Character.Character -> [(ItemInf, Item.Define)] -> [ItemInf] -> [String]
+sellEquipMarks _ [] _ = []
+sellEquipMarks c ((inf@(ItemInf _ isId), idef) : rest) eqs
+  | inf `elem` eqs                          = "*" : sellEquipMarks c rest (delete inf eqs)
+  | isId && not (Character.canEquip c idef) = "#" : sellEquipMarks c rest eqs
+  | otherwise                               = " " : sellEquipMarks c rest eqs
+
 toSellGreet :: CharacterID -> GameState String
 toSellGreet cid = do
-    is <- Character.items <$> characterByID cid
-    gp <- Character.gold <$> characterByID cid
+    c  <- characterByID cid
+    let is = Character.items c
+        gp = Character.gold c
+    defs <- mapM (itemByID . itemID) is
     ns <- mapM sellName is
     vs <- mapM sellValue is
     txt1 <- switchL (EnJp ("Select item to sell. You have " ++ show gp ++ " G.P.\n\n^L)eave `[`E`s`c`]\n")
                           ("売りたいものは何ですか。 所持金 : " ++ show gp ++ " G.P.\n\n^L)離れる `[`E`s`c`]\n"))
-    let items = zipWith (++) (takeChar 43 . (++ repeat ' ') <$> ns) (rightTxt 10 <$> vs)
-        ps    = toEnum <$> take (length items) [0..]
-        lst   = "=========================================================\n\n"
-              ++ unlines (zipWith (++) ((++") ") . Character.itemPosToText <$> ps) items) ++ "\n"
+    let marks    = sellEquipMarks c (zip is defs) (Character.equips c)
+        items    = zipWith (++) (takeChar 43 . (++ repeat ' ') <$> ns) (rightTxt 10 <$> vs)
+        ps       = toEnum <$> take (length items) [0..]
+        prefixes = zipWith (\p m -> Character.itemPosToText p ++ ")" ++ m) ps marks
+        lst      = "=========================================================\n\n"
+                 ++ unlines (zipWith (++) prefixes items) ++ "\n"
     return $ txt1 ++ lst
 
 toSellMessage :: CharacterID -> String -> GameState Event

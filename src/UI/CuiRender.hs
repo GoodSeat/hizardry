@@ -10,7 +10,7 @@ import PreludeL
 import Control.Monad
 import Control.Monad.Except (throwError)
 import Data.Char (toLower)
-import Data.List (isPrefixOf, intersperse, intercalate)
+import Data.List (delete, isPrefixOf, intersperse, intercalate)
 import Data.String (IsString(..))
 
 import Control.CUI
@@ -421,10 +421,9 @@ statusView s w msg altContent his itemDefOf c = foldl1 (<>) (fmap toText (zip [1
                   in if toEnum n `elem` his' then nam else '`' : intersperse '`' (nam ++ replicate (inMax - len nam) ' ')
         equipMarks = me (Character.items c) (Character.equips c)
           where me (i@(ItemInf id identified):is) eqs
-                    | i `elem` eqs                                            = "*" : me is (filter (/=i) eqs)
+                    | i `elem` eqs                                            = "*" : me is (delete i eqs)
                     | identified && not (c `Character.canEquip` itemDefOf id) = "#" : me is eqs
                     | otherwise                                               = " " : me is eqs
-                me _ [] = repeat " "
                 me [] _ = repeat " "
 
 

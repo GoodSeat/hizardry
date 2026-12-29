@@ -170,8 +170,8 @@ spellToTreasureChestBy i ps con = GameAuto $ do
       in if lv >= 1 && lv <= length mps then mps !! (lv - 1) else 0
     directSpell pfx = GameAuto $ do
       msgCmd <- directInputPrompt pfx
-                  (EnJp "Input spell.\n(Empty to cancel.)" "呪文を入力してください。\n(空欄でキャンセル)")
-                  (EnJp "Input spell." "呪文を入力してください。")
+                  (EnJp "Input spell.\n(Empty to cancel)" "呪文名を入力。\n(空欄でキャンセル)")
+                  (EnJp "Input spell." "呪文名を入力。")
       let ev = withPhrasePrefill (if null pfx then Nothing else Just pfx) (spellCommand msgCmd)
       return (ev, \(Key s) -> if isNullKey s then next else trySpell pfx s)
     trySpell pfx s = GameAuto $ do
@@ -232,8 +232,8 @@ disarmTrap con afterNotDisarm = GameAuto $ do
             run $ selectPaginatedMenu 8 False renderPg choices (disarmDirect p) afterNotDisarm
     disarmDirect p pfx = GameAuto $ do
         msgAsk <- directInputPrompt pfx
-                    (EnJp "Input trap.\n(Empty to cancel.)" "罠の名前を入力してください。\n(空欄でキャンセル)")
-                    (EnJp "Input trap." "罠の名前を入力してください。")
+                    (EnJp "Input trap.\n(Empty to cancel)" "罠名を入力。\n(空欄でキャンセル)")
+                    (EnJp "Input trap." "罠名を入力。")
         let ev = withPhrasePrefill (if null pfx then Nothing else Just pfx) (ask msgAsk Nothing)
         return (ev,
                 \(Key s) -> if isNullKey s

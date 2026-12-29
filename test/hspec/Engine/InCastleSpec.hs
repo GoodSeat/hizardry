@@ -23,7 +23,7 @@ import Engine.GameAuto
   , runGameState
   , stepGame
   )
-import Engine.InCastle (tryCureCharacter, templeCureFee)
+import Engine.InCastle (tryCureCharacter, templeCureFee, toSellGreet)
 import Data.World
 import Data.Primitive
 import Data.Formula (parse')
@@ -207,3 +207,49 @@ spec = describe "Engine.InCastle.tryCureCharacter" $ do
     feeRes `shouldBe` Right (777 * 3)
     Chara.statusErrors targetAfter `shouldBe` []
     Chara.hp targetAfter `shouldBe` Chara.maxhp target
+
+  describe "Engine.InCastle.toSellGreet" $ do
+    it "marks equipped items with '*', identified unequippable items with '#', and leaves others unmarked" $ do
+      let mkItem nm unidNm itype enEq val = Item.Define
+            { Item.name             = EnJp nm nm
+            , Item.nameUndetermined = EnJp unidNm unidNm
+            , Item.itemType         = itype
+            , Item.usingEffect      = Nothing
+            , Item.spEffect         = Nothing
+            , Item.attributes       = []
+            , Item.equipType        = Nothing
+            , Item.valueInShop      = val
+            , Item.enableToEquip    = enEq
+            , Item.enableToUse      = Item.All
+            , Item.itemLv           = 1
+            , Item.itemInformation  = (EnJp "" "", Single (PictureID 1))
+            }
+          swordDef = mkItem "LONG SWORD" "?SWORD" Item.Equip (Item.Only ["Fighter"]) 100
+          staffDef = mkItem "MAGE STAFF" "?STAFF" Item.Equip (Item.Only ["Mage"])    200
+          herbDef  = mkItem "HERB"       "?HERB"  Item.Misc  Item.All               40
+          scWithItems = testScenario
+            { Engine.GameAuto.items = Map.fromList
+                [ (ItemID 1, swordDef)
+                , (ItemID 2, staffDef)
+                , (ItemID 3, herbDef)
+                ]
+            }
+          seller = (mkChara "Fighter1" 20 12 30 [])
+            { Chara.items =
+                [ ItemInf (ItemID 1) True   -- A: equipped sword -> '*'
+                , ItemInf (ItemID 1) True   -- B: duplicate unequipped sword -> ' '
+                , ItemInf (ItemID 2) True   -- C: identified Mage-only staff -> '#'
+                , ItemInf (ItemID 2) False  -- D: unidentified Mage-only staff -> ' ' (no spoiler!)
+                , ItemInf (ItemID 3) True   -- E: Misc herb (not equippable) -> '#'
+                ]
+            , Chara.equips = [ItemInf (ItemID 1) True]
+            }
+          w0 = mkWorld seller (mkChara "Other" 20 10 30 [])
+      case runGameState scWithItems w0 (toSellGreet (CharacterID 1)) of
+        (Left errMsg, _) -> expectationFailure errMsg
+        (Right txt, _)   -> do
+          txt `shouldContain` "A)*LONG SWORD"
+          txt `shouldContain` "B) LONG SWORD"
+          txt `shouldContain` "C)#MAGE STAFF"
+          txt `shouldContain` "D) ?STAFF"
+          txt `shouldContain` "E)#HERB"

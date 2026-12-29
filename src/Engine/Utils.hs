@@ -974,8 +974,8 @@ directInputPrompt prefix basePrompt baseLabel =
     else do
       lbl <- switchL baseLabel
       switchL $ EnJp
-        (lbl ++ " (Starts with '" ++ prefix ++ "', or type full name / Empty to cancel.)")
-        (lbl ++ " (先頭 '" ++ prefix ++ "' に続けて入力、または全文入力 / 空欄でキャンセル)")
+        (lbl ++ "\nPrefix: '" ++ prefix ++ "'\n(Empty to cancel)")
+        (lbl ++ "\n先頭 '" ++ prefix ++ "' に続けて入力\n(空欄でキャンセル)")
 
 -- | Resolve a spell name entered directly, trying the raw string first and
 --   falling back to @prefix ++ raw@ when triggered via alphabetic jump.
