@@ -261,6 +261,7 @@ dispatchTool stRef name args = case name of
                   , "roomBattles"      .= jIntVal (mfsRoomBattleCount mfs)
                   , "validRoomBattles" .= jIntVal (mfsValidRoomBattles mfs)
                   , "roomGroups"       .= jIntVal (mfsRoomGroupCount mfs)
+                  , "unreachableTiles" .= jIntVal (mfsUnreachableTiles mfs)
                   ]
             in return $ toolOk $ JObj
               [ "valid"        .= JBool (null ws)

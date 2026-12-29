@@ -607,6 +607,95 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
           mfsRoomBattleCount mfs0 `shouldBe` 3
           mfsValidRoomBattles mfs0 `shouldBe` 2
           mfsRoomGroupCount mfs0 `shouldBe` 1
+          mfsUnreachableTiles mfs0 `shouldBe` 0
+
+    it "detects malformed maze line dimensions and BFS-unreachable stairs, events, roomBattles, and sealed pockets" $ do
+      eStore <- openDirectoryStore "scenarios/mini_crypt"
+      baseStore <- case eStore of
+        Left err -> expectationFailure err >> error "unreachable"
+        Right st -> return st
+      -- Sealed-off top-right pocket (2,2)-(3,3) with NO door, unreachable Down stairs at (3,3),
+      -- and an extra truncated line length on row 0.
+      let sealedMazeJson = TE.encodeUtf8 $ T.pack $ unlines
+            [ "{"
+            , "  \"z\": 0,"
+            , "  \"name\": {\"en\": \"Sealed B1F\", \"jp\": \"封鎖B1F\"},"
+            , "  \"origin\": [0, 0],"
+            , "  \"size\": [4, 4],"
+            , "  \"lines\": ["
+            , "    \"+--+--+--+--\","
+            , "    \"|     |    _|\","
+            , "    \"+  +  +  +  +\","
+            , "    \"|     |     |\","
+            , "    \"+  +  +--+--+\","
+            , "    \"|           |\","
+            , "    \"+  +  +  +  +\","
+            , "    \"|~          |\","
+            , "    \"+--+--+--+--+\""
+            , "  ],"
+            , "  \"roomBattles\": ["
+            , "    {\"x\": 2, \"y\": 2, \"prob\": 75, \"enemies\": [1]}"
+            , "  ]"
+            , "}"
+            ]
+          sealedStore = baseStore
+            { packReadFile = \p ->
+                if normalizeRelPath p == "mazes/b1f.json"
+                  then return (Right sealedMazeJson)
+                  else packReadFile baseStore p
+            }
+      res <- loadScenarioFromStore inCastle sealedStore
+      case res of
+        Left err -> expectationFailure err
+        Right ls -> do
+          let ws = loadedWarnings ls
+          ws `shouldSatisfy` any (\w -> "line #0" `isInfixOf` w && "expected 13" `isInfixOf` w)
+          ws `shouldSatisfy` any (\w -> "Down stairs at (3,3)" `isInfixOf` w && "unreachable" `isInfixOf` w)
+          ws `shouldSatisfy` any (\w -> "roomBattle at (2,2)" `isInfixOf` w && "unreachable" `isInfixOf` w)
+          ws `shouldSatisfy` any (\w -> "4 unreachable walkable tile(s)" `isInfixOf` w)
+          mfsUnreachableTiles (head (loadedMazeSummaries ls)) `shouldBe` 4
+      -- Disconnected pocket reachable via a MoveTo teleporter event has 0 unreachable warnings
+      let teleMazeJson = TE.encodeUtf8 $ T.pack $ unlines
+            [ "{"
+            , "  \"z\": 0,"
+            , "  \"name\": {\"en\": \"Tele B1F\", \"jp\": \"転移B1F\"},"
+            , "  \"origin\": [0, 0],"
+            , "  \"size\": [4, 4],"
+            , "  \"lines\": ["
+            , "    \"+--+--+--+--+\","
+            , "    \"|     |     |\","
+            , "    \"+  +  +  +  +\","
+            , "    \"|     |     |\","
+            , "    \"+  +  +--+--+\","
+            , "    \"|           |\","
+            , "    \"+  +  +  +  +\","
+            , "    \"|~          |\","
+            , "    \"+--+--+--+--+\""
+            , "  ]"
+            , "}"
+            ]
+          teleEventsJson = TE.encodeUtf8 $ T.pack $ unlines
+            [ "{"
+            , "  \"events\": ["
+            , "    {\"id\": 1, \"body\": {\"kind\": \"MoveTo\", \"coord\": [2, 2, 0]}}"
+            , "  ],"
+            , "  \"eventMap\": ["
+            , "    {\"coord\": [1, 1, 0], \"eventId\": 1}"
+            , "  ]"
+            , "}"
+            ]
+          teleStore = baseStore
+            { packReadFile = \p -> case normalizeRelPath p of
+                "mazes/b1f.json" -> return (Right teleMazeJson)
+                "events.json"    -> return (Right teleEventsJson)
+                _                -> packReadFile baseStore p
+            }
+      resTele <- loadScenarioFromStore inCastle teleStore
+      case resTele of
+        Left err -> expectationFailure err
+        Right lsTele -> do
+          loadedWarnings lsTele `shouldBe` []
+          mfsUnreachableTiles (head (loadedMazeSummaries lsTele)) `shouldBe` 0
 
     it "exposes MCP authoring resources (dungeon-design & scenario-spec) and initialize instructions" $ do
       mcpInstructions `shouldContain` "hizardry://docs/dungeon-design"

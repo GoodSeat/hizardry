@@ -63,6 +63,7 @@ data MazeFloorSummary = MazeFloorSummary
   , mfsRoomBattleCount  :: !Int
   , mfsValidRoomBattles :: !Int
   , mfsRoomGroupCount   :: !Int
+  , mfsUnreachableTiles :: !Int
   } deriving (Show, Eq)
 
 data LoadedScenario = LoadedScenario
@@ -241,7 +242,7 @@ loadScenarioFromStore homeMachine store = do
               , initAllCharacters   = initChars
               }
             warns     = validateScenarioData finalS initW ++ validateMazeDefs finalS sortedMazes
-            summaries = map summarizeMazeDef sortedMazes
+            summaries = map (summarizeMazeDef finalS) sortedMazes
         return LoadedScenario
           { loadedScenario      = finalS
           , loadedInitWorld     = initW
@@ -666,8 +667,74 @@ hasRoomBattleEntryFace md (cx, cy) =
         in neighborFace /= Wall && hereFace /= Passage
   in any (\mz -> any (canEnter mz) dirs) [baseMz, patchedMz]
 
-summarizeMazeDef :: MazeDef -> MazeFloorSummary
-summarizeMazeDef md =
+-- | Collect all 2D coordinates on floor @fz@ targeted by teleport/stairs events.
+collectEventEntryCoords :: Scenario -> Int -> [Coord2D]
+collectEventEntryCoords s fz = concatMap (go . snd) (Map.toList (mazeEvents s))
+  where
+    takeIfZ (cx, cy, cz) = [(cx, cy) | cz == fz]
+    go ev = case ev of
+      GE.MoveTo c               -> takeIfZ c
+      GE.StairsToUpper c        -> takeIfZ c
+      GE.StairsToLower c        -> takeIfZ c
+      GE.Select _ _ bs          -> concatMap (go . snd) bs
+      GE.Ask _ _ bs             -> concatMap (go . snd) bs
+      GE.SelectC _ _ _ bs       -> concatMap (go . snd) bs
+      GE.AskC _ _ _ bs          -> concatMap (go . snd) bs
+      GE.SelectT _ _ _ bs       -> concatMap (go . snd) bs
+      GE.AskT _ _ _ bs          -> concatMap (go . snd) bs
+      GE.SelectRandom _ _ _ bs  -> concatMap (go . snd) bs
+      GE.SelectItem _ _ bs      -> concatMap (go . snd) bs
+      GE.Switch cs              -> concatMap (go . snd) cs
+      GE.GetItem _ _ _ subs     -> concatMap go subs
+      GE.LostItem _ _ subs      -> concatMap go subs
+      GE.LostGold _ _ subs      -> concatMap go subs
+      GE.StartBattle _ onW onR  -> go onW ++ go onR
+      GE.Events subs            -> concatMap go subs
+      _                         -> []
+
+-- | Compute reachable walkable tiles on a finite floor (with all flagPatches
+--   applied) via BFS from Up stairs and event entry coordinates.
+computeFloorReachable :: Scenario -> MazeDef -> ((Coord2D, Size2D) -> (Set.Set Coord2D, [Coord2D], Set.Set Coord2D))
+computeFloorReachable s md ((ox, oy), (sw, sh)) =
+  let mz = applyFlagPatches (mdFlagPatches md) (buildBaseMaze md)
+      bounds = Just ((ox, oy), (sw, sh))
+      allCoords = [ (cx, cy) | cy <- [oy .. oy + sh - 1], cx <- [ox .. ox + sw - 1] ]
+      isWalkable c =
+        let Grid _ nts = mz c
+        in not (Stone `elem` nts)
+      walkables = filter isWalkable allCoords
+      upCoords =
+        [ c
+        | c <- walkables
+        , let Grid _ nts = mz c
+        , Up `elem` nts
+        ]
+      evEntries =
+        [ c
+        | c <- collectEventEntryCoords s (mdZ md)
+        , inFiniteBounds bounds c
+        , isWalkable c
+        ]
+      seeds = Set.toList (Set.fromList (upCoords ++ evEntries))
+      dirs = [(N, 0, 1), (E, 1, 0), (S, 0, -1), (W, -1, 0)]
+      bfs vis [] = vis
+      bfs vis (cur@(cx, cy):q) =
+        let step (vAcc, qAcc) (dir, dx, dy) =
+              let f   = faceOf (mz cur) dir
+                  nxt = (cx + dx, cy + dy)
+              in if f /= Wall
+                    && inFiniteBounds bounds nxt
+                    && isWalkable nxt
+                    && not (Set.member nxt vAcc)
+                   then (Set.insert nxt vAcc, nxt : qAcc)
+                   else (vAcc, qAcc)
+            (vis', q') = foldl step (vis, q) dirs
+        in bfs vis' q'
+      reached = bfs (Set.fromList seeds) seeds
+  in (reached, seeds, Set.fromList walkables)
+
+summarizeMazeDef :: Scenario -> MazeDef -> MazeFloorSummary
+summarizeMazeDef s md =
   let title = case mdName md of
                 EnJp _ jp -> jp
                 Jp jp     -> jp
@@ -675,9 +742,9 @@ summarizeMazeDef md =
       rbs      = mdRoomBattles md
       validRbs = length (filter (\rb -> inFiniteBounds (mdBounds md) (rbX rb, rbY rb)
                                      && hasRoomBattleEntryFace md (rbX rb, rbY rb)) rbs)
-      (isInf, doors, encRooms) = case mdBounds md of
-        Nothing -> (True, 0, 0)
-        Just ((ox, oy), (sw, sh)) ->
+      (isInf, doors, encRooms, unreachCnt) = case mdBounds md of
+        Nothing -> (True, 0, 0, 0)
+        Just bnd@((ox, oy), (sw, sh)) ->
           let mz = applyFlagPatches (mdFlagPatches md) (buildBaseMaze md)
               allCoords = [ (cx, cy) | cy <- [oy .. oy + sh - 1], cx <- [ox .. ox + sw - 1] ]
               isDoorFace f = f == Door || f == SecretDoor
@@ -690,7 +757,7 @@ summarizeMazeDef md =
                 let Grid _ nts = mz c
                 in not (Stone `elem` nts)
               dirs = [(N, 0, 1), (E, 1, 0), (S, 0, -1), (W, -1, 0)]
-              -- Passage-only connected components (<= 25 tiles) with >= 1 door/secretDoor/one-way face
+              -- Passage-only connected components (<= 25 tiles) with >= 1 door/secretDoor face
               countRooms _ [] acc = acc
               countRooms vis (c:cs) acc
                 | Set.member c vis || not (isWalkable c) = countRooms vis cs acc
@@ -714,7 +781,9 @@ summarizeMazeDef md =
                                   else (vAcc, qAcc, dAcc)
                     (vis', q', hasD') = foldl step (vis, q, hasD) dirs
                 in bfs vis' q' (sz + 1) hasD'
-          in (False, doorCnt, countRooms Set.empty allCoords 0)
+              (reached, _, walkableSet) = computeFloorReachable s md bnd
+              unreach = Set.size (Set.difference walkableSet reached)
+          in (False, doorCnt, countRooms Set.empty allCoords 0, unreach)
   in MazeFloorSummary
        { mfsZ                = mdZ md
        , mfsName             = title
@@ -724,11 +793,93 @@ summarizeMazeDef md =
        , mfsRoomBattleCount  = length rbs
        , mfsValidRoomBattles = validRbs
        , mfsRoomGroupCount   = length (mdRooms md)
+       , mfsUnreachableTiles = unreachCnt
        }
 
 validateMazeDefs :: Scenario -> [MazeDef] -> [String]
 validateMazeDefs s mds = concat
   [ let ctx = "Maze z=" ++ show (mdZ md)
+        finiteChecks = case mdBounds md of
+          Nothing -> []
+          Just bnd@((ox, oy), (sw, sh)) ->
+            let expectedRows = 2 * sh + 1
+                expectedCols = 3 * sw + 1
+                badRowLens =
+                  [ (idx, length ln)
+                  | (idx, ln) <- zip ([0..] :: [Int]) (mdLines md)
+                  , length ln /= expectedCols
+                  ]
+                dimWarns =
+                  [ ctx ++ " has " ++ show (length (mdLines md)) ++ " lines, expected " ++ show expectedRows ++ " (2*h+1)"
+                  | length (mdLines md) /= expectedRows
+                  ]
+                  ++ [ ctx ++ " line #" ++ show idx ++ " has length " ++ show lnLen ++ ", expected " ++ show expectedCols ++ " (3*w+1)"
+                     | (idx, lnLen) <- take 3 badRowLens
+                     ]
+                mz = applyFlagPatches (mdFlagPatches md) (buildBaseMaze md)
+                isStoneTile c = let Grid _ nts = mz c in Stone `elem` nts
+                (reached, seeds, walkableSet) = computeFloorReachable s md bnd
+                unreachList = Set.toList (Set.difference walkableSet reached)
+                downCoords =
+                  [ c
+                  | c <- Set.toList walkableSet
+                  , let Grid _ nts = mz c
+                  , Down `elem` nts
+                  ]
+                floorEvCoords =
+                  Set.toList $ Set.fromList $
+                    [ (cx, cy) | ((cx, cy, cz), _) <- Map.toList (eventMap s), cz == mdZ md ]
+                    ++ [ (x p, y p) | (p, _) <- Map.toList (eventMapDir s), z p == mdZ md ]
+                    ++ [ (x p, y p) | (p, _) <- Map.toList (eventInspect s), z p == mdZ md ]
+                reachWarns
+                  | Set.null walkableSet = []
+                  | null seeds =
+                      [ ctx ++ " has no Up stairs ('~') or event entry points (MoveTo/StairsToLower/StairsToUpper)" ]
+                  | otherwise = concat
+                      [ [ ctx ++ " Down stairs at (" ++ show cx ++ "," ++ show cy ++ ") is unreachable from floor entry points"
+                        | (cx, cy) <- downCoords
+                        , not (Set.member (cx, cy) reached)
+                        ]
+                      , [ ctx ++ " event at (" ++ show cx ++ "," ++ show cy ++ ") is placed on a Stone tile"
+                        | (cx, cy) <- floorEvCoords
+                        , inFiniteBounds (Just bnd) (cx, cy)
+                        , isStoneTile (cx, cy)
+                        ]
+                      , [ ctx ++ " event at (" ++ show cx ++ "," ++ show cy ++ ") is unreachable from floor entry points"
+                        | (cx, cy) <- floorEvCoords
+                        , inFiniteBounds (Just bnd) (cx, cy)
+                        , not (isStoneTile (cx, cy))
+                        , not (Set.member (cx, cy) reached)
+                        ]
+                      , [ ctx ++ " roomBattle at (" ++ show (rbX rb) ++ "," ++ show (rbY rb) ++ ") is placed on a Stone tile"
+                        | rb <- mdRoomBattles md
+                        , inFiniteBounds (Just bnd) (rbX rb, rbY rb)
+                        , isStoneTile (rbX rb, rbY rb)
+                        ]
+                      , [ ctx ++ " roomBattle at (" ++ show (rbX rb) ++ "," ++ show (rbY rb) ++ ") is unreachable from floor entry points"
+                        | rb <- mdRoomBattles md
+                        , inFiniteBounds (Just bnd) (rbX rb, rbY rb)
+                        , not (isStoneTile (rbX rb, rbY rb))
+                        , not (Set.member (rbX rb, rbY rb) reached)
+                        ]
+                      , [ ctx ++ " has " ++ show (length unreachList) ++ " unreachable walkable tile(s) (e.g. "
+                              ++ show (take 5 unreachList) ++ ")"
+                        | not (null unreachList)
+                        ]
+                      ]
+                stoneRoomWarns =
+                  [ ctx ++ " rooms entry #" ++ show idx ++ " coordinate (" ++ show rx ++ "," ++ show ry ++ ") is placed on a Stone tile"
+                  | (idx, grp) <- zip ([1..] :: [Int]) (mdRooms md)
+                  , (rx, ry) <- grp
+                  , inFiniteBounds (Just bnd) (rx, ry)
+                  , isStoneTile (rx, ry)
+                  ]
+                fpBoundWarns =
+                  [ ctx ++ " flagPatch at (" ++ show (fpX fp) ++ "," ++ show (fpY fp) ++ ") is out of maze bounds"
+                  | fp <- mdFlagPatches md
+                  , not (inFiniteBounds (Just bnd) (fpX fp, fpY fp))
+                  ]
+            in dimWarns ++ reachWarns ++ stoneRoomWarns ++ fpBoundWarns
     in concat
          [ [ ctx ++ " encounter references missing EnemyID #" ++ show (enemyID eid)
            | er <- mdEncounters md
@@ -771,6 +922,7 @@ validateMazeDefs s mds = concat
            | fp <- mdFlagPatches md
            , fpFlagIndex fp < 0
            ]
+         , finiteChecks
          ]
   | md <- mds
   ]
