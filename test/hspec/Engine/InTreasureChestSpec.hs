@@ -15,19 +15,35 @@ import Engine.GameAuto
   , InitScenario(..)
   , initScenario
   , GameMachine
-  , Event(None)
+  , Event(..)
+  , Display(..)
+  , Input(..)
+  , MenuOption(..)
   , defaultFormulas
   , defaultCapabilities
   , defaultTownNames
   , runGameState
+  , stepGame
+  , battleCommand
+  , spellCommand
+  , message
   )
-import Engine.InTreasureChest (distributeTreasureGold, divideItems)
+import Engine.CharacterAction (inputSpell)
+import Engine.InTreasureChest
+  ( TreasureCondition(..)
+  , disarmTrap
+  , distributeTreasureGold
+  , divideItems
+  , spellToTreasureChestBy
+  )
 import Data.World
 import Data.Primitive
 import Data.Formula (parse')
 import Data.Maze (Direction(..), Position(..))
 import qualified Data.Characters as Chara
+import qualified Data.Enemies as Enemy
 import qualified Data.Items as Item
+import qualified Data.Spells as Spell
 
 testRace :: Chara.Race
 testRace = Chara.Race
@@ -45,7 +61,7 @@ testJob = Chara.Job
   , Chara.enableAlignments     = [Chara.G, Chara.N, Chara.E]
   , Chara.enableBattleCommands = [Chara.Fight, Chara.Parry, Chara.UseItem, Chara.Run]
   , Chara.inspectTrapAbility   = parse' "0"
-  , Chara.disarmTrapAbility    = parse' "0"
+  , Chara.disarmTrapAbility    = parse' "100"
   , Chara.needParameter        = Parameter 11 0 0 0 0 0
   , Chara.baseWeaponAttr       = Item.WeaponAttr
       { Item.targetF         = []
@@ -104,7 +120,12 @@ testScenario = initScenario InitScenario
   , initCastleReturnEvent   = Nothing
   , initMazeEvents          = Map.empty
   , initEnemies             = Map.empty
-  , initSpells              = Map.empty
+  , initSpells              = Map.fromList
+      [ (SpellID 1, Spell.Define "HALITO" Spell.M 1 [] Spell.OpponentSingle (Spell.Damage (parse' "1d8")) [Spell.InBattle] (EnJp "Fireball" "火の玉"))
+      , (SpellID 2, Spell.Define "KATINO" Spell.M 1 [] Spell.OpponentGroup  (Spell.AddStatusError [])      [Spell.InBattle] (EnJp "Sleep"    "眠り"))
+      , (SpellID 3, Spell.Define "CALFO"  Spell.P 2 [] Spell.Party          (Spell.IdentifyTrap (parse' "100")) [Spell.InCamp] (EnJp "Identify trap" "罠識別"))
+      , (SpellID 4, Spell.Define "DIOS"   Spell.P 1 [] Spell.AllySingle     (Spell.Cure (parse' "1d8") []) [Spell.InBattle, Spell.InCamp] (EnJp "Heal" "回復"))
+      ]
   , initItems               = Map.fromList [(ItemID 1, testItem)]
   , initScenarioFormulas    = defaultFormulas
   , initEncKey              = ""
@@ -209,3 +230,123 @@ spec = describe "Engine.InTreasureChest" $ do
       res `shouldBe` Right [EnJp "OpenSurvivor got Sword?." "OpenSurvivor は Sword? を手に入れた。"]
       itemsOf 2 w1 `shouldBe` []
       itemsOf 3 w1 `shouldBe` [ItemInf (ItemID 1) False]
+
+  describe "CursorMenu paginated trap & hierarchical spell selection with direct-key typing" $ do
+    let mkCursorWorld members =
+          let w = mkChestWorld members
+          in w { worldOption = (worldOption w) { preferredInput = CursorMenu } }
+        conPoison = TreasureCondition
+          { afterChest = pure None
+          , dropGold   = 0
+          , dropItems  = []
+          , trap       = Enemy.PoisonNeedle
+          , whenAlarm  = const (pure None)
+          }
+        evMsg (General d) = fromMaybe "" (messageBox d)
+        evMsg _           = ""
+        evCmd (General d) = fromMaybe "" (commandBox d)
+        evCmd _           = ""
+        evOpts (General d) = menuOptions d
+        evOpts _           = []
+        evNeedPhrase (General d) = needPhrase d
+        evNeedPhrase _           = False
+        evPrefill (General d) = phrasePrefill d
+        evPrefill _           = Nothing
+        fromMaybe def = maybe def id
+
+    it "keeps classic direct text input for disarmTrap in DirectKey mode" $ do
+      let w0 = mkChestWorld [(1, mkMember "Thief" 20 [] [])]
+          (_, w1, nxt1) = stepGame testScenario w0 (disarmTrap conPoison (pure None))
+          (evAsk, _, _) = stepGame testScenario w1 (nxt1 (Key "1"))
+      evNeedPhrase evAsk `shouldBe` True
+      evPrefill evAsk `shouldBe` Nothing
+
+    it "shows paginated traps in CursorMenu mode, flips pages with 0/9, and disarms selected trap" $ do
+      let w0 = mkCursorWorld [(1, mkMember "Thief" 20 [] [])]
+          (_, w1, nxt1)   = stepGame testScenario w0 (disarmTrap conPoison (pure None))
+          (evP1, w2, nxt2) = stepGame testScenario w1 (nxt1 (Key "1"))
+      evNeedPhrase evP1 `shouldBe` False
+      evMsg evP1 `shouldContain` "(1/2)"
+      evMsg evP1 `shouldContain` "^1)Poison Needle"
+      map optKey (evOpts evP1) `shouldBe` ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "/", "-"]
+      -- Flip to page 2 with '0'
+      let (evP2, w3, nxt3) = stepGame testScenario w2 (nxt2 (Key "0"))
+      evMsg evP2 `shouldContain` "(2/2)"
+      evMsg evP2 `shouldContain` "^1)Alarm"
+      evMsg evP2 `shouldContain` "^2)No traps"
+      -- Flip back to page 1 with '9' and disarm Poison Needle ('1')
+      let (_, w4, nxt4)   = stepGame testScenario w3 (nxt3 (Key "9"))
+          (evOk, _, _)    = stepGame testScenario w4 (nxt4 (Key "1"))
+      evMsg evOk `shouldContain` "Trap successfully disarmed!"
+
+    it "jumps to prefilled direct trap input when pressing an alphabetic key in CursorMenu mode" $ do
+      let w0 = mkCursorWorld [(1, mkMember "Thief" 20 [] [])]
+          (_, w1, nxt1)     = stepGame testScenario w0 (disarmTrap conPoison (pure None))
+          (_, w2, nxt2)     = stepGame testScenario w1 (nxt1 (Key "1"))
+          -- Press 'p' directly on the trap menu -> enters phrase input with prefill "p"
+          (evDir, w3, nxt3) = stepGame testScenario w2 (nxt2 (Key "p"))
+      evNeedPhrase evDir `shouldBe` True
+      evPrefill evDir `shouldBe` Just "p"
+      -- Completing the remaining letters "oison needle" resolves via prefix fallback to Poison Needle!
+      let (evOk, _, _) = stepGame testScenario w3 (nxt3 (Key "oison needle"))
+      evMsg evOk `shouldContain` "Trap successfully disarmed!"
+
+    it "lists IdentifyTrap spells in CursorMenu mode for chests and supports alphabetic jump" $ do
+      let priest0 = (mkMember "Priest" 20 [] [])
+            { Chara.spells = [SpellID 3, SpellID 4]
+            , Chara.mp     = ([0,0,0,0,0,0,0], [2,2,0,0,0,0,0])
+            , Chara.maxmp  = ([0,0,0,0,0,0,0], [2,2,0,0,0,0,0])
+            }
+          w0 = mkCursorWorld [(1, priest0)]
+          (evMenu, w1, nxt1) = stepGame testScenario w0 (spellToTreasureChestBy F1 [] conPoison)
+      evNeedPhrase evMenu `shouldBe` False
+      evMsg evMenu `shouldContain` "^1)CALFO"
+      -- Selecting '1' casts CALFO directly and identifies Poison Needle
+      let (evCast, _, _) = stepGame testScenario w1 (nxt1 (Key "1"))
+      evMsg evCast `shouldContain` "Poison Needle"
+      -- Pressing 'c' jumps to direct input prefilled with "c", and "alfo" resolves to CALFO
+      let (evDir, w2, nxt2) = stepGame testScenario w1 (nxt1 (Key "c"))
+      evNeedPhrase evDir `shouldBe` True
+      evPrefill evDir `shouldBe` Just "c"
+      let (evCast2, _, _) = stepGame testScenario w2 (nxt2 (Key "alfo"))
+      evMsg evCast2 `shouldContain` "Poison Needle"
+
+    it "auto-skips Kind for single-school casters, shows Kind for dual-school casters, and jumps to direct spell input on letters" $ do
+      let mage0 = (mkMember "Mage" 20 [] [])
+            { Chara.spells = [SpellID 1, SpellID 2]
+            , Chara.mp     = ([3,0,0,0,0,0,0], [0,0,0,0,0,0,0])
+            , Chara.maxmp  = ([3,0,0,0,0,0,0], [0,0,0,0,0,0,0])
+            }
+          bishop0 = mage0
+            { Chara.name   = "Bishop"
+            , Chara.spells = [SpellID 1, SpellID 4]
+            , Chara.mp     = ([3,0,0,0,0,0,0], [2,0,0,0,0,0,0])
+            , Chara.maxmp  = ([3,0,0,0,0,0,0], [2,0,0,0,0,0,0])
+            }
+          doneWith nm _ = pure (message ("CAST:" ++ nm))
+          wMage = (mkCursorWorld [(1, mage0)]) { place = InBattle (Position N 0 0 0) [] }
+          -- Single-school Mage auto-skips Kind -> straight to LV selection
+          (evLv, wM1, nxtM1) = stepGame testScenario wMage
+            (inputSpell Spell.InBattle Nothing mage0 spellCommand battleCommand doneWith (pure None))
+      evCmd evLv `shouldContain` "^1)LV1 (3/3)"
+      -- Select LV1 -> shows HALITO & KATINO
+      let (evSp, wM2, nxtM2) = stepGame testScenario wM1 (nxtM1 (Key "1"))
+      evCmd evSp `shouldContain` "^1)HALITO"
+      evCmd evSp `shouldContain` "^2)KATINO"
+      -- Select '1' -> casts HALITO
+      let (evDone, _, _) = stepGame testScenario wM2 (nxtM2 (Key "1"))
+      evMsg evDone `shouldBe` "CAST:HALITO"
+      -- Alphabetic jump from LV menu: press 'h' -> prefill "h" -> submit "alito" -> casts HALITO
+      let (evDir, wM3, nxtM3) = stepGame testScenario wM1 (nxtM1 (Key "h"))
+      evNeedPhrase evDir `shouldBe` True
+      evPrefill evDir `shouldBe` Just "h"
+      let (evDone2, _, _) = stepGame testScenario wM3 (nxtM3 (Key "alito"))
+      evMsg evDone2 `shouldBe` "CAST:HALITO"
+      -- Dual-school Bishop shows Kind selection (^1)Mage / ^2)Priest)
+      let wBishop = (mkCursorWorld [(1, bishop0)]) { place = InBattle (Position N 0 0 0) [] }
+          (evKind, wB1, nxtB1) = stepGame testScenario wBishop
+            (inputSpell Spell.InBattle Nothing bishop0 spellCommand battleCommand doneWith (pure None))
+      evCmd evKind `shouldContain` "^1)Mage Spells"
+      evCmd evKind `shouldContain` "^2)Priest Spells"
+      let (evPLv, _, _) = stepGame testScenario wB1 (nxtB1 (Key "2"))
+      evCmd evPLv `shouldContain` "^1)LV1 (2/2)"

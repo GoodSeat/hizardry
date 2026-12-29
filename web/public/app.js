@@ -565,8 +565,12 @@
     const isPhrase = Boolean(disp.needPhrase);
     elCuiPhraseForm.classList.toggle("hidden", !isPhrase);
     if (isPhrase) {
-      elCuiPhraseInput.value = "";
-      setTimeout(() => elCuiPhraseInput.focus(), 10);
+      elCuiPhraseInput.value = disp.phrasePrefill || "";
+      setTimeout(() => {
+        elCuiPhraseInput.focus();
+        const len = elCuiPhraseInput.value.length;
+        elCuiPhraseInput.setSelectionRange(len, len);
+      }, 10);
     }
   }
 
@@ -755,8 +759,12 @@
     const isPhrase = Boolean(disp.needPhrase);
     elPhraseForm.classList.toggle("hidden", !isPhrase);
     if (isPhrase) {
-      elPhraseInput.value = "";
-      setTimeout(() => elPhraseInput.focus(), 10);
+      elPhraseInput.value = disp.phrasePrefill || "";
+      setTimeout(() => {
+        elPhraseInput.focus();
+        const len = elPhraseInput.value.length;
+        elPhraseInput.setSelectionRange(len, len);
+      }, 10);
     }
 
     // Show Confirm button when waiting for a single key without explicit menu options

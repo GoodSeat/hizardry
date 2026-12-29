@@ -9,7 +9,7 @@ import Control.Monad.State (gets, modify)
 import Data.Map hiding (filter, null, foldl, take, drop)
 import Data.Function ((&), on)
 import Data.List (isInfixOf, unlines, sortBy, groupBy, intercalate, find, findIndex)
-import Data.Maybe (catMaybes, isJust, fromJust)
+import Data.Maybe (catMaybes, isJust, isNothing, fromJust)
 
 import Engine.GameAuto
 import Engine.Utils
@@ -91,7 +91,7 @@ inspectCharacter h canSpell i = GameAuto $ do
     msg <- switchL (EnJp msgENG msgJPN)
     run $ selectWhenEsc (showStatus cid msg)
                       $ (Key "l", h, True)
-                      : (Key "s", inputSpell c iCast sCast (spellInCamp i cancel) cancel, canSpell')
+                      : (Key "s", inputSpell Spell.InCamp (Just cid) c iCast sCast (spellInCamp i cancel) cancel, canSpell')
                       : (Key "u", selectItem sItem canHandle (useItem sCast (useItemInCamp i cancel)) c cancel, True)
                       : (Key "d", selectDropItem dItem i c cancel, True)
                       : (Key "t", selectTradeItem eItem i cancel, True)
@@ -584,16 +584,126 @@ equip' msgForSelect src c ((isTarget, typeText):rest) next = GameAuto $ do
 -- for spelling.
 -- ---------------------------------------------------------------------------------
 
-inputSpell :: Chara.Character
+inputSpell :: Spell.CastPlace
+           -> Maybe CharacterID
+           -> Chara.Character
            -> (String -> Event)
            -> (String -> Event)
            -> (Spell.Name -> SpellTarget -> GameMachine)
            -> GameMachine
            -> GameMachine
-inputSpell c msgForCasting msgForSelecting next cancel = GameAuto $ do
-    msg <- switchL msgForInputSpellInCamp
-    return (msgForCasting msg, \(Key s) -> if isNullKey s then cancel else selectCastTarget s next)
+inputSpell castPlace mCid c msgForCasting msgForSelecting next cancel = GameAuto $ do
+    useMenu <- isCursorMenuMode
+    if not useMenu
+      then run (directInput "")
+      else do
+        learned <- catMaybes <$> mapM spellByID (Chara.spells c)
+        let usable = sortBy (compare `on` (\d -> (Spell.kind d, Spell.lv d, Spell.name d)))
+                   $ filter (\d -> castPlace `elem` Spell.enableIn d) learned
+            mageUsable   = filter (\d -> Spell.kind d == Spell.M) usable
+            priestUsable = filter (\d -> Spell.kind d == Spell.P) usable
+        case (null mageUsable, null priestUsable) of
+          (True,  True)  -> run (emptySpellMenu)
+          (False, True)  -> run (selectLevel Spell.M mageUsable cancel)
+          (True,  False) -> run (selectLevel Spell.P priestUsable cancel)
+          (False, False) -> run (selectKind mageUsable priestUsable)
   where
+    mpAt kind lv =
+      let mps = case kind of Spell.M -> fst (Chara.mp c); Spell.P -> snd (Chara.mp c)
+      in if lv >= 1 && lv <= length mps then mps !! (lv - 1) else 0
+    maxMpAt kind lv =
+      let mps = case kind of Spell.M -> fst (Chara.maxmp c); Spell.P -> snd (Chara.maxmp c)
+      in if lv >= 1 && lv <= length mps then mps !! (lv - 1) else 0
+
+    kindTitle Spell.M = EnJp "Mage Spells"   "魔術呪文"
+    kindTitle Spell.P = EnJp "Priest Spells" "僧侶呪文"
+    kindShort Spell.M = EnJp "Mage"   "魔術"
+    kindShort Spell.P = EnJp "Priest" "僧侶"
+
+    directInput :: String -> GameMachine
+    directInput pfx = GameAuto $ do
+      msg <- directInputPrompt pfx msgForInputSpellInCamp (EnJp "Input spell." "呪文名を入力。")
+      let ev = withPhrasePrefill (if null pfx then Nothing else Just pfx) (msgForCasting msg)
+      return (ev, \(Key s) -> if isNullKey s then cancel else selectCastTargetWithPrefix pfx s next)
+
+    emptySpellMenu :: GameMachine
+    emptySpellMenu = GameAuto $ do
+      hdr <- switchL (EnJp "No usable spells." "使える呪文がありません。")
+      let renderPg _ _ itemsBlk navBlk = case mCid of
+            Just cid -> showStatusAlt cid (hdr ++ "\n" ++ navBlk) ("\n" ++ itemsBlk)
+            Nothing  -> battleCommand (hdr ++ "\n" ++ navBlk)
+      run $ selectPaginatedMenu 8 (isNothing mCid) renderPg [] directInput cancel
+
+    selectKind :: [Spell.Define] -> [Spell.Define] -> GameMachine
+    selectKind mageUsable priestUsable = GameAuto $ do
+      mName <- switchL (kindTitle Spell.M)
+      pName <- switchL (kindTitle Spell.P)
+      let choices =
+            [ PaginatedChoice mName True (selectLevel Spell.M mageUsable (selectKind mageUsable priestUsable))
+            , PaginatedChoice pName True (selectLevel Spell.P priestUsable (selectKind mageUsable priestUsable))
+            ]
+      hdr <- switchL (EnJp "Spell Type" "呪文系統")
+      ov  <- case mCid of
+               Just cid -> msgInReadSpell cid Nothing
+               Nothing  -> return ""
+      let renderPg _ _ itemsBlk navBlk = case mCid of
+            Just cid -> showStatusAlt cid (hdr ++ "\n" ++ itemsBlk ++ "\n" ++ navBlk) ov
+            Nothing  -> battleCommand (hdr ++ "\n" ++ itemsBlk ++ "\n" ++ navBlk)
+      run $ selectPaginatedMenu 8 (isNothing mCid) renderPg choices directInput cancel
+
+    selectLevel :: Spell.Kind -> [Spell.Define] -> GameMachine -> GameMachine
+    selectLevel kind usableByKind backMachine = GameAuto $ do
+      kTitle <- switchL (kindTitle kind)
+      hdr    <- switchL (EnJp (kTitle ++ " - LV") (kTitle ++ " LV選択"))
+      let lvGroups = [ (lv, sp) | lv <- [1..7], let sp = filter (\d -> Spell.lv d == lv) usableByKind, not (null sp) ]
+          mkRow (lv, sp) =
+            let cur = mpAt kind lv
+                mx  = maxMpAt kind lv
+                mpTxt = "LV" ++ show lv ++ " (" ++ show cur ++ "/" ++ show mx ++ ")"
+                lbl = case mCid of
+                        Just _  -> mpTxt ++ ": " ++ intercalate " " (fmap Spell.name sp)
+                        Nothing -> mpTxt
+            in (lv, lbl, cur > 0, sp)
+          rows = fmap mkRow lvGroups
+          itemsBlk = unlines [ "^" ++ show lv ++ ")" ++ lbl | (lv, lbl, _, _) <- rows ]
+          dropNL s = case reverse s of ('\n':rs) -> reverse rs; _ -> s
+      navTxt <- if isNothing mCid
+        then switchL (EnJp "^/)Type Name\n^-)Leave `[`E`S`C`]" "^/)直接入力\n^-)戻る `[`E`S`C`]")
+        else switchL (EnJp "^/)Type Name  ^-)Leave `[`E`S`C`]" "^/)直接入力  ^-)戻る `[`E`S`C`]")
+      let ev = case mCid of
+                 Just cid -> showStatusAlt cid (hdr ++ "\n" ++ navTxt) ("\n" ++ kTitle ++ "\n" ++ dropNL itemsBlk)
+                 Nothing  -> battleCommand (hdr ++ "\n" ++ dropNL itemsBlk ++ "\n" ++ navTxt)
+          lvCmds = [ (Key (show lv), selectSpellInLevel kind lv sp (selectLevel kind usableByKind backMachine), en)
+                   | (lv, _, en, sp) <- rows
+                   ]
+          cmds = [ (Key "\ESC", backMachine, True)
+                 , (Key "-", backMachine, True)
+                 , (Key "/", directInput "", True)
+                 ] ++ lvCmds ++ alphaDirectKeys directInput
+      run $ selectWhen ev cmds
+
+    selectSpellInLevel :: Spell.Kind -> Int -> [Spell.Define] -> GameMachine -> GameMachine
+    selectSpellInLevel kind lv lvSpells backMachine = GameAuto $ do
+      kShort <- switchL (kindShort kind)
+      let cur = mpAt kind lv
+          choices = [ PaginatedChoice (Spell.name d) (cur > 0) (selectCastTarget (Spell.name d) next)
+                    | d <- lvSpells
+                    ]
+      hdrBase <- switchL (EnJp (kShort ++ " LV" ++ show lv ++ " (MP:" ++ show cur ++ ")")
+                               (kShort ++ " LV" ++ show lv ++ " (残" ++ show cur ++ ")"))
+      let renderPg pg tot itemsBlk navBlk =
+            let pgTag = if tot > 1 then " (" ++ show pg ++ "/" ++ show tot ++ ")" else ""
+            in case mCid of
+                 Just cid -> showStatusAlt cid (hdrBase ++ pgTag ++ "\n" ++ navBlk) ("\n" ++ hdrBase ++ pgTag ++ "\n\n" ++ itemsBlk)
+                 Nothing  -> battleCommand (hdrBase ++ pgTag ++ "\n" ++ itemsBlk ++ "\n" ++ navBlk)
+      run $ selectPaginatedMenu 8 (isNothing mCid) renderPg choices directInput backMachine
+
+    selectCastTargetWithPrefix :: String -> String -> (String -> SpellTarget -> GameMachine) -> GameMachine
+    selectCastTargetWithPrefix pfx raw next' = GameAuto $ do
+        mDef <- resolveSpellByNameWithPrefix pfx raw
+        let resolvedName = maybe raw Spell.name mDef
+        run $ selectCastTarget resolvedName next'
+
     selectCastTarget :: String -> (String -> SpellTarget -> GameMachine) -> GameMachine
     selectCastTarget s next = GameAuto $ do
         ps   <- party <$> world

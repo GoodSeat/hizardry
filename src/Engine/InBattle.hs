@@ -230,7 +230,7 @@ selectBattleCommand i cmds con surprise = GameAuto $ do
                   ,( Key "p", next Parry, Chara.Parry `elem` cs')
                   ,( Key "d", selectDispelTarget c (dispelProb cs') next cancel, any isDispelCmd cs')
                   ,( Key "s"
-                   , inputSpell c spellCommand battleCommand (\s l -> next $ Spell s l) cancel
+                   , inputSpell Spell.InBattle Nothing c spellCommand battleCommand (\s l -> next $ Spell s l) cancel
                    , Chara.Spell `elem` cs')
                   ,( Key "u"
                    , selectItem battleCommand canHandle

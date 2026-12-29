@@ -103,6 +103,14 @@ spec = describe "Phase 2 Modular Core (Capabilities, MenuOptions, Manifests)" $ 
       highlightCursorInText "b" " LV1:  ^A`)halito ^B`)katino"
         `shouldBe` " LV1:  ^A`)halito`>^B`)katino"
 
+    it "extracts and highlights ^/) direct-input and ^-) cancel menu tokens" $ do
+      let txt = "Select trap (1/2)\n^1)Poison Needle\n^9)Prev  ^0)Next  ^/)Type Name  ^-)Leave `[`E`S`C`]"
+          opts = extractMenuOptionsFromText txt [("1", True), ("9", False), ("0", True), ("/", True), ("-", True)]
+      map optKey opts `shouldBe` ["1", "9", "0", "/", "-"]
+      optEnabled (opts !! 1) `shouldBe` False
+      highlightCursorInText "/" txt `shouldContain` "`>^/)Type Name"
+      highlightCursorInText "-" txt `shouldContain` "`>^-)Leave"
+
   describe "Visual & Audio Manifest with RTP fallback" $ do
     it "resolves scenario floor/boss/event BGM overrides and falls back to RTP defaults" $ do
       let scAudio = AudioManifest

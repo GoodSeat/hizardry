@@ -16,7 +16,9 @@ import qualified Data.Maze as Maze
 import qualified Data.Map as Map
 import qualified Data.Spells as Spell
 import Data.Formula (parse')
-import Data.List (find)
+import Data.List (find, sortBy)
+import Data.Function (on)
+import Data.Maybe (catMaybes)
 import Data.Char (toLower)
 import Data.Bifunctor (bimap)
 
@@ -115,14 +117,65 @@ spellToTreasureChest ps con = GameAuto $ do
   where
     spell' p = spellToTreasureChestBy p ps con
 
+-- | All selectable trap kinds for the paginated disarm menu.
+--   Structured as a list so scenario-defined traps can be added cleanly later.
+selectableTraps :: [Enemy.Trap]
+selectableTraps = [Enemy.PoisonNeedle .. Enemy.Alarm] ++ [Enemy.NoTrap]
+
+matchesAnyTrapAlias :: String -> Bool
+matchesAnyTrapAlias raw =
+  let cands = addHiragana raw
+  in not (null raw) && any (\tr -> any (`elem` trapAliases tr) cands) selectableTraps
+
+resolveTrapInputWithPrefix :: String -> String -> String
+resolveTrapInputWithPrefix prefix raw
+  | null prefix                          = raw
+  | matchesAnyTrapAlias raw              = raw
+  | matchesAnyTrapAlias (prefix ++ raw)  = prefix ++ raw
+  | otherwise                            = raw
+
 spellToTreasureChestBy :: PartyPos -> [PartyPos] -> TreasureCondition -> GameMachine
 spellToTreasureChestBy i ps con = GameAuto $ do
-    msgCmd <- switchL $ EnJp "Input spell.\n(Empty to cancel.)" "呪文を入力してください。\n(空欄でキャンセル)"
-    return (spellCommand msgCmd, \(Key s) -> if isNullKey s then next else trySpell s)
+    useMenu <- isCursorMenuMode
+    if not useMenu
+      then run (directSpell "")
+      else do
+        c <- characterInPartyAt i
+        learned <- catMaybes <$> mapM spellByID (Chara.spells c)
+        let trapSpells = sortBy (compare `on` (\d -> (Spell.kind d, Spell.lv d, Spell.name d)))
+                       $ filter isIdentifyTrapSpell learned
+        choices <- forM trapSpells $ \def -> do
+          ok <- canSpell' c def
+          let mpRem = mpAt c (Spell.kind def) (Spell.lv def)
+          lbl <- switchL $ EnJp
+            (Spell.name def ++ " (LV" ++ show (Spell.lv def) ++ " MP:" ++ show mpRem ++ ")")
+            (Spell.name def ++ " (LV" ++ show (Spell.lv def) ++ " 残" ++ show mpRem ++ ")")
+          return PaginatedChoice
+            { pcLabel   = lbl
+            , pcEnabled = ok
+            , pcAction  = trySpell "" (Spell.name def)
+            }
+        hdrBase <- switchL $ EnJp "Select trap-identify spell" "罠識別の呪文を選択"
+        let renderPg pg tot itemsBlk navBlk =
+              let pgTag = if tot > 1 then " (" ++ show pg ++ "/" ++ show tot ++ ")" else ""
+              in message (hdrBase ++ pgTag ++ "\n" ++ itemsBlk ++ "\n" ++ navBlk)
+        run $ selectPaginatedMenu 8 False renderPg choices directSpell next
   where
     next = actionForTreasureChest con ps
-    trySpell s = GameAuto $ do
-      spellDef <- spellByName s
+    isIdentifyTrapSpell d = case Spell.effect d of
+      Spell.IdentifyTrap _ -> True
+      _                    -> False
+    mpAt c kind lv =
+      let mps = case kind of Spell.M -> fst (Chara.mp c); Spell.P -> snd (Chara.mp c)
+      in if lv >= 1 && lv <= length mps then mps !! (lv - 1) else 0
+    directSpell pfx = GameAuto $ do
+      msgCmd <- directInputPrompt pfx
+                  (EnJp "Input spell.\n(Empty to cancel.)" "呪文を入力してください。\n(空欄でキャンセル)")
+                  (EnJp "Input spell." "呪文を入力してください。")
+      let ev = withPhrasePrefill (if null pfx then Nothing else Just pfx) (spellCommand msgCmd)
+      return (ev, \(Key s) -> if isNullKey s then next else trySpell pfx s)
+    trySpell pfx s = GameAuto $ do
+      spellDef <- resolveSpellByNameWithPrefix pfx s
       case spellDef of
         Nothing -> do
           msgWhat <- switchL $ EnJp "What?" "何？"
@@ -160,9 +213,32 @@ disarmTrap con afterNotDisarm = GameAuto $ do
                                                                   : cmds
   where
     disarm' p = GameAuto $ do
-        msgAsk <- switchL $ EnJp "Input trap.\n(Empty to cancel.)" "罠の名前を入力してください。\n(空欄でキャンセル)"
-        return (ask msgAsk Nothing,
-                \(Key s) -> if isNullKey s then afterNotDisarm else tryDisarm con s p afterNotDisarm)
+        useMenu <- isCursorMenuMode
+        if not useMenu
+          then run (disarmDirect p "")
+          else do
+            choices <- forM selectableTraps $ \tr -> do
+              nm <- switchL (trapName tr)
+              let canon = case trapAliases tr of (a:_) -> a; [] -> nm
+              return PaginatedChoice
+                { pcLabel   = nm
+                , pcEnabled = True
+                , pcAction  = tryDisarm con canon p afterNotDisarm
+                }
+            hdrBase <- switchL $ EnJp "Select trap to disarm" "解除する罠を選択"
+            let renderPg pg tot itemsBlk navBlk =
+                  let pgTag = if tot > 1 then " (" ++ show pg ++ "/" ++ show tot ++ ")" else ""
+                  in message (hdrBase ++ pgTag ++ "\n" ++ itemsBlk ++ "\n" ++ navBlk)
+            run $ selectPaginatedMenu 8 False renderPg choices (disarmDirect p) afterNotDisarm
+    disarmDirect p pfx = GameAuto $ do
+        msgAsk <- directInputPrompt pfx
+                    (EnJp "Input trap.\n(Empty to cancel.)" "罠の名前を入力してください。\n(空欄でキャンセル)")
+                    (EnJp "Input trap." "罠の名前を入力してください。")
+        let ev = withPhrasePrefill (if null pfx then Nothing else Just pfx) (ask msgAsk Nothing)
+        return (ev,
+                \(Key s) -> if isNullKey s
+                              then afterNotDisarm
+                              else tryDisarm con (resolveTrapInputWithPrefix pfx s) p afterNotDisarm)
 
 tryDisarm :: TreasureCondition -> String -> PartyPos -> GameMachine -> GameMachine
 tryDisarm con t i afterNotDisarm = GameAuto $ do
