@@ -790,11 +790,8 @@
       window.HizardryMaze2D.renderMiniMap2D(elMinimapCanvas, frame.mazeView, wopt.minimapType || "Normal", false);
     }
 
-    // 9. Message Box (include multi-line flashBox e.g. item inspection details cleanly)
+    // 9. Message Box (flashBox is rendered on the main viewport's #flashBanner, so never duplicate it here)
     const msgParts = [];
-    if (disp.flashBox && (ev.type === "ShowStatus" || disp.flashBox.includes("\n"))) {
-      msgParts.push(disp.flashBox.trim());
-    }
     const isEng = (wopt.language === "ENG");
     if (disp.messageBox) {
       msgParts.push(disp.messageBox);

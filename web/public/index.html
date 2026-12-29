@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>hizardry — 2D / 3D GUI Modular Dungeon RPG</title>
-  <link rel="stylesheet" href="/styles.css?v=20" />
+  <link rel="stylesheet" href="/styles.css?v=21" />
 </head>
 <body>
   <div id="app">
@@ -93,9 +93,6 @@
             <img id="picImgOverlay" class="pic-img hidden" alt="Picture" />
             <pre id="picAsciiOverlay" class="pic-ascii hidden"></pre>
 
-            <!-- Flash Toast Banner (e.g. Ouch!! / ↑ / ← / →) -->
-            <div id="flashBanner" class="flash-banner hidden"></div>
-
             <!-- Classic Title Screen Overlay (Resume / Load / New Game) -->
             <div id="titleOverlay" class="title-overlay hidden">
               <div class="title-emblem">H I Z A R D R Y</div>
@@ -120,6 +117,9 @@
             <div class="overlay-title" id="mapOverlayTitle">AUTOMAP</div>
             <canvas id="fullMapCanvas" width="520" height="330"></canvas>
           </div>
+
+          <!-- Flash Toast Banner (always on top of main viewport, including Status/Map overlays) -->
+          <div id="flashBanner" class="flash-banner hidden"></div>
         </div>
 
         <!-- Classic 6-Row Party Roster (fixed height for 6 rows regardless of member count) -->
@@ -213,6 +213,6 @@
   <script src="/audio.js?v=12"></script>
   <script src="/maze2d.js?v=13"></script>
   <script src="/maze3d.js?v=14"></script>
-  <script src="/app.js?v=23"></script>
+  <script src="/app.js?v=24"></script>
 </body>
 </html>
