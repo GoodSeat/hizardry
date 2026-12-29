@@ -34,7 +34,9 @@ import Data.SpellAliases (loadSpellAliasesFromDir, parseSpellAliasText, scenario
 import Engine.GameAuto
 import Engine.InCastle (inCastle)
 import Engine.Utils (resolveSpellByNameWithPrefix, spellByName)
+import MCP.Json (encodeJson)
 import MCP.Resources (mcpInstructions, readResourceContent, resourceDefinitions)
+import MCP.Serialize (serializeDatabase, serializeMazeInfo)
 
 spec :: Spec
 spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
@@ -712,3 +714,26 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
         other -> expectationFailure ("Unexpected scenario-spec resource: " ++ show other)
       readResourceContent "hizardry://docs/nonexistent" `shouldBe` Nothing
       show resourceDefinitions `shouldContain` "hizardry://docs/dungeon-design"
+
+    it "serializes rooms & roomBattled in get_maze_info and events & traps in inspect_database" $ do
+      res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/mini_crypt"
+      case res of
+        Left err -> expectationFailure err
+        Right ls -> do
+          let s  = loadedScenario ls
+              w0 = (initWorld (loadedInitWorld ls) 1 False) { roomBattled = [(2, 2, 0)] }
+              mazeJ = encodeJson (serializeMazeInfo s w0 (Just 0))
+              evsJ  = encodeJson (serializeDatabase s w0 "events" Nothing)
+              ev2J  = encodeJson (serializeDatabase s w0 "events" (Just 2))
+              trpJ  = encodeJson (serializeDatabase s w0 "traps" Nothing)
+              sumJ  = encodeJson (serializeDatabase s w0 "summary" Nothing)
+          mazeJ `shouldContain` "\"rooms\":"
+          mazeJ `shouldContain` "\"roomBattled\":[{\"x\":2,\"y\":2}]"
+          evsJ  `shouldContain` "\"eventId\":2"
+          evsJ  `shouldContain` "\"kind\":\"Switch\""
+          ev2J  `shouldContain` "\"body\":"
+          ev2J  `shouldContain` "ChangeEventFlag"
+          trpJ  `shouldContain` "\"PoisonNeedle\""
+          trpJ  `shouldContain` "\"Alarm\""
+          sumJ  `shouldContain` "\"eventCount\":5"
+          sumJ  `shouldContain` "\"roomGroupCount\":1"

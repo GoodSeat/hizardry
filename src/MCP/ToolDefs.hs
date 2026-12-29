@@ -89,14 +89,14 @@ toolDefinitions = JArr
       []
       []
   , toolDef "get_maze_info"
-      "Inspect a maze floor: ASCII map, dimensions, event tiles, encounter tiles, and room battle tiles."
+      "Inspect a maze floor: ASCII map, dimensions, event tiles, encounter tiles, room battle tiles, multi-door room groups, and cleared roomBattled tiles."
       [ prop "z" "integer" "Floor index (0 = B1F, 1 = B2F, ...). Defaults to current floor or 0."
       ]
       []
   , toolDef "inspect_database"
-      "Inspect immutable scenario definitions for balance analysis and tuning."
-      [ prop "category" "string"  "One of: summary, formulas, enemies, items, spells, jobs, races."
-      , prop "id"       "integer" "Optional numeric ID to fetch a single enemy, item, or spell."
+      "Inspect immutable scenario definitions for balance analysis, event debugging, and tuning."
+      [ prop "category" "string"  "One of: summary, formulas, enemies, items, spells, events, traps, jobs, races."
+      , prop "id"       "integer" "Optional numeric ID to fetch a single enemy, item, spell, event (full body), or trap index."
       ]
       ["category"]
   , toolDef "save_snapshot"
