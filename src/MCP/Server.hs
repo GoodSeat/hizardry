@@ -43,7 +43,7 @@ import Engine.InEdgeOfTown (inEdgeOfTown)
 import Engine.InMaze (encountEnemy, enterWithoutEncount)
 import MCP.Json
 import MCP.LiveLog
-import MCP.Resources (mcpInstructions, readResourceContentIO, resourceDefinitions)
+import MCP.Resources (getPromptContent, mcpInstructions, promptDefinitions, readResourceContentIO, resourceDefinitions)
 import MCP.Serialize
 import MCP.Session
 import MCP.ToolDefs (toolDefinitions)
@@ -121,6 +121,7 @@ handleRpc stRef req = do
             , "capabilities" .= JObj
                 [ "tools"     .= JObj []
                 , "resources" .= JObj []
+                , "prompts"   .= JObj []
                 ]
             , "serverInfo" .= JObj
                 [ "name"    .= JStr (cfgServerName cfg)
@@ -153,6 +154,18 @@ handleRpc stRef req = do
                         ]
                     ]
                 ])))
+
+    (Just "prompts/list", Just reqId) ->
+      return (Just (rpcResult reqId (JObj ["prompts" .= promptDefinitions])))
+
+    (Just "prompts/get", Just reqId) ->
+      case jLookupStr "name" params of
+        Nothing -> return (Just (rpcError reqId (-32602) "Missing required parameter: name"))
+        Just nm ->
+          let pArgs = fromMaybe (JObj []) (jLookup "arguments" params)
+          in case getPromptContent nm pArgs of
+               Nothing  -> return (Just (rpcError reqId (-32602) ("Prompt not found: " ++ nm)))
+               Just res -> return (Just (rpcResult reqId res))
 
     (Just "tools/list", Just reqId) ->
       return (Just (rpcResult reqId (JObj ["tools" .= toolDefinitions])))

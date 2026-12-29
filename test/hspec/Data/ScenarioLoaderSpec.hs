@@ -34,9 +34,10 @@ import Data.SpellAliases (loadSpellAliasesFromDir, parseSpellAliasText, scenario
 import Engine.GameAuto
 import Engine.InCastle (inCastle)
 import Engine.Utils (resolveSpellByNameWithPrefix, spellByName)
-import MCP.Json (encodeJson)
-import MCP.Resources (mcpInstructions, readResourceContent, readResourceContentIO, resourceDefinitions)
+import MCP.Json (JValue (..), encodeJson)
+import MCP.Resources (getPromptContent, mcpInstructions, promptDefinitions, readResourceContent, readResourceContentIO, resourceDefinitions)
 import MCP.Serialize (serializeDatabase, serializeMazeInfo)
+import MCP.ToolDefs (toolDefinitions)
 
 spec :: Spec
 spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
@@ -731,6 +732,23 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
           body `shouldContain` "\"roomBattles\""
           body `shouldContain` "\"rooms\""
         other -> expectationFailure ("Unexpected mini-crypt example resource: " ++ show other)
+
+    it "exposes MCP prompts (prompts/list & prompts/get) and tool annotations" $ do
+      let pList = encodeJson promptDefinitions
+          tList = encodeJson toolDefinitions
+      pList `shouldContain` "create_scenario"
+      pList `shouldContain` "design_maze_floor"
+      pList `shouldContain` "playtest_scenario"
+      case getPromptContent "create_scenario" (JObj [("scenarioName", JStr "test_crypt")]) of
+        Just j -> do
+          let s = encodeJson j
+          s `shouldContain` "scenarios/test_crypt/"
+          s `shouldContain` "validate_scenario"
+        Nothing -> expectationFailure "Expected create_scenario prompt"
+      getPromptContent "nonexistent_prompt" (JObj []) `shouldBe` Nothing
+      tList `shouldContain` "\"annotations\":"
+      tList `shouldContain` "\"readOnlyHint\":true"
+      tList `shouldContain` "\"destructiveHint\":true"
 
     it "serializes rooms & roomBattled in get_maze_info and events & traps in inspect_database" $ do
       res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/mini_crypt"

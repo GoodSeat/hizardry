@@ -3,6 +3,8 @@ module MCP.Resources
   , resourceDefinitions
   , readResourceContent
   , readResourceContentIO
+  , promptDefinitions
+  , getPromptContent
   , dungeonDesignGuideText
   , scenarioSpecGuideText
   , eventsAndTrapsGuideText
@@ -254,3 +256,104 @@ loadMiniCryptExampleText = do
       , "Loaded live from `scenarios/mini_crypt/` (continuously verified by `stack test` with 0 warnings)."
       , ""
       ] ++ unlines present
+
+-- ==========================================================================
+-- MCP Prompts (prompts/list, prompts/get)
+-- ==========================================================================
+
+promptArg :: String -> String -> Bool -> JValue
+promptArg nm desc req = JObj
+  [ "name"        .= JStr nm
+  , "description" .= JStr desc
+  , "required"    .= JBool req
+  ]
+
+promptDef :: String -> String -> [JValue] -> JValue
+promptDef nm desc args = JObj
+  [ "name"        .= JStr nm
+  , "description" .= JStr desc
+  , "arguments"   .= JArr args
+  ]
+
+promptDefinitions :: JValue
+promptDefinitions = JArr
+  [ promptDef "create_scenario"
+      "Guided end-to-end workflow to design, validate, and playtest a new external Hizardry scenario."
+      [ promptArg "scenarioName" "Folder name under scenarios/ (e.g. 'crimson_spire')." False
+      , promptArg "theme"        "Optional premise, floor count, or gameplay theme." False
+      ]
+  , promptDef "design_maze_floor"
+      "Guided workflow to design or audit a finite dungeon floor with wall-enclosed rooms, door-adjacent roomBattles, and verified BFS reachability."
+      [ promptArg "scenarioPath" "Target scenario path (e.g. 'scenarios/my_dungeon')." False
+      , promptArg "floorZ"       "Floor index z (0 = B1F, 1 = B2F, ...)." False
+      ]
+  , promptDef "playtest_scenario"
+      "Guided workflow to validate, launch, and playtest a scenario via MCP tools (balance, rooms, chests, and events)."
+      [ promptArg "scenarioPath" "Target scenario path (defaults to scenarios/echoes_of_the_endless)." False
+      , promptArg "seed"         "Optional RNG seed for reproducible playtesting." False
+      ]
+  ]
+
+-- | Build the MCP @prompts/get@ result payload for a named prompt and arguments object.
+getPromptContent :: String -> JValue -> Maybe JValue
+getPromptContent name args = case name of
+  "create_scenario" ->
+    let scName = maybe "my_dungeon" id (jLookupStr "scenarioName" args)
+        thm    = maybe "(ask the user or propose a cohesive Wizardry-style dungeon premise)" id (jLookupStr "theme" args)
+        txt    = unlines
+          [ "Create a new external Hizardry scenario under `scenarios/" ++ scName ++ "/`."
+          , "Theme / brief: " ++ thm
+          , ""
+          , "Follow these steps:"
+          , "1. Read MCP resources `hizardry://docs/dungeon-design`, `hizardry://docs/scenario-spec`, `hizardry://docs/events-and-traps`, and `hizardry://examples/mini-crypt` (or call `get_authoring_guide`)."
+          , "2. Draft `scenario.json`, `races.json`, `jobs.json`, `spells.json`, `items.json`, `enemies.json`, `events.json`, and `mazes/*.json`."
+          , "   - Enclose every treasure-hunting room with walls & doors, put `roomBattles` on the tile immediately inside each door, and group multi-door rooms in `rooms`."
+          , "   - Use `luk` (never `luc`) in all parameters and formulas, and use `Escape` (not `End`) on cancel branches of tile events."
+          , "3. Run `validate_scenario(path: \"scenarios/" ++ scName ++ "\")` until `warningCount == 0`, confirming every finite floor has `unreachableTiles == 0` and `validRoomBattles == roomBattles`."
+          , "4. Launch `start_game(scenarioPath: \"scenarios/" ++ scName ++ "\")` and verify town menus, stairs, events, and at least one room battle / treasure chest."
+          ]
+    in Just $ promptResult "Create a new external Hizardry scenario" txt
+
+  "design_maze_floor" ->
+    let scPath = maybe "scenarios/my_dungeon" id (jLookupStr "scenarioPath" args)
+        fz     = maybe "0" id (jLookupStr "floorZ" args)
+        txt    = unlines
+          [ "Design or review floor `z=" ++ fz ++ "` of `" ++ scPath ++ "`."
+          , ""
+          , "Follow these steps:"
+          , "1. Read `hizardry://docs/dungeon-design` for exact ASCII `lines` <-> `(x, y)` coordinate math and room-battle trigger rules (`B /= Passage`)."
+          , "2. Inspect the current floor layout, events, and room groups (`get_maze_info` or reading the floor JSON & `events.json`)."
+          , "3. Ensure walls enclose every room cleanly, doors serve a clear purpose (room entry, gated vault, shortcut, or one-way), every `roomBattle` sits immediately inside an enterable door, and multi-door rooms are grouped in `rooms`."
+          , "4. Run `validate_scenario(path: \"" ++ scPath ++ "\")` and verify `warningCount == 0`, `unreachableTiles == 0`, and `validRoomBattles == roomBattles` for floor `z=" ++ fz ++ "`."
+          ]
+    in Just $ promptResult "Design and validate a Hizardry maze floor" txt
+
+  "playtest_scenario" ->
+    let scPath = maybe "scenarios/echoes_of_the_endless" id (jLookupStr "scenarioPath" args)
+        mSeed  = jLookupStr "seed" args
+        seedNote = maybe "" (\sd -> " with seed `" ++ sd ++ "`") mSeed
+        txt    = unlines
+          [ "Playtest `" ++ scPath ++ "`" ++ seedNote ++ " using the Hizardry MCP tools."
+          , ""
+          , "Follow these steps:"
+          , "1. Call `validate_scenario(path: \"" ++ scPath ++ "\")` first and report any warnings or floor stats."
+          , "2. Call `start_game(scenarioPath: \"" ++ scPath ++ "\")` and `inspect_database(category: \"summary\")`."
+          , "3. Inspect floors with `get_maze_info`, enter the dungeon (or use `teleport` / `update_character` / `give_item` for targeted level testing), and verify room battles, treasure chests, and key events (`inspect_database(category: \"events\")`)."
+          , "4. Summarize combat pacing, progression clarity, and any issues found."
+          ]
+    in Just $ promptResult "Validate and playtest a Hizardry scenario" txt
+
+  _ -> Nothing
+  where
+    promptResult desc txt = JObj
+      [ "description" .= JStr desc
+      , "messages" .= JArr
+          [ JObj
+              [ "role"    .= JStr "user"
+              , "content" .= JObj
+                  [ "type" .= JStr "text"
+                  , "text" .= JStr txt
+                  ]
+              ]
+          ]
+      ]

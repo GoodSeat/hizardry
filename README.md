@@ -431,15 +431,25 @@ MCP 経由で AI が操作している画面・入力ログ・戦闘メッセー
 - **過去セッション履歴 & 保護**: セッション開始ごとに直前の履歴が `.hizardry-live/sessions/` へ自動アーカイブ（未保護の直近50件を保持）され、プルダウンから過去セッションをいつでも見返せます。重要なセッションは **「☆ 保護」**（および任意ラベル付け）で自動削除・一括削除の対象外にできます。
 - **検索・フィルタ**: 画面テキスト・メッセージ・入力・場所でのキーワード検索と、`戦闘` / `迷宮` / `会話/イベント` / `街` / `入力のみ` のクイックフィルタで目的の場面へ即ジャンプできます。
 
-### 3. 提供ツール・リソース一覧（全 27 ツール ＋ MCP リソース 2 種）
+### 3. 提供ツール・リソース・プロンプト一覧（全 27 ツール ＋ MCP リソース 4 種 ＋ MCP プロンプト 3 種）
 
-MCP `initialize` 時の `instructions` および MCP リソース（`resources/list`・`resources/read`）として、**`hizardry://docs/dungeon-design`**（玄室・扉・トレハン設計ガイド）と **`hizardry://docs/scenario-spec`**（外部シナリオ JSON 仕様）を内蔵配信しているため、リポジトリ外から接続した AI クライアントでも仕様・玄室ルールを直接参照できます（ツール `get_authoring_guide` でも同一内容を取得可能）。
+MCP `initialize` 時の `instructions`、**MCP リソース（`resources/list` / `resources/read`）**、および **MCP プロンプト（`prompts/list` / `prompts/get`）** を内蔵配信しているため、リポジトリ外から接続した AI クライアントでも仕様・実例・作業手順を直接参照できます（ツール `get_authoring_guide` でも同一内容を取得可能）。また、全ツールに MCP `annotations`（`readOnlyHint` / `destructiveHint` 等）を付与しています。
+
+- **MCP リソース（4種）**:
+  - `hizardry://docs/dungeon-design` — 玄室・扉・トレハン設計ガイド & ASCII 座標対応式
+  - `hizardry://docs/scenario-spec` — 外部シナリオ JSON 仕様・数式変数（`luk` 等）・Enum 一覧
+  - `hizardry://docs/events-and-traps` — `events.json` 全イベント/条件 DSL 仕様 & エンジン標準の宝箱の罠一覧
+  - `hizardry://examples/mini-crypt` — テスト検証済み `scenarios/mini_crypt/` の実 JSON 一式（動的読込）
+- **MCP プロンプト（3種）**:
+  - `create_scenario` — 新規外部シナリオの設計〜検証〜試遊ワークフロー
+  - `design_maze_floor` — 有限フロアの玄室・扉・到達性設計ワークフロー
+  - `playtest_scenario` — バリデーション・実機試遊・バランス確認ワークフロー
 
 | カテゴリ | ツール名 | 役割 |
 |---|---|---|
-| **シナリオ制作・管理** | `get_authoring_guide` | 内蔵のシナリオ JSON 仕様・迷宮/玄室設計ガイドを取得（MCP リソースと同内容） |
+| **シナリオ制作・管理** | `get_authoring_guide` | 内蔵のシナリオ JSON 仕様・迷宮/玄室・イベント/罠ガイド・`mini_crypt` 実例を取得（MCP リソースと同内容） |
 | | `list_scenarios` | 利用可能なシナリオ一覧（`scenarios/` 配下のディレクトリ・`.hizpack`）を取得 |
-| | `validate_scenario` | 指定シナリオをディスクから読み込み、構文エラー・ID/式参照漏れ・未到達玄室（warnings）および各階層の扉・玄室サマリを即時検証 |
+| | `validate_scenario` | 指定シナリオをディスクから読み込み、構文エラー・ID/式参照漏れ・ASCII寸法不正・BFS到達不能（階段/イベント/玄室）・未到達玄室および各階層の扉・玄室サマリを即時検証 |
 | | `pack_scenario` | 平文シナリオディレクトリ（JSON・AA・画像・テクスチャ・音声）を難読化 `.hizpack` へ一括梱包 |
 | **セッション・入力** | `start_game` | ゲームをメモリ上で開始／再開（`scenarioPath`, `key` 指定で**ホットリロード・動的切替**、`seed`, `language`, `debugMode`, `autoSkipWait`, `logWaitMode`, `loadFile` 指定可） |
 | | `send_input` | 1キーまたはテキスト入力を送信（`ESC`, `ENTER`, `SPACE`, `CLOCK` 特殊名対応） |
@@ -447,8 +457,8 @@ MCP `initialize` 時の `instructions` および MCP リソース（`resources/l
 | | `advance_clock` | 時間経過 (`Clock`) を明示的に進める |
 | **状態・迷宮・DB 検査** | `get_screen` | 現在のゲーム画面（プレーン UTF-8 テキスト）と構造化 `Event`・`menuOptions` を取得 |
 | | `get_state` | パーティ能力・所持品・呪文・戦闘中の敵・フラグ・商店在庫・図鑑など全 `World` 状態を JSON 取得 |
-| | `get_maze_info` | 指定階層 `z` の ASCII マップ・サイズ（有限 / `"infinite"`）・イベント座標・エンカウント帯・玄室を取得 |
-| | `inspect_database` | シナリオ定義（`summary`, `formulas`, `enemies`, `items`, `spells`, `jobs`, `races`）を照会 |
+| | `get_maze_info` | 指定階層 `z` の ASCII マップ・サイズ（有限 / `"infinite"`）・イベント座標・エンカウント帯・玄室戦闘・玄室グループ（`rooms`）・踏破済み玄室（`roomBattled`）を取得 |
+| | `inspect_database` | シナリオ定義（`summary`, `formulas`, `enemies`, `items`, `spells`, `events`, `traps`, `jobs`, `races`）を照会 |
 | **スナップショット・再現** | `save_snapshot` / `load_snapshot` / `list_snapshots` | 乱数状態とオートマトン継続を含めてメモリ上に瞬間保存・ロールバック（A/B テストに最適） |
 | | `save_to_file` / `load_from_file` | 標準 JSON セーブファイルの書き出し／読み込み |
 | | `get_input_log` / `replay_inputs` | 入力履歴の取得と、同一シードでの決定論的リプレイ（バグ再現・回帰テスト） |
@@ -484,7 +494,7 @@ Copy-Item -Recurse scenarios\mini_crypt scenarios\my_dungeon
 MCP ツール `validate_scenario(path: "scenarios/my_dungeon")`（または CLI コマンド）で整合性を確認します。
 
 ```powershell
-stack exec -- hizardry-exe -- --validate scenarios/my_dungeon
+stack exec hizardry-exe -- --validate scenarios/my_dungeon
 ```
 
 存在しない敵 ID・イベント ID・アイテム ID・呪文 ID の参照があると即座に警告が出ます。`Validation OK (0 warnings).` になるまで AI に修正させます。
@@ -512,7 +522,7 @@ stack exec -- hizardry-exe -- --validate scenarios/my_dungeon
 MCP ツール `pack_scenario(sourceDir: "scenarios/my_dungeon", outputPath: "scenarios/my_dungeon.hizpack")`、または以下の CLI コマンドで書き出します：
 
 ```powershell
-stack exec -- hizardry-exe -- --pack scenarios/my_dungeon my_dungeon.hizpack
+stack exec hizardry-exe -- --pack scenarios/my_dungeon my_dungeon.hizpack
 ```
 
 JSON・AA・画像・迷宮テクスチャ・音声がすべて 1 ファイルの軽量難読化アーカイブ（破損・鍵違い検知チェックサム付き）にまとまります。配布先のプレイヤーは `scenarios/` に `my_dungeon.hizpack` を置くだけで、通常のテキスト閲覧によるネタバレを避けつつそのまま遊べます（暗号学的な強秘匿ではなく、カジュアルなネタバレ防止を目的としています）。
