@@ -222,6 +222,11 @@ stepToNextState allowSkip sess0 g0 prevEv = go 0 sess0 g0 prevEv [] []
                 , sessExited       = True
                 }
           in return (sess', reverse (serializeEvent Exit : acc), reverse snaps)
+        RequestAiNpc _ ->
+          -- Headless MCP automation defaults to deterministic classic fallback
+          let aiInp = AiReply emptyAiFallbackResponse
+              sessLogged = sess { sessWorld = appendDebugMessage "AiReply(fallback)" w' }
+          in go (steps + 1) sessLogged (nextFn aiInp) e0 (serializeEvent e1 : acc) snaps
         _ -> do
           let (wn, slots', emsg, loaded) = case e1 of
                 SaveGame slot _ ->
@@ -552,4 +557,5 @@ inputToStr (Key "\ESC") = "ESC"
 inputToStr (Key "\n")   = "ENTER"
 inputToStr (Key " ")    = "SPACE"
 inputToStr (Key s)      = s
+inputToStr (AiReply r)  = "AI_REPLY:" ++ aipReply r
 

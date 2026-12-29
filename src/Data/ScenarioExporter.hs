@@ -654,6 +654,28 @@ encodeGameEvent (GE.ApplySpellEffect tgt eff) = Aeson.object
   [ "kind" .= ("ApplySpellEffect" :: String), "target" .= show tgt, "effect" .= encodeSpellEffect eff ]
 encodeGameEvent (GE.LocateInMaze nt pr) = Aeson.object
   [ "kind" .= ("LocateInMaze" :: String), "noTargetMsg" .= encodeLang nt, "promptMsg" .= encodeLang pr ]
+encodeGameEvent (GE.AiTalk prof fb) = Aeson.object
+  [ "kind"     .= ("AiTalk" :: String)
+  , "profile"  .= Aeson.object
+      ([ "id"           .= GE.anpId prof
+       , "name"         .= encodeLang (GE.anpName prof)
+       , "prompt"       .= encodeLang (GE.anpPrompt prof)
+       , "persona"      .= encodeLang (GE.anpPersona prof)
+       , "background"   .= encodeLang (GE.anpBackground prof)
+       , "forbidden"    .= encodeLang (GE.anpForbidden prof)
+       , "contextRules" .= [ Aeson.object ["when" .= encodeCondition (GE.acrCondition r), "fact" .= encodeLang (GE.acrFact r)]
+                           | r <- GE.anpContextRules prof ]
+       , "actions"      .= [ Aeson.object
+                               ([ "id" .= GE.aasId sp
+                                , "description" .= encodeLang (GE.aasDescription sp)
+                                , "event" .= encodeGameEvent (GE.aasEvent sp)
+                                ] ++ maybe [] (\c -> ["guard" .= encodeCondition c]) (GE.aasGuard sp))
+                           | sp <- GE.anpActions prof ]
+       ]
+       ++ picPair (GE.anpPic prof)
+       ++ maybe [] (\gid -> ["returnEventId" .= mazeEventID gid]) (GE.anpReturnEvent prof))
+  , "fallback" .= encodeGameEvent fb
+  ]
 encodeGameEvent (GE.Reference eid) = Aeson.object
   [ "kind" .= ("Reference" :: String), "eventId" .= mazeEventID eid ]
 encodeGameEvent GE.End    = Aeson.object ["kind" .= ("End" :: String)]

@@ -5,6 +5,8 @@ module MCP.Serialize
   , renderEventText
   , renderEventTextAndStyle
   , serializeInputType
+  , serializeAiNpcRequest
+  , parseAiNpcResponseJson
   , serializeEvent
   , serializePlace
   , serializeCharacter
@@ -136,6 +138,38 @@ serializeDisplay d = jObjClean
   , ("menuOptions", if null (menuOptions d) then Nothing else Just (JArr (map serializeMenuOption (menuOptions d))))
   ]
 
+serializeAiNpcRequest :: AiNpcRequest -> JValue
+serializeAiNpcRequest req = JObj
+  [ "npcId"         .= JStr (airNpcId req)
+  , "npcName"       .= JStr (airNpcName req)
+  , "persona"       .= JStr (airPersona req)
+  , "background"    .= JStr (airBackground req)
+  , "forbidden"     .= JStr (airForbidden req)
+  , "worldFacts"    .= jStrList (airWorldFacts req)
+  , "memorySummary" .= JStr (airMemorySummary req)
+  , "recentTurns"   .= JArr [ JObj ["player" .= JStr p, "npc" .= JStr n] | (p, n) <- airRecentTurns req ]
+  , "actions"       .= JArr [ JObj ["id" .= JStr aid, "description" .= JStr desc] | (aid, desc) <- airActions req ]
+  , "language"      .= JStr (airLanguage req)
+  , "playerText"    .= JStr (airPlayerText req)
+  ]
+
+parseAiNpcResponseJson :: JValue -> AiNpcResponse
+parseAiNpcResponseJson jv =
+  let rep   = fromMaybe "" (jLookupStr "reply" jv)
+      mAct  = case jLookupStr "action" jv of
+                Just s | not (null s) && s /= "null" -> Just s
+                _                                    -> Nothing
+      note  = fromMaybe "" (jLookupStr "memoryNote" jv)
+      endC  = fromMaybe False (jLookupBool "endConversation" jv)
+      fb    = fromMaybe False (jLookupBool "fallback" jv)
+  in AiNpcResponse
+       { aipReply           = rep
+       , aipAction          = mAct
+       , aipMemoryNote      = note
+       , aipEndConversation = endC
+       , aipFallback        = fb
+       }
+
 serializeEvent :: Event -> JValue
 serializeEvent ev = case ev of
   None -> JObj
@@ -154,6 +188,12 @@ serializeEvent ev = case ev of
   LoadGame slot -> JObj
     [ "type" .= JStr "LoadGame"
     , "slot" .= jIntVal slot
+    , "inputType" .= serializeInputType (nextInputType ev)
+    ]
+  RequestAiNpc req -> JObj
+    [ "type" .= JStr "RequestAiNpc"
+    , "npcId" .= JStr (airNpcId req)
+    , "npcName" .= JStr (airNpcName req)
     , "inputType" .= serializeInputType (nextInputType ev)
     ]
   General d -> JObj
@@ -745,6 +785,7 @@ eventKindName ev = case ev of
   GE.AsSpell _          -> "AsSpell"
   GE.ApplySpellEffect _ _ -> "ApplySpellEffect"
   GE.LocateInMaze _ _   -> "LocateInMaze"
+  GE.AiTalk _ _         -> "AiTalk"
   GE.Reference _        -> "Reference"
   GE.End                -> "End"
   GE.Escape             -> "Escape"
@@ -842,6 +883,14 @@ serializeGameEventDef w ev =
     GE.AsSpell sid          -> JObj ["kind" .= JStr "AsSpell", "spellId" .= jIntVal (spellId sid)]
     GE.ApplySpellEffect t e -> JObj ["kind" .= JStr "ApplySpellEffect", "target" .= JStr (show t), "effect" .= JStr (show e)]
     GE.LocateInMaze m1 m2   -> JObj ["kind" .= JStr "LocateInMaze", "noTargetMsg" .= JStr (langText w m1), "promptMsg" .= JStr (langText w m2)]
+    GE.AiTalk prof fb       -> JObj
+      [ "kind" .= JStr "AiTalk"
+      , "npcId" .= JStr (GE.anpId prof)
+      , "npcName" .= JStr (langText w (GE.anpName prof))
+      , "actions" .= jStrList (map GE.aasId (GE.anpActions prof))
+      , "returnEventId" .= jMaybe (jIntVal . mazeEventID) (GE.anpReturnEvent prof)
+      , "fallbackKind" .= JStr (eventKindName fb)
+      ]
     GE.Reference gid        -> JObj ["kind" .= JStr "Reference", "eventId" .= jIntVal (mazeEventID gid)]
     GE.End                  -> JObj ["kind" .= JStr "End"]
     GE.Escape               -> JObj ["kind" .= JStr "Escape"]

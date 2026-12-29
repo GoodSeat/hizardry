@@ -289,6 +289,7 @@ addEff f g = GameAuto $ do
 --
 type DisplayIO = Event -> World -> IO ()
 type InputIO   = InputType -> IO Input
+type AiResponder = AiNpcRequest -> IO AiNpcResponse
 
 type UpdateBackUpList = Scenario -> IO [String]
 type SavingGame  = Int    -- ^ slot id
@@ -311,6 +312,19 @@ runGame :: DisplayIO    -- ^ renderer of game.
         -> IO World
 runGame = runGameE None
 
+runGameWithAi :: AiResponder
+              -> (Input -> IO ()) -- ^ hook invoked whenever an auto-generated AiReply is fed
+              -> DisplayIO
+              -> InputIO
+              -> UpdateBackUpList
+              -> SavingGame
+              -> LoadingGame
+              -> Scenario
+              -> World
+              -> GameMachine
+              -> IO World
+runGameWithAi aiResp onAiInput = runGameEWithRecAi aiResp onAiInput Nothing None
+
 runGameE :: Event        -- ^ initial event.
          -> DisplayIO    -- ^ renderer of game.
          -> InputIO      -- ^ input command.
@@ -321,7 +335,7 @@ runGameE :: Event        -- ^ initial event.
          -> World        -- ^ current environment.
          -> GameMachine  -- ^ target GameMachine.
          -> IO World
-runGameE ei render cmd updateBackupList saving loading s = runGameEWithRec Nothing ei render cmd updateBackupList saving loading s
+runGameE = runGameEWithRecAi (const (return emptyAiFallbackResponse)) (const (return ())) Nothing
 
 runGameEWithRec :: Maybe RecoveryState
                 -> Event        -- ^ initial event.
@@ -334,7 +348,22 @@ runGameEWithRec :: Maybe RecoveryState
                 -> World        -- ^ current environment.
                 -> GameMachine  -- ^ target GameMachine.
                 -> IO World
-runGameEWithRec initRec ei render cmd updateBackupList saving loading s = runGame' True initRec ei
+runGameEWithRec = runGameEWithRecAi (const (return emptyAiFallbackResponse)) (const (return ()))
+
+runGameEWithRecAi :: AiResponder
+                  -> (Input -> IO ())
+                  -> Maybe RecoveryState
+                  -> Event        -- ^ initial event.
+                  -> DisplayIO    -- ^ renderer of game.
+                  -> InputIO      -- ^ input command.
+                  -> UpdateBackUpList
+                  -> SavingGame
+                  -> LoadingGame
+                  -> Scenario     -- ^ game scenario.
+                  -> World        -- ^ current environment.
+                  -> GameMachine  -- ^ target GameMachine.
+                  -> IO World
+runGameEWithRecAi aiResp onAiInput initRec ei render cmd updateBackupList saving loading s = runGame' True initRec ei
   where
     runGame' loadBackupList mRec e0 w g = do
         wp <- if not loadBackupList then return w else do
@@ -343,6 +372,13 @@ runGameEWithRec initRec ei render cmd updateBackupList saving loading s = runGam
         let (e1, w', next', didErr) = stepGameRecover s wp g mRec
         case e1 of
           Exit -> return w'
+          RequestAiNpc req -> do
+            render (RequestAiNpc req) w'
+            resp <- aiResp req
+            let aiInp = AiReply resp
+            onAiInput aiInp
+            let w'' = appendDebugMessage (show aiInp) w'
+            runGame' False mRec e0 w'' (next' aiInp)
           _ -> do
             let isENG = language (worldOption w') == ENG
             (wn, emsg, loaded) <- case e1 of
@@ -386,10 +422,24 @@ loadGame :: [Input]
          -> World       -- ^ initial environment.
          -> GameMachine -- ^ initial GameMachine.
          -> IO World
-loadGame = loadGameE None Nothing
+loadGame = loadGameWithAi (const (return emptyAiFallbackResponse)) (const (return ()))
+
+loadGameWithAi :: AiResponder
+               -> (Input -> IO ())
+               -> [Input]
+               -> DisplayIO
+               -> InputIO
+               -> UpdateBackUpList
+               -> SavingGame
+               -> LoadingGame
+               -> Scenario
+               -> World
+               -> GameMachine
+               -> IO World
+loadGameWithAi aiResp onAiInput = loadGameE None Nothing
   where
     loadGameE e0 mRec [] render cmd update saving loading s w g =
-        runGameEWithRec mRec e0 render cmd update saving loading s w g
+        runGameEWithRecAi aiResp onAiInput mRec e0 render cmd update saving loading s w g
     loadGameE e0 mRec (i:is) render cmd update saving loading s w g = do
         let (e1, w', next', didErr) = stepGameRecover s w g mRec
             eu = case e1 of Resume f -> f e0; _ -> e1
@@ -410,11 +460,12 @@ data RecoveryState = RecoveryState
 -- | Whether an Event waits for user interaction (and is therefore a safe
 --   checkpoint to roll back to on a later runtime error).
 isInteractiveEvent :: Event -> Bool
-isInteractiveEvent Exit           = False
-isInteractiveEvent (SaveGame _ _) = False
-isInteractiveEvent (LoadGame _)   = False
-isInteractiveEvent None           = False
-isInteractiveEvent e              = case nextInputType e of
+isInteractiveEvent Exit             = False
+isInteractiveEvent (SaveGame _ _)   = False
+isInteractiveEvent (LoadGame _)     = False
+isInteractiveEvent (RequestAiNpc _) = False
+isInteractiveEvent None             = False
+isInteractiveEvent e                = case nextInputType e of
   WaitClock _ -> False
   _           -> True
 
@@ -474,9 +525,10 @@ nextInputType e = case e of
       | isJust (waitTime d) -> WaitClock $ fromJust (waitTime d)
       | needPhrase d        -> SequenceKey
       | otherwise           -> SingleKey
-    SaveGame _ _  -> WaitClock 1
-    LoadGame _    -> WaitClock 1
-    _             -> SingleKey
+    SaveGame _ _   -> WaitClock 1
+    LoadGame _     -> WaitClock 1
+    RequestAiNpc _ -> WaitClock 1
+    _              -> SingleKey
 
 -- ==========================================================================
 

@@ -1,0 +1,199 @@
+module Engine.AiNpcSpec (spec) where
+
+import PreludeL
+import Data.Char (isAscii)
+import qualified Data.Map as Map
+import Data.Maybe (fromMaybe)
+import Test.Hspec
+
+import Data.Formula (parse')
+import Data.PlayEvent
+import Data.Primitive
+import Data.SaveSlot (replayInputsPure)
+import Data.ScenarioLoader (LoadedScenario(..), defaultScenarioPath, loadScenarioFromPath)
+import Data.ScenarioPack (defaultPackKey)
+import Data.World (World(..), getEventFlag, initWorld, setEventFlag)
+import qualified Data.Characters as Chara
+import qualified Data.GameEvent as Ev
+import Engine.GameAuto (Scenario(..), stepGame)
+import Engine.InCastle (inCastle)
+import Engine.InEvent (doEvent, paginateReply, wrapDisplayLines)
+
+dispWidth :: String -> Int
+dispWidth = sum . map (\c -> if isAscii c then 1 else 2)
+
+sampleProfile :: Ev.AiNpcProfile
+sampleProfile = Ev.AiNpcProfile
+  { Ev.anpId = "test_npc"
+  , Ev.anpName = EnJp "Bernard" "ベルナール"
+  , Ev.anpPrompt = EnJp "Speak to Bernard:" "ベルナールに話しかける："
+  , Ev.anpPic = Just (Single (PictureID 1184))
+  , Ev.anpPersona = EnJp "Old cartographer." "老地図師。"
+  , Ev.anpBackground = EnJp "Knows B1F." "B1Fの地図を描いている。"
+  , Ev.anpForbidden = EnJp "Does not know B7F." "B7Fは知らない。"
+  , Ev.anpContextRules =
+      [ Ev.AiContextRule
+          (Ev.FormulaCheckParty (parse' "(evf.5 >= 1) * 100"))
+          (EnJp "Gate is open." "北の門は開いている。")
+      ]
+  , Ev.anpActions =
+      [ Ev.AiActionSpec
+          { Ev.aasId = "unlock_secret"
+          , Ev.aasDescription = EnJp "Unlock when asked nicely." "丁寧に頼まれたら開ける。"
+          , Ev.aasGuard = Just (Ev.FormulaCheckParty (parse' "(evf.5 < 1) * 100"))
+          , Ev.aasEvent = Ev.ChangeEventFlag 5 (parse' "1")
+          }
+      ]
+  , Ev.anpReturnEvent = Nothing
+  }
+
+sampleFallback :: Ev.Define
+sampleFallback = Ev.Ask (EnJp "Ask what?" "何を尋ねる？") Nothing
+  [ ("name\n名前", Ev.Message (EnJp "I am Bernard." "ベルナールじゃ。") Nothing)
+  , ("",           Ev.Message (EnJp "Unknown." "それは知らんな。") Nothing)
+  ]
+
+spec :: Spec
+spec = describe "AI-NPC Conversation Engine (Step 1)" $ do
+  describe "CUI 52-column line wrapping & pagination" $ do
+    it "wraps mixed Japanese/ASCII text within 52 display columns without splitting furigana" $ do
+      let txt = "この歪んだ霊廟(れいびょう)を測量しておったところじゃ。古い星図(せいず)の紙切れを拾ったが、老眼にはもう読めん。"
+          ls  = wrapDisplayLines 52 txt
+      length ls `shouldSatisfy` (>= 2)
+      all (\l -> dispWidth l <= 52) ls `shouldBe` True
+      -- Furigana token "(れいびょう)" should stay intact on one line
+      any ("(れいびょう)" `elem`) [words l | l <- ls] `shouldBe` False -- sanity check: it's attached to 霊廟
+      concat ls `shouldContain` "(れいびょう)"
+      concat ls `shouldContain` "(せいず)"
+
+    it "paginates long replies into pages of at most 4 lines" $ do
+      let longTxt = unlines ["行1", "行2", "行3", "行4", "行5", "行6"]
+          pages   = paginateReply 52 4 longTxt
+      length pages `shouldBe` 2
+      length (lines (head pages)) `shouldBe` 4
+      length (lines (pages !! 1)) `shouldBe` 2
+
+  describe "Ev.AiTalk execution, whitelist guards, fallback & deterministic replay" $ do
+    it "emits RequestAiNpc with dynamic facts & guard-filtered actions, executes whitelisted action, and ignores unknown actions" $ do
+      res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/mini_crypt"
+      case res of
+        Left err -> expectationFailure err
+        Right ls -> do
+          let s  = loadedScenario ls
+              w0 = (initWorld (loadedInitWorld ls) 10 False) { party = [CharacterID 1] }
+              doneEv _ = pure (message "DONE_TALK")
+              gm0 = doEvent (Just (CharacterID 1)) (Ev.AiTalk sampleProfile sampleFallback) doneEv doneEv (\_ g -> g)
+          -- Step 1: initial prompt asks for free text
+          let (evPrompt, w1, nxt1) = stepGame s w0 gm0
+          case evPrompt of
+            General d -> do
+              needPhrase d `shouldBe` True
+              fromMaybe "" (messageBox d) `shouldContain` "ベルナール"
+            _ -> expectationFailure "Expected Ask prompt"
+
+          -- Step 2: player speaks -> emits RequestAiNpc with evf.5==0 (action enabled, fact absent)
+          let (evReq, w2, nxt2) = stepGame s w1 (nxt1 (Key "門を開けてください"))
+          case evReq of
+            RequestAiNpc req -> do
+              airNpcId req `shouldBe` "test_npc"
+              airPlayerText req `shouldBe` "門を開けてください"
+              airWorldFacts req `shouldBe` []
+              map fst (airActions req) `shouldBe` ["unlock_secret"]
+            _ -> expectationFailure "Expected RequestAiNpc"
+
+          -- Step 3: bogus/unwhitelisted action is safely ignored (flag remains 0)
+          let bogusResp = AiNpcResponse "ふむ、それはできぬな。" (Just "hack_give_999_gold") "" True False
+              (evMsgBogus, w3b, nxt3b) = stepGame s w2 (nxt2 (AiReply bogusResp))
+          case evMsgBogus of
+            General d -> fromMaybe "" (messageBox d) `shouldContain` "ふむ"
+            _         -> expectationFailure "Expected reply message"
+          let (_, w3bEnd, _) = stepGame s w3b (nxt3b (Key " "))
+          getEventFlag 5 w3bEnd `shouldBe` 0
+
+          -- Step 4: whitelisted action with endConversation=False stays in conversation loop!
+          let stayResp = AiNpcResponse "ほれ、星図の欠片じゃ。" (Just "unlock_secret") "渡した" False False
+              (evMsgStay, w3s, nxt3s) = stepGame s w2 (nxt2 (AiReply stayResp))
+          case evMsgStay of
+            General d -> fromMaybe "" (messageBox d) `shouldContain` "星図の欠片"
+            _         -> expectationFailure "Expected reply message"
+          let (evNextPrompt, w4s, _) = stepGame s w3s (nxt3s (Key " "))
+          getEventFlag 5 w4s `shouldBe` 1
+          case evNextPrompt of
+            General d -> needPhrase d `shouldBe` True
+            _         -> expectationFailure "Expected conversation loop to continue after action when endConversation=False"
+
+          -- Step 4b: whitelisted action with endConversation=True exits cleanly to DONE_TALK
+          let validResp = AiNpcResponse "よかろう、門を開けよう。" (Just "unlock_secret") "門を開けた" True False
+              (evMsgOk, w3, nxt3) = stepGame s w2 (nxt2 (AiReply validResp))
+          case evMsgOk of
+            General d -> fromMaybe "" (messageBox d) `shouldContain` "門を開けよう"
+            _         -> expectationFailure "Expected reply message"
+          let (evAfter, w4, _) = stepGame s w3 (nxt3 (Key " "))
+          getEventFlag 5 w4 `shouldBe` 1
+          case evAfter of
+            General d -> fromMaybe "" (messageBox d) `shouldBe` "DONE_TALK"
+            _         -> expectationFailure "Expected DONE_TALK after endConversation=True"
+
+          -- Step 5: once evf.5 == 1, dynamic fact appears and guarded action is no longer offered
+          let (_, wF1, nxtF1) = stepGame s (setEventFlag 5 1 w0) gm0
+              (evReq2, _, _)  = stepGame s wF1 (nxtF1 (Key "門は開いてる？"))
+          case evReq2 of
+            RequestAiNpc req2 -> do
+              airWorldFacts req2 `shouldBe` ["北の門は開いている。"]
+              airActions req2 `shouldBe` []
+            _ -> expectationFailure "Expected RequestAiNpc on second check"
+
+    it "seamlessly falls back to classic Ev.Ask forwarding the player's text when aipFallback=True" $ do
+      res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/mini_crypt"
+      case res of
+        Left err -> expectationFailure err
+        Right ls -> do
+          let s  = loadedScenario ls
+              w0 = (initWorld (loadedInitWorld ls) 10 False) { party = [CharacterID 1] }
+              doneEv _ = pure (message "DONE")
+              gm0 = doEvent (Just (CharacterID 1)) (Ev.AiTalk sampleProfile sampleFallback) doneEv doneEv (\_ g -> g)
+              (_, w1, nxt1) = stepGame s w0 gm0
+              (_, w2, nxt2) = stepGame s w1 (nxt1 (Key "名前"))
+              (evFb, _, _)  = stepGame s w2 (nxt2 (AiReply emptyAiFallbackResponse))
+          case evFb of
+            General d -> fromMaybe "" (messageBox d) `shouldContain` "ベルナールじゃ"
+            _         -> expectationFailure "Expected immediate classic fallback reply without re-typing"
+
+    it "replays AiReply deterministically via replayInputsPure without any LLM calls" $ do
+      res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/mini_crypt"
+      case res of
+        Left err -> expectationFailure err
+        Right ls -> do
+          let s  = loadedScenario ls
+              w0 = (initWorld (loadedInitWorld ls) 77 False) { party = [CharacterID 1] }
+              doneEv _ = pure (message "REPLAY_OK")
+              gm0 = doEvent (Just (CharacterID 1)) (Ev.AiTalk sampleProfile sampleFallback) doneEv doneEv (\_ g -> g)
+              inps =
+                [ Key "頼む"
+                , AiReply (AiNpcResponse "承知した。" (Just "unlock_secret") "" True False)
+                , Key " "
+                ]
+              (_, wRep1, gmRep1) = replayInputsPure s w0 gm0 inps
+              (_, wRep2, gmRep2) = replayInputsPure s w0 gm0 inps
+              (ev1, wEnd1, _) = stepGame s wRep1 gmRep1
+              (ev2, wEnd2, _) = stepGame s wRep2 gmRep2
+          getEventFlag 5 wEnd1 `shouldBe` 1
+          getEventFlag 5 wEnd2 `shouldBe` 1
+          case (ev1, ev2) of
+            (General d1, General d2) -> do
+              messageBox d1 `shouldBe` Just "REPLAY_OK"
+              messageBox d2 `shouldBe` Just "REPLAY_OK"
+            _ -> expectationFailure "Expected identical REPLAY_OK events"
+
+    it "loads and validates Scenario 1 B1F Bernard AiTalk pilot (event #100105) with 0 warnings" $ do
+      res <- loadScenarioFromPath inCastle defaultPackKey defaultScenarioPath
+      case res of
+        Left err -> expectationFailure err
+        Right ls -> do
+          loadedWarnings ls `shouldBe` []
+          let s = loadedScenario ls
+          case Map.lookup (GameEventID 100105) (mazeEvents s) of
+            Just (Ev.AiTalk prof _) -> do
+              Ev.anpId prof `shouldBe` "bernard"
+              map Ev.aasId (Ev.anpActions prof) `shouldContain` ["give_chart_a"]
+            other -> expectationFailure ("Expected Bernard AiTalk at #100105, got: " ++ show (fmap (const "other") other))

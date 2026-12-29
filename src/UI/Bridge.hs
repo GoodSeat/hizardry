@@ -98,7 +98,9 @@ import MCP.Json
 import MCP.Serialize
   ( craphicToText
   , langText
+  , parseAiNpcResponseJson
   , renderEventTextAndStyle
+  , serializeAiNpcRequest
   , serializeCharacter
   , serializeEvent
   , serializePlace
@@ -462,6 +464,17 @@ handleRpc cfg sessRef req = do
             frame <- serializeUiFrame cfg sess'
             return (rpcOk reqId frame)
 
+    "ui/ai_reply" -> do
+      mSess <- readIORef sessRef
+      case mSess of
+        Nothing -> return (rpcErr reqId (-32000) "Session not initialized. Call ui/init first.")
+        Just sess -> do
+          let resp = parseAiNpcResponseJson params
+          sess' <- stepBridgeInput cfg sess (AiReply resp)
+          writeIORef sessRef (Just sess')
+          frame <- serializeUiFrame cfg sess'
+          return (rpcOk reqId frame)
+
     "ui/state" -> do
       mSess <- readIORef sessRef
       case mSess of
@@ -641,7 +654,11 @@ serializeUiFrame cfg sess = do
       mEventPic   = case ev of
         General d        -> picture d
         ShowStatus _ _ d -> picture d
+        RequestAiNpc req -> airPic req
         _                -> Nothing
+      aiRequestJ  = case ev of
+        RequestAiNpc req -> serializeAiNpcRequest req
+        _                -> JNull
       picAscii    = renderPicAscii picFn mEventPic
       statusJ     = case ev of
         ShowStatus cid his _ ->
@@ -684,6 +701,7 @@ serializeUiFrame cfg sess = do
         , "cuiOnly"     .= JBool (supportedUIModes caps == [UICui])
         ]
     , "event"            .= serializeEvent ev
+    , "aiRequest"        .= aiRequestJ
     , "pictureAscii"     .= jMaybe JStr picAscii
     , "pictureImagePath" .= jMaybe JStr picImagePath
     , "cuiScreen"        .= JStr cuiScreen

@@ -617,6 +617,17 @@ validateScenarioData s iw = concat
             [ ctx ++ " Reference points to missing GameEventID #" ++ show (mazeEventID refGid)
             | not (Map.member refGid (mazeEvents s))
             ]
+          GE.AiTalk prof fb         ->
+            [ ctx ++ " AiTalk returnEventId points to missing GameEventID #" ++ show (mazeEventID refGid)
+            | Just refGid <- [GE.anpReturnEvent prof]
+            , not (Map.member refGid (mazeEvents s))
+            ]
+            ++ concatMap (checkCond (ctx ++ " AiTalk.contextRule") . GE.acrCondition) (GE.anpContextRules prof)
+            ++ concatMap (\sp ->
+                 maybe [] (checkCond (ctx ++ " AiTalk.action." ++ GE.aasId sp)) (GE.aasGuard sp)
+                 ++ checkEv (ctx ++ " AiTalk.action." ++ GE.aasId sp) (GE.aasEvent sp)
+               ) (GE.anpActions prof)
+            ++ checkEv (ctx ++ " AiTalk.fallback") fb
           GE.Events subs            -> concatMap (checkEv ctx) subs
           _                         -> []
     in concat
@@ -1639,6 +1650,7 @@ parseGameEvent = Aeson.withObject "GameEvent" $ \o -> do
       eff  <- o .: "effect" >>= parseSpellEffect
       pure (GE.ApplySpellEffect tgt eff)
     "LocateInMaze"    -> GE.LocateInMaze <$> (o .: "noTargetMsg" >>= parseLang) <*> (o .: "promptMsg" >>= parseLang)
+    "AiTalk"          -> GE.AiTalk <$> (o .: "profile" >>= parseAiNpcProfile) <*> (o .: "fallback" >>= parseGameEvent)
     "Reference"       -> GE.Reference . GameEventID <$> (o .: "eventId")
     "Events"          -> GE.Events <$> (o .: "steps" >>= mapM parseGameEvent)
     "End"             -> pure GE.End
@@ -1653,6 +1665,26 @@ parseGameEvent = Aeson.withObject "GameEvent" $ \o -> do
       (,) <$> (co .: "label" >>= parseLang) <*> (co .: "event" >>= parseGameEvent)
     parseSwitchCase = Aeson.withObject "SwitchCase" $ \co ->
       (,) <$> (co .: "when" >>= parseCondition) <*> (co .: "event" >>= parseGameEvent)
+    parseAiContextRule = Aeson.withObject "AiContextRule" $ \ro ->
+      GE.AiContextRule <$> (ro .: "when" >>= parseCondition) <*> (ro .: "fact" >>= parseLang)
+    parseAiActionSpec = Aeson.withObject "AiActionSpec" $ \ao ->
+      GE.AiActionSpec
+        <$> (ao .: "id")
+        <*> (ao .: "description" >>= parseLang)
+        <*> (ao .:? "guard" >>= mapM parseCondition)
+        <*> (ao .: "event" >>= parseGameEvent)
+    parseAiNpcProfile = Aeson.withObject "AiNpcProfile" $ \po ->
+      GE.AiNpcProfile
+        <$> (po .: "id")
+        <*> (po .: "name" >>= parseLang)
+        <*> (po .:? "prompt" >>= maybe (pure (EnJp "Speak to them:" "話しかける：")) parseLang)
+        <*> (po .:? "pic" >>= mapM parsePictureInf)
+        <*> (po .: "persona" >>= parseLang)
+        <*> (po .:? "background" >>= maybe (pure (EnJp "" "")) parseLang)
+        <*> (po .:? "forbidden"  >>= maybe (pure (EnJp "" "")) parseLang)
+        <*> (po .:? "contextRules" .!= [] >>= mapM parseAiContextRule)
+        <*> (po .:? "actions"      .!= [] >>= mapM parseAiActionSpec)
+        <*> (fmap GameEventID <$> (po .:? "returnEventId"))
     parseSpellKind "M" = pure Spell.M
     parseSpellKind "P" = pure Spell.P
     parseSpellKind s   = fail ("Unknown Spell.Kind: " ++ s)

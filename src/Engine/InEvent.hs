@@ -1,13 +1,15 @@
 module Engine.InEvent (
     doEvent, doEventMaybeEncountEnemy, doEventInBattle
+  , wrapDisplayLines, paginateReply
 ) where
 
 import PreludeL
 import Control.Monad (when, filterM, foldM_, forM)
 import Control.Monad.State (modify, gets, forM_)
 import Control.Monad.Reader (asks)
+import Data.Char (isAscii, isSpace)
 import Data.Function ((&))
-import Data.List (sort, find, deleteBy)
+import Data.List (sort, find, deleteBy, intercalate)
 import Data.Maybe (fromMaybe)
 import qualified Data.Map as Map
 
@@ -357,6 +359,77 @@ doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle dismissBa
         in spelling sdef (next isHidden)
     doEvent' (Ev.LocateInMaze noTargetMsg promptMsg) next = locateInMazePage 0 noTargetMsg promptMsg (next False)
 
+    doEvent' (Ev.AiTalk prof fallbackEv) next = GameAuto $ do
+        promptTxt <- switchL (Ev.anpPrompt prof)
+        let exitToReturn = case Ev.anpReturnEvent prof of
+              Just gid -> doEvent' (Ev.Reference gid) next
+              Nothing  -> next False
+            trim s = reverse . dropWhile isSpace . reverse . dropWhile isSpace $ s
+            onPlayerInput (Key raw)
+              | raw == "\ESC" || raw == "\n" || null (trim raw) = exitToReturn
+              | otherwise = buildAndRequestAi (trim raw)
+            onPlayerInput _ = exitToReturn
+            buildAndRequestAi playerTxt = GameAuto $ do
+              w <- world
+              npcNm <- switchL (Ev.anpName prof)
+              persona <- switchL (Ev.anpPersona prof)
+              bg <- switchL (Ev.anpBackground prof)
+              forb <- switchL (Ev.anpForbidden prof)
+              matchedRules <- filterM (matchCondition cidRep . Ev.acrCondition) (Ev.anpContextRules prof)
+              facts <- mapM (switchL . Ev.acrFact) matchedRules
+              activeSpecs <- filterM (\sp -> case Ev.aasGuard sp of
+                  Nothing   -> return True
+                  Just cond -> matchCondition cidRep cond) (Ev.anpActions prof)
+              actionPairs <- forM activeSpecs $ \sp -> do
+                desc <- switchL (Ev.aasDescription sp)
+                return (Ev.aasId sp, desc)
+              let langStr = case language (worldOption w) of
+                              ENG -> "ENG"
+                              JPN -> "JPN"
+                  req = AiNpcRequest
+                    { airNpcId         = Ev.anpId prof
+                    , airNpcName       = npcNm
+                    , airPersona       = persona
+                    , airBackground    = bg
+                    , airForbidden     = forb
+                    , airWorldFacts    = facts
+                    , airMemorySummary = ""
+                    , airRecentTurns   = []
+                    , airActions       = actionPairs
+                    , airLanguage      = langStr
+                    , airPlayerText    = playerTxt
+                    , airPic           = Ev.anpPic prof
+                    }
+              return (RequestAiNpc req, handleAiReply playerTxt)
+            handleAiReply playerTxt (AiReply resp)
+              | aipFallback resp = GameAuto $ do
+                  (fbEv, fbNext) <- run (doEvent' fallbackEv next)
+                  case fbEv of
+                    General d | needPhrase d -> run (fbNext (Key playerTxt))
+                    _                        -> return (fbEv, fbNext)
+              | otherwise = GameAuto $ do
+                  let pages = paginateReply 52 4 (aipReply resp)
+                      msgEvents = [ messagePic pg (Ev.anpPic prof) | pg <- pages ]
+                      afterDialogue = if aipEndConversation resp
+                                        then exitToReturn
+                                        else doEvent' (Ev.AiTalk prof fallbackEv) next
+                  -- Defense-in-depth: re-verify action ID & guard condition inside Haskell
+                  mValidAction <- case aipAction resp of
+                    Nothing -> return Nothing
+                    Just aid -> case find ((== aid) . Ev.aasId) (Ev.anpActions prof) of
+                      Nothing -> return Nothing
+                      Just spec -> do
+                        ok <- case Ev.aasGuard spec of
+                          Nothing   -> return True
+                          Just cond -> matchCondition cidRep cond
+                        return $ if ok then Just (Ev.aasEvent spec) else Nothing
+                  let afterPages = case mValidAction of
+                        Nothing  -> afterDialogue
+                        Just evA -> doEventInner False cidRep evA (const afterDialogue) (const afterDialogue) spelling toBattle dismissBattle
+                  run $ if null msgEvents then afterPages else events msgEvents afterPages
+            handleAiReply _ _ = doEvent' fallbackEv next
+        return (ask promptTxt (Ev.anpPic prof), onPlayerInput)
+
     doEvent' (Ev.Reference eid) next = GameAuto $ do
         evDB  <- asks mazeEvents
         case Map.lookup eid evDB of Nothing   -> run $ next isHidden
@@ -525,3 +598,94 @@ locateInMazePage page noTargetMsg promptMsg next = GameAuto $ do
         | dy > 0 && dx < 0    = ("northwest", "北西")
         | dy < 0 && dx > 0    = ("southeast", "南東")
         | otherwise           = ("southwest", "南西")
+
+-- =======================================================================
+-- CUI Display-Width Line Wrapping & Pagination for Free-Form AI Replies
+-- =======================================================================
+
+charDisplayWidth :: Char -> Int
+charDisplayWidth c
+  | c == '\t' = 2
+  | isAscii c = 1
+  | otherwise = 2
+
+strDisplayWidth :: String -> Int
+strDisplayWidth = sum . map charDisplayWidth
+
+-- | Wrap text into lines whose display width never exceeds @maxCols@ (half-width
+--   ASCII = 1, full-width CJK = 2), preserving explicit newlines and preferring
+--   natural break points (spaces, Japanese punctuation, keeping ASCII words intact).
+wrapDisplayLines :: Int -> String -> [String]
+wrapDisplayLines maxCols txt
+  | maxCols <= 2 = lines txt
+  | null txt     = []
+  | otherwise    = concatMap (wrapParagraph maxCols) (splitNewlines txt)
+  where
+    splitNewlines "" = []
+    splitNewlines s =
+      let (l, r) = break (== '\n') s
+          l' = filter (/= '\r') l
+      in case r of
+           []     -> [l']
+           (_:rs) -> l' : splitNewlines rs
+
+    wrapParagraph _ "" = [""]
+    wrapParagraph lim para = go "" 0 (tokenize para)
+      where
+        go cur _ [] = [trimRight cur]
+        go cur w (tok:rest)
+          | null cur && tw <= lim = go tok tw rest
+          | w + tw <= lim         = go (cur ++ tok) (w + tw) rest
+          | tw > lim              =
+              let prefix = if null cur then [] else [trimRight cur]
+                  chunks = hardSplit lim tok
+              in case reverse chunks of
+                   []     -> prefix ++ go "" 0 rest
+                   (lastC:initRev) ->
+                     prefix ++ reverse initRev ++ go lastC (strDisplayWidth lastC) rest
+          | otherwise             =
+              trimRight cur : go (dropWhile (== ' ') tok) (strDisplayWidth (dropWhile (== ' ') tok)) rest
+          where
+            tw = strDisplayWidth tok
+
+        trimRight = reverse . dropWhile (== ' ') . reverse
+
+        -- Group ASCII words and parenthetical furigana like "(せいず)" together
+        tokenize [] = []
+        tokenize (c:cs)
+          | c == ' ' = " " : tokenize cs
+          | c == '(' || c == '（' =
+              let closeCh = if c == '(' then ')' else '）'
+                  (inner, after) = break (== closeCh) cs
+              in case after of
+                   (cl:rs) | length inner <= 12 -> (c : inner ++ [cl]) : tokenize rs
+                   _                            -> [c] : tokenize cs
+          | isAsciiWord c =
+              let (wTail, after) = span isAsciiWord cs
+              in (c : wTail) : tokenize after
+          | otherwise = [c] : tokenize cs
+
+        isAsciiWord ch = isAscii ch && not (isSpace ch) && ch /= '(' && ch /= ')'
+
+        hardSplit _ [] = []
+        hardSplit lim' xs =
+          let (taken, rem') = takeWidth lim' xs
+          in taken : hardSplit lim' rem'
+
+        takeWidth _ [] = ([], [])
+        takeWidth remW (c:cs) =
+          let cw = charDisplayWidth c
+          in if cw > remW
+               then ([], c:cs)
+               else let (t, r) = takeWidth (remW - cw) cs in (c:t, r)
+
+-- | Split wrapped lines into pages of at most @maxLinesPerPage@ lines each.
+paginateReply :: Int -> Int -> String -> [String]
+paginateReply maxCols maxLinesPerPage txt =
+  let ls = dropWhile null . reverse . dropWhile null . reverse $ wrapDisplayLines maxCols txt
+  in if null ls
+       then []
+       else map (intercalate "\n") (chunksOf (max 1 maxLinesPerPage) ls)
+  where
+    chunksOf _ [] = []
+    chunksOf n xs = take n xs : chunksOf n (drop n xs)

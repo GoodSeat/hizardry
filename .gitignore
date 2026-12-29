@@ -3,6 +3,8 @@
 res_org/
 # User-supplied local spell input alias tables (do not redistribute in git)
 spell_aliases/
+# Local AI-NPC provider config & API keys (do not redistribute in git)
+ai_config.json
 # Locally imported third-party monster/NPC pictures (do not redistribute in git)
 res/pictures/*.png
 res/pictures/*.jpg

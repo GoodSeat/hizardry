@@ -67,6 +67,9 @@ cuiRenderWithCursor rm picOf s _ None w = cuiRender rm picOf s (wait 0 Nothing) 
 cuiRenderWithCursor rm _ s _ (ShowMap m trans z mark) w = rm (debugMode w) (mapView (translate (0, -4) (msgBox m) <> frame) (place w) z trans mark (visitHistory w) $ mazeInfZ z s w)
 cuiRenderWithCursor rm _ _ _ (SaveGame _ _) w = rm (debugMode w) (flashMsgBox $ choiceLang w $ EnJp "  ** NOW SAVING ... **  " "  ** セーブ中 ... **  ")
 cuiRenderWithCursor rm _ _ _ (LoadGame _  ) w = rm (debugMode w) (flashMsgBox $ choiceLang w $ EnJp "  ** NOW LOADING... **  " "  ** ロード中 ... **  ")
+cuiRenderWithCursor rm picOf s _ (RequestAiNpc req) w =
+  let thinkTxt = choiceLang w $ EnJp (airNpcName req ++ " is thinking...") (airNpcName req ++ "は考えている...")
+  in rendering rm picOf s thinkTxt "" "" Nothing (airPic req) noVisualEffect w
 cuiRenderWithCursor _  _ _ _ Exit       _ = return ()
 cuiRenderWithCursor rm _ _ _ (Resume _) w = rm (debugMode w) mempty
 

@@ -13,6 +13,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
+const aiClient = require("../tools/ai-client");
 
 const ROOT_DIR = path.resolve(__dirname, "..");
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -444,6 +445,24 @@ function serveFileSafe(baseDir, relPath, req, res) {
 let httpBridge = null;
 let activePackBridge = null;
 
+async function resolveAiFrames(ws, bridge, initialFrame) {
+  let frame = initialFrame;
+  for (let guard = 0; guard < 4 && frame && frame.aiRequest; guard++) {
+    const aiReq = frame.aiRequest;
+    if (ws) {
+      ws.sendJson({
+        type: "ai_thinking",
+        npcId: aiReq.npcId || "",
+        npcName: aiReq.npcName || "NPC",
+        language: aiReq.language || "JPN"
+      });
+    }
+    const aiResp = await aiClient.askAiNpc(aiReq);
+    frame = await bridge.rpc("ui/ai_reply", aiResp);
+  }
+  return frame;
+}
+
 function readRequestBody(req) {
   return new Promise((resolve, reject) => {
     let body = "";
@@ -485,7 +504,10 @@ const server = http.createServer(async (req, res) => {
         httpBridge = new HaskellBridge(DEFAULT_SCENARIO, DEFAULT_KEY);
       }
       activePackBridge = httpBridge;
-      const result = await httpBridge.rpc(body.method, body.params || {});
+      let result = await httpBridge.rpc(body.method, body.params || {});
+      if (body.method !== "ui/ai_reply" && result && result.aiRequest) {
+        result = await resolveAiFrames(null, httpBridge, result);
+      }
       res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
       res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id ?? 1, result }));
     } catch (err) {
@@ -600,7 +622,7 @@ server.on("upgrade", (req, socket, head) => {
           const scPath = msg.scenarioPath !== undefined ? msg.scenarioPath : DEFAULT_SCENARIO;
           const scKey = msg.key || DEFAULT_KEY;
           const b = ensureBridge(scPath, scKey);
-          const frame = await b.rpc("ui/init", {
+          let frame = await b.rpc("ui/init", {
             clientUIModes: msg.clientUIModes || ["cui", "gui2d", "gui3d"],
             clientInputModes: msg.clientInputModes || ["direct_key", "cursor_menu"],
             preferredUI: msg.preferredUI || "gui3d",
@@ -610,6 +632,7 @@ server.on("upgrade", (req, socket, head) => {
             loadSave: Boolean(msg.loadSave),
             seed: msg.seed
           });
+          frame = await resolveAiFrames(ws, b, frame);
           ws.sendJson({ type: "frame", id: msg.id, frame });
           return;
         }
@@ -620,7 +643,8 @@ server.on("upgrade", (req, socket, head) => {
         }
 
         if (msg.type === "input") {
-          const frame = await bridge.rpc("ui/input", { key: String(msg.key), raw: msg.raw });
+          let frame = await bridge.rpc("ui/input", { key: String(msg.key), raw: msg.raw });
+          frame = await resolveAiFrames(ws, bridge, frame);
           ws.sendJson({ type: "frame", id: msg.id, frame });
         } else if (msg.type === "preferences") {
           const frame = await bridge.rpc("ui/set_preferences", msg.prefs || {});
@@ -629,11 +653,12 @@ server.on("upgrade", (req, socket, head) => {
           const frame = await bridge.rpc("ui/save_now", { slot: msg.slot || 0 });
           ws.sendJson({ type: "frame", id: msg.id, frame });
         } else if (msg.type === "reset") {
-          const frame = await bridge.rpc("ui/reset", {
+          let frame = await bridge.rpc("ui/reset", {
             loadSave: Boolean(msg.loadSave),
             language: msg.language,
             seed: msg.seed
           });
+          frame = await resolveAiFrames(ws, bridge, frame);
           ws.sendJson({ type: "frame", id: msg.id, frame });
         } else if (msg.type === "rpc") {
           const result = await bridge.rpc(msg.method, msg.params || {});

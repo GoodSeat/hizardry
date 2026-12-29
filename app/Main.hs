@@ -6,9 +6,15 @@ import PreludeL
 import Data.Version (showVersion, versionBranch)
 import Paths_hizardry (version)
 
+import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile)
 import System.Environment (getArgs)
-import System.Exit (exitFailure, exitSuccess)
-import System.IO (getChar, hSetBuffering, stdin, stdout, BufferMode(..), hReady, hFlush, hGetEncoding, hSetEncoding, mkTextEncoding, TextEncoding, hIsTerminalDevice)
+import System.Exit (ExitCode(..), exitFailure, exitSuccess)
+import System.IO (IOMode(..), getChar, hSetBuffering, stdin, stdout, BufferMode(..), hReady, hFlush, hGetEncoding, hSetEncoding, mkTextEncoding, TextEncoding, hIsTerminalDevice, withFile)
+import System.Process (CreateProcess(..), StdStream(..), createProcess, proc, terminateProcess, waitForProcess)
+import System.Timeout (timeout)
+import qualified Data.ByteString as BS
+import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
 import System.Console.ANSI (clearScreen, clearLine, hideCursor, showCursor, setCursorPosition, cursorUp)
 import System.Random (randomIO)
 import Control.Exception (try, SomeException(..), AsyncException(UserInterrupt), throwIO, bracket_)
@@ -47,6 +53,8 @@ import Data.PlayEvent
 
 import Control.CUI
 import Control.Sound (playBGM, stopBGM)
+import MCP.Json (encodeJson, parseJson)
+import MCP.Serialize (parseAiNpcResponseJson, serializeAiNpcRequest)
 import UI.Bridge (BridgeConfig(..), BridgeScenarioData(..), runUiBridge)
 import UI.CuiRender (cuiRenderWithCursor, renderWithCache)
 import UI.SoundControl
@@ -97,6 +105,25 @@ main = do
           if null (loadedWarnings ls)
             then putStrLn "Validation OK (0 warnings)." >> exitSuccess
             else mapM_ (\w -> putStrLn ("  WARNING: " ++ w)) (loadedWarnings ls) >> exitSuccess
+    ("--test-ai" : rest) -> do
+      let utterance = case rest of (u:_) -> u; [] -> "こんにちは"
+          sampleReq = AiNpcRequest
+            { airNpcId         = "bernard"
+            , airNpcName       = "ベルナール"
+            , airPersona       = "老地図師。一人称は『わし』、語尾は『〜じゃ』。"
+            , airBackground    = "B1F『灰の霊廟』で地図を描いている。"
+            , airForbidden     = "B7Fの秘密は知らない。"
+            , airWorldFacts    = []
+            , airMemorySummary = ""
+            , airRecentTurns   = []
+            , airActions       = []
+            , airLanguage      = "JPN"
+            , airPlayerText    = utterance
+            , airPic           = Nothing
+            }
+      resp <- callAiClientCui sampleReq
+      putStrLn (show resp)
+      exitSuccess
     _ | "--ui-bridge" `elem` args -> runBridgeMode args
       | otherwise                 -> runApp args
 
@@ -183,9 +210,10 @@ runApp args =
                   (w, seed) = case action of
                     TitleNew -> (w0, seed0)
                     _        -> (wOrg, seedOrg)
+                  aiLogHook = appendRtsdInput backupDirectory s
                   run = case action of
-                    TitleResume -> loadGame resumeInputs
-                    _           -> runGame
+                    TitleResume -> loadGameWithAi callAiClientCui aiLogHook resumeInputs
+                    _           -> runGameWithAi  callAiClientCui aiLogHook
 
               when (action /= TitleResume) (resetLog seed)
 
@@ -203,6 +231,7 @@ runApp args =
                     setCursorPosition 0 0
                     let mInitCur = initialCursorOpt s e wCur
                     displayWith mInitCur e wCur
+                    hFlush stdout
                   cmd = getKey (clearCache drawCache) s lastFrameRef (\mOpt e wCur -> setCursorPosition 0 0 >> displayWith mOpt e wCur >> hFlush stdout)
 
               clearScreen
@@ -227,6 +256,53 @@ loadingGame resetLog slot s = do
     case mRes of
       Nothing        -> return Nothing
       Just (w', sed) -> resetLog sed >> return (Just w')
+
+-- | Invoke zero-dependency Node.js AI client (@tools/ai-client.js --file@) via
+--   UTF-8 temp files instead of pipes to avoid Windows GHC WinIO pipe deadlocks
+--   and console output corruption. Falls back safely on any error or timeout.
+callAiClientCui :: AiResponder
+callAiClientCui req = do
+  eRes <- try runNode :: IO (Either SomeException AiNpcResponse)
+  return $ case eRes of
+    Right r -> r
+    Left  _ -> emptyAiFallbackResponse
+  where
+    runNode = do
+      let tmpDir  = ".hizardry-live"
+          reqPath = tmpDir ++ "/ai_req.json"
+          resPath = tmpDir ++ "/ai_res.json"
+          errPath = tmpDir ++ "/ai_err.log"
+      createDirectoryIfMissing True tmpDir
+      exOld <- doesFileExist resPath
+      when exOld (void (try (removeFile resPath) :: IO (Either SomeException ())))
+      BS.writeFile reqPath (TE.encodeUtf8 (T.pack (encodeJson (serializeAiNpcRequest req))))
+      mEc <- withFile errPath WriteMode $ \hErr -> do
+        let cp = (proc "node" ["tools/ai-client.js", "--file", reqPath, resPath])
+                   { std_in  = Inherit
+                   , std_out = UseHandle hErr
+                   , std_err = UseHandle hErr
+                   }
+        (_, _, _, ph) <- createProcess cp
+        mRes <- timeout (22 * 1000000) (waitForProcess ph)
+        case mRes of
+          Nothing -> do
+            terminateProcess ph
+            _ <- waitForProcess ph
+            return Nothing
+          Just ec -> return (Just ec)
+      case mEc of
+        Just ExitSuccess -> do
+          exRes <- doesFileExist resPath
+          if not exRes
+            then return emptyAiFallbackResponse
+            else do
+              bs <- BS.readFile resPath
+              case TE.decodeUtf8' bs of
+                Right tx -> case parseJson (T.unpack tx) of
+                  Right jv -> return (parseAiNpcResponseJson jv)
+                  Left  _  -> return emptyAiFallbackResponse
+                Left  _  -> return emptyAiFallbackResponse
+        _ -> return emptyAiFallbackResponse
 
 -- ==========================================================================
 -- Cross-Platform Console Key Reader (Windows _getwch FFI + ANSI fallback)

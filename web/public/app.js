@@ -360,6 +360,18 @@
       try { msg = JSON.parse(ev.data); } catch { return; }
       if (msg.type === "save_status" && msg.info) {
         renderTitleScreen(msg.info);
+      } else if (msg.type === "ai_thinking") {
+        const isEng = String(msg.language || "JPN").toUpperCase().startsWith("EN");
+        const npcNm = msg.npcName || "NPC";
+        const thinkTxt = isEng ? `${npcNm} is thinking...` : `${npcNm}は考えている...`;
+        elMessageContent.textContent = thinkTxt;
+        elPhraseForm.classList.add("hidden");
+        elConfirmBar.classList.add("hidden");
+        elMenuList.innerHTML = "";
+        if (elCuiTerminal && !elCuiWorkspace.classList.contains("hidden")) {
+          elCuiPhraseForm.classList.add("hidden");
+          elCuiTerminal.textContent = (elCuiTerminal.textContent || "") + `\n\n  ${thinkTxt}`;
+        }
       } else if (msg.type === "frame" && msg.frame) {
         state.inFlight = false;
         if (msg.frame.exited) {

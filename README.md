@@ -397,6 +397,44 @@ sleep =
 
 ---
 
+### 7. AI-NPC 会話機能の設定（お好みの AI プロバイダ対応・任意）
+
+`events.json` で `"kind": "AiTalk"` が設定された NPC に対して、お好みの LLM（Google Gemini・OpenAI・Anthropic Claude・OpenRouter・ローカル Ollama / LM Studio 等）に自由なロールプレイ応答を任せられます。
+
+- **AI 未設定・オフラインでも完走可能**: API キー未設定や通信失敗時は自動的に従来のキーワード会話（`fallback`）へ切り替わります。
+- **状態変化はエンジン側で安全管理**: アイテム授受・フラグ変更・戦闘開始などはシナリオ定義のホワイトリスト Action のみ実行され、アイテム捏造や詰みは起きません。
+- **決定論的リプレイ維持**: AI 応答は `AiReply` として入力ログに記録されるため、Resume / リプレイ再生時は再通信なしで完全再現されます。
+
+#### 基本セットアップ（共通手順）
+
+1. `ai_configs/` フォルダから利用したい AI プロバイダの雛形をプロジェクト直下の **`ai_config.json`** へコピーします（`ai_config.json` は `.gitignore` 対象のため、キーが誤コミットされることはありません）。
+2. API キーを **環境変数**（推奨）または `ai_config.json` の `"apiKey"` 欄に設定します。
+   - **注意**: `"apiKeyEnv"` は **環境変数名**（例：`"GEMINI_API_KEY"`）を書く項目です。キー文字列そのものをファイルへ直接書く場合は **`"apiKey"`** に記入してください。
+3. 疎通テストを実行して応答が返ることを確認します：
+   ```powershell
+   node tools/ai-client.js --test "星鐘について教えて"
+   ```
+4. モデル名の世代交代などで **HTTP 404（モデル利用不可）** が出た場合は、以下のコマンドで現在のキーで使えるモデル一覧を確認し、`ai_config.json` の `"model"` を書き換えてください：
+   ```powershell
+   node tools/ai-client.js --list-models
+   ```
+
+#### 主要 AI プロバイダ別の設定ファイルと手順
+
+| プロバイダ | 雛形ファイル | 認証方式 / 備考 |
+|---|---|---|
+| **Google Gemini（AI Studio）** | [`ai_configs/gemini.example.json`](./ai_configs/gemini.example.json) | [Google AI Studio](https://aistudio.google.com/apikey) で API キー発行（無料枠あり・Google AI Pro は月 \$10 クレジット特典あり）。従来 `AIza...`・新形式 `AQ....` の両方に自動対応（`x-goog-api-key` + ネイティブ API 自動選択）。環境変数 `GEMINI_API_KEY` または `"apiKey"` に設定。 |
+| **OpenAI** | [`ai_configs/openai.example.json`](./ai_configs/openai.example.json) | [OpenAI Platform](https://platform.openai.com/api-keys) でキー発行。環境変数 `OPENAI_API_KEY` または `"apiKey"` に設定。 |
+| **Anthropic Claude** | [`ai_configs/claude.example.json`](./ai_configs/claude.example.json) | [Anthropic Console](https://console.anthropic.com/) でキー発行。`tools/ai-client.js` がネイティブ `/v1/messages`（`x-api-key`）へ自動ルーティングします。環境変数 `ANTHROPIC_API_KEY` または `"apiKey"` に設定。 |
+| **OpenRouter** | [`ai_configs/openrouter.example.json`](./ai_configs/openrouter.example.json) | [OpenRouter](https://openrouter.ai/keys) でキー発行。1つのキーで Gemini / GPT / Claude / Llama など多数モデルを `"model"` 変更だけで切替可能。環境変数 `OPENROUTER_API_KEY` または `"apiKey"` に設定。 |
+| **Ollama（ローカル・無料）** | [`ai_configs/ollama.example.json`](./ai_configs/ollama.example.json) | [Ollama](https://ollama.com/) を起動し `ollama pull gemma3:12b` 等でモデル取得後、そのまま利用可能（API キー不要・オフライン動作・`apiKeyEnv: ""`）。 |
+| **LM Studio（ローカル・無料）** | [`ai_configs/lmstudio.example.json`](./ai_configs/lmstudio.example.json) | [LM Studio](https://lmstudio.ai/) でモデルをロードし Local Server（既定ポート `1234`）を起動。`--list-models` でロード中モデル名を確認して `"model"` に設定（API キー不要）。 |
+
+#### AI-NPC を一時的に無効化したい場合
+`ai_config.json` で `"enabled": false` にするか、`ai_config.json` をリネーム／削除（かつ環境変数を未設定）にすれば、すべての NPC が従来のキーワード会話で動作します。
+
+---
+
 ## MCP サーバー仕様（`hizardry-mcp`）
 
 `hizardry-mcp` は、Model Context Protocol（stdio / JSON-RPC 2.0）に対応したヘッドレス実行サーバーです。  

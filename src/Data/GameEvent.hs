@@ -65,10 +65,39 @@ data Define =
             | AsSpell SpellID
             | ApplySpellEffect Spell.TargetType Spell.Effect -- ^ apply inline spell effect directly from event
             | LocateInMaze (LanguageSet String) (LanguageSet String) -- ^ no-missing-member message, selection prompt
+            | AiTalk AiNpcProfile Define -- ^ AI-driven NPC conversation with classic fallback event
             | Reference GameEventID
             | End    -- ^ if there is another event, it start.
             | Escape -- ^ end event with ignore event on there.
             | Events [Define]
+
+-- | Dynamic fact injected into an AI-NPC prompt whenever 'acrCondition' holds.
+data AiContextRule = AiContextRule
+  { acrCondition :: !Condition
+  , acrFact      :: !(LanguageSet String)
+  }
+
+-- | Whitelisted game action an AI-NPC may trigger (always verified & executed by Haskell).
+data AiActionSpec = AiActionSpec
+  { aasId          :: !String
+  , aasDescription :: !(LanguageSet String)
+  , aasGuard       :: !(Maybe Condition)
+  , aasEvent       :: !Define
+  }
+
+-- | Scenario-authored profile for an AI-driven NPC dialogue.
+data AiNpcProfile = AiNpcProfile
+  { anpId           :: !String
+  , anpName         :: !(LanguageSet String)
+  , anpPrompt       :: !(LanguageSet String)
+  , anpPic          :: !(Maybe PictureInf)
+  , anpPersona      :: !(LanguageSet String)
+  , anpBackground   :: !(LanguageSet String)
+  , anpForbidden    :: !(LanguageSet String)
+  , anpContextRules :: ![AiContextRule]
+  , anpActions      :: ![AiActionSpec]
+  , anpReturnEvent  :: !(Maybe GameEventID)
+  }
 
 instance Semigroup Define where
     Events []  <> e2         = e2
@@ -87,6 +116,7 @@ containsEvent f e@(Select _ _ ns)        = f e || f (Events $ snd <$> ns)
 containsEvent f e@(Ask    _ _ ns)        = f e || f (Events $ snd <$> ns)
 containsEvent f e@(SelectRandom _ _ _ ns)= f e || f (Events $ snd <$> ns)
 containsEvent f e@(Switch ns)            = f e || f (Events $ snd <$> ns)
+containsEvent f e@(AiTalk prof fb)       = f e || containsEvent f fb || any (containsEvent f . aasEvent) (anpActions prof)
 containsEvent f e@(Events es)            = f e || any f es
 containsEvent f e                        = f e
 

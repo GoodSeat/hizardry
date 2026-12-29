@@ -13,239 +13,475 @@
   ],
   "eventMap": [
     {
-      "coord": [-17, 0, 2],
+      "coord": [
+        -17,
+        0,
+        2
+      ],
       "eventId": 10305
     },
     {
-      "coord": [-17, 12, 2],
+      "coord": [
+        -17,
+        12,
+        2
+      ],
       "eventId": 10300
     },
     {
-      "coord": [-15, -10, 5],
+      "coord": [
+        -15,
+        -10,
+        5
+      ],
       "eventId": 10630
     },
     {
-      "coord": [-12, -9, 2],
+      "coord": [
+        -12,
+        -9,
+        2
+      ],
       "eventId": 100600
     },
     {
-      "coord": [-9, -8, 4],
+      "coord": [
+        -9,
+        -8,
+        4
+      ],
       "eventId": 10500
     },
     {
-      "coord": [-9, 12, 4],
+      "coord": [
+        -9,
+        12,
+        4
+      ],
       "eventId": 10505
     },
     {
-      "coord": [-9, 15, 0],
+      "coord": [
+        -9,
+        15,
+        0
+      ],
       "eventId": 10134
     },
     {
-      "coord": [-8, -2, 4],
+      "coord": [
+        -8,
+        -2,
+        4
+      ],
       "eventId": 10530
     },
     {
-      "coord": [-8, 15, 5],
+      "coord": [
+        -8,
+        15,
+        5
+      ],
       "eventId": 10620
     },
     {
-      "coord": [-7, 6, 0],
+      "coord": [
+        -7,
+        6,
+        0
+      ],
       "eventId": 10130
     },
     {
-      "coord": [-7, 8, 4],
+      "coord": [
+        -7,
+        8,
+        4
+      ],
       "eventId": 10531
     },
     {
-      "coord": [-6, 3, 3],
+      "coord": [
+        -6,
+        3,
+        3
+      ],
       "eventId": 10441
     },
     {
-      "coord": [-6, 12, 0],
+      "coord": [
+        -6,
+        12,
+        0
+      ],
       "eventId": 10121
     },
     {
-      "coord": [-5, 11, 2],
+      "coord": [
+        -5,
+        11,
+        2
+      ],
       "eventId": 10330
     },
     {
-      "coord": [-4, 3, 3],
+      "coord": [
+        -4,
+        3,
+        3
+      ],
       "eventId": 10440
     },
     {
-      "coord": [-4, 8, 5],
+      "coord": [
+        -4,
+        8,
+        5
+      ],
       "eventId": 101012
     },
     {
-      "coord": [-4, 16, 0],
+      "coord": [
+        -4,
+        16,
+        0
+      ],
       "eventId": 10133
     },
     {
-      "coord": [-2, 1, 1],
+      "coord": [
+        -2,
+        1,
+        1
+      ],
       "eventId": 10200
     },
     {
-      "coord": [-2, 9, 2],
+      "coord": [
+        -2,
+        9,
+        2
+      ],
       "eventId": 100400
     },
     {
-      "coord": [-1, -4, 3],
+      "coord": [
+        -1,
+        -4,
+        3
+      ],
       "eventId": 10420
     },
     {
-      "coord": [0, -16, 3],
+      "coord": [
+        0,
+        -16,
+        3
+      ],
       "eventId": 10400
     },
     {
-      "coord": [0, -6, 6],
+      "coord": [
+        0,
+        -6,
+        6
+      ],
       "eventId": 10700
     },
     {
-      "coord": [0, 0, 0],
+      "coord": [
+        0,
+        0,
+        0
+      ],
       "eventId": 10100
     },
     {
-      "coord": [0, 0, 2],
+      "coord": [
+        0,
+        0,
+        2
+      ],
       "eventId": 10320
     },
     {
-      "coord": [0, 0, 5],
+      "coord": [
+        0,
+        0,
+        5
+      ],
       "eventId": 10600
     },
     {
-      "coord": [0, 0, 6],
+      "coord": [
+        0,
+        0,
+        6
+      ],
       "eventId": 101000
     },
     {
-      "coord": [0, 5, 5],
+      "coord": [
+        0,
+        5,
+        5
+      ],
       "eventId": 101010
     },
     {
-      "coord": [0, 14, 3],
+      "coord": [
+        0,
+        14,
+        3
+      ],
       "eventId": 100700
     },
     {
-      "coord": [1, -12, 3],
+      "coord": [
+        1,
+        -12,
+        3
+      ],
       "eventId": 100900
     },
     {
-      "coord": [2, 2, 0],
+      "coord": [
+        2,
+        2,
+        0
+      ],
       "eventId": 100100
     },
     {
-      "coord": [3, 3, 4],
+      "coord": [
+        3,
+        3,
+        4
+      ],
       "eventId": 100800
     },
     {
-      "coord": [3, 11, 2],
+      "coord": [
+        3,
+        11,
+        2
+      ],
       "eventId": 10331
     },
     {
-      "coord": [3, 13, 4],
+      "coord": [
+        3,
+        13,
+        4
+      ],
       "eventId": 10510
     },
     {
-      "coord": [4, 1, 0],
+      "coord": [
+        4,
+        1,
+        0
+      ],
       "eventId": 10131
     },
     {
-      "coord": [4, 13, 1],
+      "coord": [
+        4,
+        13,
+        1
+      ],
       "eventId": 10230
     },
     {
-      "coord": [5, 0, 5],
+      "coord": [
+        5,
+        0,
+        5
+      ],
       "eventId": 101011
     },
     {
-      "coord": [5, 7, 2],
+      "coord": [
+        5,
+        7,
+        2
+      ],
       "eventId": 10332
     },
     {
-      "coord": [5, 8, 0],
+      "coord": [
+        5,
+        8,
+        0
+      ],
       "eventId": 10120
     },
     {
-      "coord": [6, 15, 3],
+      "coord": [
+        6,
+        15,
+        3
+      ],
       "eventId": 10410
     },
     {
-      "coord": [8, 13, 1],
+      "coord": [
+        8,
+        13,
+        1
+      ],
       "eventId": 10232
     },
     {
-      "coord": [11, -3, 4],
+      "coord": [
+        11,
+        -3,
+        4
+      ],
       "eventId": 10533
     },
     {
-      "coord": [11, 6, 1],
+      "coord": [
+        11,
+        6,
+        1
+      ],
       "eventId": 10220
     },
     {
-      "coord": [12, -7, 5],
+      "coord": [
+        12,
+        -7,
+        5
+      ],
       "eventId": 10610
     },
     {
-      "coord": [12, 6, 1],
+      "coord": [
+        12,
+        6,
+        1
+      ],
       "eventId": 100300
     },
     {
-      "coord": [13, 3, 4],
+      "coord": [
+        13,
+        3,
+        4
+      ],
       "eventId": 10520
     },
     {
-      "coord": [13, 6, 0],
+      "coord": [
+        13,
+        6,
+        0
+      ],
       "eventId": 10132
     },
     {
-      "coord": [14, -6, 4],
+      "coord": [
+        14,
+        -6,
+        4
+      ],
       "eventId": 10532
     },
     {
-      "coord": [14, -3, 2],
+      "coord": [
+        14,
+        -3,
+        2
+      ],
       "eventId": 100500
     },
     {
-      "coord": [14, 15, 0],
+      "coord": [
+        14,
+        15,
+        0
+      ],
       "eventId": 100200
     },
     {
-      "coord": [14, 18, 0],
+      "coord": [
+        14,
+        18,
+        0
+      ],
       "eventId": 10110
     },
     {
-      "coord": [16, 3, 4],
+      "coord": [
+        16,
+        3,
+        4
+      ],
       "eventId": 10521
     },
     {
-      "coord": [18, -10, 2],
+      "coord": [
+        18,
+        -10,
+        2
+      ],
       "eventId": 10333
     },
     {
-      "coord": [20, -2, 1],
+      "coord": [
+        20,
+        -2,
+        1
+      ],
       "eventId": 10231
     },
     {
-      "coord": [20, 18, 5],
+      "coord": [
+        20,
+        18,
+        5
+      ],
       "eventId": 10631
     },
     {
-      "coord": [25, -4, 2],
+      "coord": [
+        25,
+        -4,
+        2
+      ],
       "eventId": 10334
     },
     {
-      "coord": [26, 10, 2],
+      "coord": [
+        26,
+        10,
+        2
+      ],
       "eventId": 10310
     },
     {
-      "coord": [27, 6, 1],
+      "coord": [
+        27,
+        6,
+        1
+      ],
       "eventId": 10222
     },
     {
-      "coord": [27, 9, 1],
+      "coord": [
+        27,
+        9,
+        1
+      ],
       "eventId": 10233
     },
     {
-      "coord": [27, 12, 1],
+      "coord": [
+        27,
+        12,
+        1
+      ],
       "eventId": 10210
     }
   ],
@@ -737,7 +973,11 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "coord": [-2, 1, 1],
+                      "coord": [
+                        -2,
+                        1,
+                        1
+                      ],
                       "kind": "StairsToLower"
                     },
                     {
@@ -1205,7 +1445,11 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "coord": [14, 18, 0],
+                      "coord": [
+                        14,
+                        18,
+                        0
+                      ],
                       "kind": "StairsToUpper"
                     },
                     {
@@ -1243,7 +1487,11 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "coord": [-17, 12, 2],
+                      "coord": [
+                        -17,
+                        12,
+                        2
+                      ],
                       "kind": "StairsToLower"
                     },
                     {
@@ -1429,7 +1677,10 @@
                                 "kind": "Message",
                                 "pic": {
                                   "kind": "List",
-                                  "layers": [102, 51]
+                                  "layers": [
+                                    102,
+                                    51
+                                  ]
                                 },
                                 "text": {
                                   "en": "You picked up Torn Star Chart B.",
@@ -1770,7 +2021,11 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "coord": [27, 12, 1],
+                      "coord": [
+                        27,
+                        12,
+                        1
+                      ],
                       "kind": "StairsToUpper"
                     },
                     {
@@ -1808,7 +2063,11 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "coord": [0, 0, 0],
+                      "coord": [
+                        0,
+                        0,
+                        0
+                      ],
                       "kind": "StairsToUpper"
                     },
                     {
@@ -1846,7 +2105,11 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "coord": [0, -16, 3],
+                      "coord": [
+                        0,
+                        -16,
+                        3
+                      ],
                       "kind": "StairsToLower"
                     },
                     {
@@ -2119,7 +2382,11 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "coord": [26, 10, 2],
+                      "coord": [
+                        26,
+                        10,
+                        2
+                      ],
                       "kind": "StairsToUpper"
                     },
                     {
@@ -2157,7 +2424,11 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "coord": [-9, -8, 4],
+                      "coord": [
+                        -9,
+                        -8,
+                        4
+                      ],
                       "kind": "StairsToLower"
                     },
                     {
@@ -2713,7 +2984,11 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "coord": [6, 15, 3],
+                      "coord": [
+                        6,
+                        15,
+                        3
+                      ],
                       "kind": "StairsToUpper"
                     },
                     {
@@ -2751,7 +3026,11 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "coord": [0, 0, 0],
+                      "coord": [
+                        0,
+                        0,
+                        0
+                      ],
                       "kind": "StairsToUpper"
                     },
                     {
@@ -2789,7 +3068,11 @@
                     "kind": "Events",
                     "steps": [
                       {
-                        "coord": [0, 0, 5],
+                        "coord": [
+                          0,
+                          0,
+                          5
+                        ],
                         "kind": "StairsToLower"
                       },
                       {
@@ -3371,7 +3654,11 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "coord": [3, 13, 4],
+                      "coord": [
+                        3,
+                        13,
+                        4
+                      ],
                       "kind": "StairsToUpper"
                     },
                     {
@@ -3409,7 +3696,11 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "coord": [0, -6, 6],
+                      "coord": [
+                        0,
+                        -6,
+                        6
+                      ],
                       "kind": "StairsToLower"
                     },
                     {
@@ -3528,14 +3819,30 @@
                 {
                   "amount": "9",
                   "kind": "ChangeMP",
-                  "levels": [1, 2, 3, 4, 5, 6, 7],
+                  "levels": [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7
+                  ],
                   "spellKind": "M",
                   "target": "All"
                 },
                 {
                   "amount": "9",
                   "kind": "ChangeMP",
-                  "levels": [1, 2, 3, 4, 5, 6, 7],
+                  "levels": [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7
+                  ],
                   "spellKind": "P",
                   "target": "All"
                 },
@@ -3667,7 +3974,11 @@
                     "kind": "Events",
                     "steps": [
                       {
-                        "coord": [12, -7, 5],
+                        "coord": [
+                          12,
+                          -7,
+                          5
+                        ],
                         "kind": "StairsToUpper"
                       },
                       {
@@ -3703,7 +4014,11 @@
                     "kind": "Events",
                     "steps": [
                       {
-                        "coord": [12, -7, 5],
+                        "coord": [
+                          12,
+                          -7,
+                          5
+                        ],
                         "kind": "StairsToUpper"
                       },
                       {
@@ -3764,7 +4079,7 @@
         "branches": [
           {
             "event": {
-              "eventId": 100102,
+              "eventId": 100105,
               "kind": "Reference"
             },
             "match": "t"
@@ -4286,7 +4601,10 @@
                                 "kind": "Message",
                                 "pic": {
                                   "kind": "List",
-                                  "layers": [101, 51]
+                                  "layers": [
+                                    101,
+                                    51
+                                  ]
                                 },
                                 "text": {
                                   "en": "Received Torn Star Chart A.",
@@ -5102,6 +5420,168 @@
         ]
       },
       "id": 100104
+    },
+    {
+      "id": 100105,
+      "body": {
+        "kind": "AiTalk",
+        "profile": {
+          "id": "bernard",
+          "name": {
+            "en": "Bernard",
+            "jp": "ベルナール"
+          },
+          "prompt": {
+            "en": "Speak to Bernard (blank or ESC to return):",
+            "jp": "ベルナールに話しかける（空欄・ESCで戻る）："
+          },
+          "pic": 1184,
+          "persona": {
+            "en": "An elderly royal cartographer of Astoria. Calm, dignified, slightly weary from failing eyesight, yet warm toward brave adventurers and deeply worried about his missing granddaughter Lily.",
+            "jp": "かつてアストリア城に仕えた老地図師。一人称は「わし」、語尾は「〜じゃ」「〜ぞ」「〜わい」「〜のう」。落ち着きがあり気品があるが、老眼と疲労が滲む。孫娘リリィの行方を深く案じており、冒険者には親切に助言する。"
+          },
+          "background": {
+            "en": "Sitting by a broken pillar on B1F (Ashen Mausoleum) sketching the shifting labyrinth. Searching for his granddaughter Lily, who loved pressing wildflowers into his old atlases. Picked up a torn edge of an old Star Chart (Torn Star Chart A) nearby; Fine in the B2F Clockwork Archive knows how to mend torn pages. Knows the old knight Gareth guards the northeast gate on B1F and honors the old password \"Dawn\" (\"夜明け\"). Also heard Piccolo on B3F loves riddles and B4F Inverted Belfry has pitch-black halls requiring LOMILWA.",
+            "jp": "B1F「灰の霊廟」の崩れた石柱の陰で、歪み続ける迷宮を測量している。孫娘リリィ（古い地図帳に野の花の押し花を挟むのが好きだった）の行方を探している。近くで「破れた星図の欠片A」を拾ったが老眼で読めず、B2F「時計仕掛けの書庫」にいるフィーネなら破れた紙の修復法を知っていると考えている。B1F北東の門を守る老騎士ガレスは、かつての合言葉「夜明け」を重んじていることを知っている。B3Fのピッコロがなぞなぞ好きであることや、B4Fの鐘楼には真っ暗な回廊がありLOMILWAの備えが必要であることも耳にしている。"
+          },
+          "forbidden": {
+            "en": "Does NOT know exact coordinates of hidden treasures or levers, does NOT know the exact layout of B3F-B7F, does NOT know the truth of the Astral Bell or the final boss Celestia on B7F, and never reveals game mechanics like event flags or item IDs.",
+            "jp": "隠し宝箱やレバーの正確な座標、B3F以降の詳しい構造、B6F「無辺の記憶野」の秘密、B7F「星鐘の聖域」や最終ボス（セレスティア）の正体・真エンディングの条件は一切知らない。メタ知識（フラグ、座標数値、アイテムID等）は絶対に口にしない。"
+          },
+          "contextRules": [
+            {
+              "when": {
+                "kind": "FormulaCheckParty",
+                "formula": "(evf.1 >= 1) * 100"
+              },
+              "fact": {
+                "en": "Gareth has already opened the northeast gate on B1F.",
+                "jp": "老騎士ガレスが守っていたB1F北東の門はすでに開かれている。"
+              }
+            },
+            {
+              "when": {
+                "kind": "PartyHasItem",
+                "itemId": 201,
+                "identified": false
+              },
+              "fact": {
+                "en": "The adventurers already hold Torn Star Chart A that Bernard gave them.",
+                "jp": "冒険者たちはすでにベルナールから「破れた星図の欠片A」を受け取っている。"
+              }
+            },
+            {
+              "when": {
+                "kind": "PartyHasItem",
+                "itemId": 204,
+                "identified": false
+              },
+              "fact": {
+                "en": "The adventurers hold the fully restored Star Chart.",
+                "jp": "冒険者たちはすでに復元された星図を所持している。"
+              }
+            },
+            {
+              "when": {
+                "kind": "PartyHasItem",
+                "itemId": 224,
+                "identified": false
+              },
+              "fact": {
+                "en": "The adventurers appear to carry Lily's Pressed Flower; Bernard would want them to show it to him via Give/Show Item.",
+                "jp": "冒険者たちはリリィの「記憶の押し花」を持っている気配がある。「アイテムを見せる」で直接見せてほしいと促すと自然。"
+              }
+            }
+          ],
+          "actions": [
+            {
+              "id": "give_chart_a",
+              "description": {
+                "en": "Hand over Torn Star Chart A when the adventurers ask about the torn paper/star chart, ask for a map or clue to proceed deeper, or express willingness to help.",
+                "jp": "冒険者が「星図」「破れた紙」「地図」について尋ねた、あるいは先へ進む手がかり・手伝いを申し出たときに「破れた星図の欠片A」を渡す。"
+              },
+              "event": {
+                "kind": "Switch",
+                "cases": [
+                  {
+                    "when": {
+                      "kind": "PartyHasItem",
+                      "itemId": 201,
+                      "identified": false
+                    },
+                    "event": {
+                      "kind": "End"
+                    }
+                  },
+                  {
+                    "when": {
+                      "kind": "PartyHasItem",
+                      "itemId": 204,
+                      "identified": false
+                    },
+                    "event": {
+                      "kind": "End"
+                    }
+                  },
+                  {
+                    "when": "Otherwise",
+                    "event": {
+                      "kind": "GetItem",
+                      "target": "All",
+                      "itemId": "201",
+                      "identified": true,
+                      "onResult": [
+                        {
+                          "kind": "Events",
+                          "steps": [
+                            {
+                              "id": "getItem",
+                              "kind": "PlayBGM",
+                              "loop": false
+                            },
+                            {
+                              "kind": "Message",
+                              "pic": {
+                                "kind": "List",
+                                "layers": [
+                                  101,
+                                  51
+                                ]
+                              },
+                              "text": {
+                                "en": "Received Torn Star Chart A.",
+                                "jp": "破れた星図の欠片Aを受け取った。"
+                              }
+                            },
+                            {
+                              "id": "themeOfSoleil",
+                              "kind": "PlayBGM",
+                              "loop": true
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "Message",
+                          "pic": 1184,
+                          "text": {
+                            "en": "Inventory is full.",
+                            "jp": "荷物が一杯だ。"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "returnEventId": 100101
+        },
+        "fallback": {
+          "eventId": 100102,
+          "kind": "Reference"
+        }
+      }
     },
     {
       "body": {
@@ -7933,7 +8413,12 @@
                   "kind": "Message",
                   "pic": {
                     "kind": "List",
-                    "layers": [101, 102, 103, 51]
+                    "layers": [
+                      101,
+                      102,
+                      103,
+                      51
+                    ]
                   },
                   "text": {
                     "en": "The three fragments form a complete star chart.\nBell Gate: 12 east, 7 south.\nMemory Monument: 8 west, 15 north.",
@@ -7973,7 +8458,12 @@
                             "kind": "Message",
                             "pic": {
                               "kind": "List",
-                              "layers": [101, 102, 103, 51]
+                              "layers": [
+                                101,
+                                102,
+                                103,
+                                51
+                              ]
                             },
                             "text": {
                               "en": "Received Restored Star Chart.",
@@ -8079,7 +8569,10 @@
                   "kind": "Message",
                   "pic": {
                     "kind": "List",
-                    "layers": [1144, 51]
+                    "layers": [
+                      1144,
+                      51
+                    ]
                   },
                   "text": {
                     "en": "The monster's true form emerges.\nNote: Weak to fire; its true name opens B5F's Seal.",
@@ -8119,7 +8612,10 @@
                             "kind": "Message",
                             "pic": {
                               "kind": "List",
-                              "layers": [1144, 51]
+                              "layers": [
+                                1144,
+                                51
+                              ]
                             },
                             "text": {
                               "en": "Received Restored Bestiary.",
@@ -15266,7 +15762,10 @@
                                   "kind": "Message",
                                   "pic": {
                                     "kind": "List",
-                                    "layers": [103, 51]
+                                    "layers": [
+                                      103,
+                                      51
+                                    ]
                                   },
                                   "text": {
                                     "en": "Received Torn Star Chart C.",
@@ -15999,7 +16498,10 @@
                                         "kind": "Message",
                                         "pic": {
                                           "kind": "List",
-                                          "layers": [103, 51]
+                                          "layers": [
+                                            103,
+                                            51
+                                          ]
                                         },
                                         "text": {
                                           "en": "Received Torn Star Chart C.",

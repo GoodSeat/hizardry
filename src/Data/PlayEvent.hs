@@ -11,10 +11,39 @@ import Data.Characters
 
 -- ==========================================================================
 
+-- | Pure request emitted by the core automaton when an AI-NPC needs a reply.
+data AiNpcRequest = AiNpcRequest
+  { airNpcId         :: !String             -- ^ Stable NPC identifier (e.g. "bernard")
+  , airNpcName       :: !String             -- ^ Localized display name
+  , airPersona       :: !String             -- ^ Personality & speech style
+  , airBackground    :: !String             -- ^ Lore & knowledge
+  , airForbidden     :: !String             -- ^ Unknown topics / anti-spoiler rules
+  , airWorldFacts    :: ![String]           -- ^ Dynamic facts from flags/items/titles
+  , airMemorySummary :: !String             -- ^ Compact summary of prior conversations
+  , airRecentTurns   :: ![(String, String)] -- ^ Recent (player, npc) turns
+  , airActions       :: ![(String, String)] -- ^ Whitelisted (actionId, trigger description)
+  , airLanguage      :: !String             -- ^ "JPN" | "ENG"
+  , airPlayerText    :: !String             -- ^ Player's latest utterance
+  , airPic           :: !(Maybe PictureInf) -- ^ Portrait shown while waiting
+  } deriving (Show, Eq, Read)
+
+-- | Structured response returned by an external runner (or replayed from logs).
+data AiNpcResponse = AiNpcResponse
+  { aipReply           :: !String         -- ^ NPC dialogue reply
+  , aipAction          :: !(Maybe String) -- ^ Optional whitelisted action ID
+  , aipMemoryNote      :: !String         -- ^ Short note to append to NPC memory
+  , aipEndConversation :: !Bool           -- ^ Whether to exit the dialogue loop
+  , aipFallback        :: !Bool           -- ^ True when AI is disabled or failed -> fallback
+  } deriving (Show, Eq, Read)
+
+emptyAiFallbackResponse :: AiNpcResponse
+emptyAiFallbackResponse = AiNpcResponse "" Nothing "" False True
+
 data Input = Key String
            | AnyKey
            | Clock
            | Abort
+           | AiReply AiNpcResponse
     deriving (Show, Eq, Read)
 
 data InputType = SingleKey
@@ -24,8 +53,9 @@ data InputType = SingleKey
 
 data Event = None
            | Exit
-           | SaveGame Int String -- ^ slot id, tag
-           | LoadGame Int        -- ^ slot id
+           | SaveGame Int String     -- ^ slot id, tag
+           | LoadGame Int            -- ^ slot id
+           | RequestAiNpc AiNpcRequest -- ^ outer runner fetches AI reply and feeds AiReply
            | General    Display
            | ShowStatus CharacterID (Maybe [ItemPos]) Display  -- ^ target character ID, highlight items, display.
            | ShowMap    String (Int, Int) Int Bool   -- ^ message, translate, z index, display mark or not

@@ -6,6 +6,7 @@ import qualified Spec
 import qualified Data.FormulaSpec
 import qualified Data.SaveDataSpec
 import qualified Data.ScenarioLoaderSpec
+import qualified Engine.AiNpcSpec
 import qualified Engine.CharacterActionSpec
 import qualified Engine.GameAutoSpec
 import qualified Engine.InBattleSpec
@@ -21,6 +22,7 @@ main = hspec $ do
     Data.FormulaSpec.spec
     Data.SaveDataSpec.spec
     Data.ScenarioLoaderSpec.spec
+    Engine.AiNpcSpec.spec
     Engine.CharacterActionSpec.spec
     Engine.GameAutoSpec.spec
     Engine.InBattleSpec.spec
