@@ -70,7 +70,20 @@ doEventInner :: IsImplicit                                   -- ^ player can't n
              -> (EnemyID -> (GameMachine, GameMachine) -> GameMachine) -- ^ GameMachine to battle
              -> Maybe GameMachine                                      -- ^ optional dismissBattle
              -> GameMachine
-doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle dismissBattle = doEvent' edef whenEscape
+doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle dismissBattle =
+    doEventInnerNext isHidden cidRep edef whenEscape whenEscape whenEnd spelling toBattle dismissBattle
+
+doEventInnerNext :: IsImplicit
+                 -> CharacterID
+                 -> Ev.Define
+                 -> (IsImplicit -> GameMachine)                            -- ^ when normal completion (no End/Escape)
+                 -> (IsImplicit -> GameMachine)                            -- ^ when Escape Event
+                 -> (IsImplicit -> GameMachine)                            -- ^ when End Event
+                 -> (Spell.Define -> GameMachine -> GameMachine)           -- ^ GameMachine for spelling
+                 -> (EnemyID -> (GameMachine, GameMachine) -> GameMachine) -- ^ GameMachine to battle
+                 -> Maybe GameMachine                                      -- ^ optional dismissBattle
+                 -> GameMachine
+doEventInnerNext isHidden cidRep edef whenFinish whenEscape whenEnd spelling toBattle dismissBattle = doEvent' edef whenFinish
   where
     candidates :: [(String, Ev.Define)] -> [(Input, GameMachine)]
     candidates = concatMap (\(m, edef) -> [(Key x, doEventInner False cidRep edef whenEscape whenEnd spelling toBattle dismissBattle)
@@ -427,7 +440,7 @@ doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle dismissBa
                         return $ if ok then Just (Ev.aasEvent spec) else Nothing
                   let afterPages = case mValidAction of
                         Nothing  -> afterDialogue
-                        Just evA -> doEventInner False cidRep evA (const afterDialogue) (const afterDialogue) spelling toBattle dismissBattle
+                        Just evA -> doEventInnerNext False cidRep evA (const afterDialogue) whenEscape (const afterDialogue) spelling toBattle dismissBattle
                   run $ if null msgEvents then afterPages else events msgEvents afterPages
             handleAiReply _ _ = doEvent' fallbackEv next
         return (ask promptTxt (Ev.anpPic prof), onPlayerInput)

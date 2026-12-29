@@ -173,6 +173,7 @@ eventsAndTrapsGuideText = unlines $
   , "  - `SelectC` / `AskC` (adds `cmd`), `MessageT` / `MessageTimeT` / `SelectT` / `AskT` (adds `targetIndex`)"
   , "  - `SelectItem` (`text`, `branches: [{ \"itemId\": \"<formula>\"|null, \"event\": ... }]`)"
   , "  - `SelectRandom` (`count`, `text`, `choices: [{ \"label\": {en,jp}, \"event\": ... }]`)"
+  , "  - `AiTalk` (`profile`, `fallback`): AI-powered free-text NPC dialogue with deterministic classic fallback when AI is OFF/unavailable. `profile` fields: `id` (unique snake_case memory key), `name` (`{en,jp}`), `prompt` (`{en,jp}`), optional `pic`, `persona` (`{en,jp}`), `background` (`{en,jp}`), `forbidden` (`{en,jp}` anti-spoiler rules), `contextRules` (`[{ \"when\": <Condition>, \"fact\": {en,jp} }]`), `actions` (`[{ \"id\": String, \"description\": {en,jp}, optional \"guard\": <Condition>, \"event\": <GameEvent> }]`), optional `returnEventId` (`Int`). `fallback` is a `<GameEvent>` (typically `{\"kind\":\"Reference\",\"eventId\":...}` pointing to a classic `Ask` event) which seamlessly receives the player's text with zero re-prompting when AI is disabled."
   , "- **Control Flow**:"
   , "  - `Events` (`steps: [<GameEvent>, ...]`) — run sequentially"
   , "  - `Switch` (`cases: [{ \"when\": <Condition>, \"event\": <GameEvent> }]`) — first matching case runs"

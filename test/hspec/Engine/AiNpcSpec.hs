@@ -30,6 +30,7 @@ import Engine.AiClient
 import Engine.GameAuto (Scenario(..), saveContextOf, stepGame)
 import Engine.InCastle (inCastle)
 import Engine.InEvent (doEvent, paginateReply, wrapDisplayLines)
+import MCP.Resources (eventsAndTrapsGuideText)
 
 dispWidth :: String -> Int
 dispWidth = sum . map (\c -> if isAscii c then 1 else 2)
@@ -197,18 +198,74 @@ spec = describe "AI-NPC Conversation Engine (Step 1)" $ do
               messageBox d2 `shouldBe` Just "REPLAY_OK"
             _ -> expectationFailure "Expected identical REPLAY_OK events"
 
-    it "loads and validates Scenario 1 B1F Bernard AiTalk pilot (event #100105) with 0 warnings" $ do
+    it "immediately exits via whenEscape if a whitelisted action executes Ev.Escape (even when endConversation=False)" $ do
+      res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/mini_crypt"
+      case res of
+        Left err -> expectationFailure err
+        Right ls -> do
+          let s  = loadedScenario ls
+              w0 = (initWorld (loadedInitWorld ls) 10 False) { party = [CharacterID 1] }
+              escProfile = sampleProfile
+                { Ev.anpActions =
+                    [ Ev.AiActionSpec
+                        { Ev.aasId = "open_and_leave"
+                        , Ev.aasDescription = EnJp "Open gate and leave." "門を開けて退場。"
+                        , Ev.aasGuard = Nothing
+                        , Ev.aasEvent = Ev.Events [Ev.ChangeEventFlag 1 (parse' "2"), Ev.Escape]
+                        }
+                    ]
+                }
+              whenEsc _ = pure (message "ESCAPED_TO_DUNGEON")
+              whenEnd _ = pure (message "ENDED_NORMALLY")
+              gm0 = doEvent (Just (CharacterID 1)) (Ev.AiTalk escProfile sampleFallback) whenEsc whenEnd (\_ g -> g)
+              (_, w1, nxt1) = stepGame s w0 gm0
+              (_, w2, nxt2) = stepGame s w1 (nxt1 (Key "合言葉だ"))
+              resp = AiNpcResponse "門を開いたぞ。" (Just "open_and_leave") "" False False
+              (_, w3, nxt3) = stepGame s w2 (nxt2 (AiReply resp))
+              (evAfter, w4, _) = stepGame s w3 (nxt3 (Key " "))
+          getEventFlag 1 w4 `shouldBe` 2
+          case evAfter of
+            General d -> messageBox d `shouldBe` Just "ESCAPED_TO_DUNGEON"
+            _         -> expectationFailure "Expected ESCAPED_TO_DUNGEON when action executes Ev.Escape"
+
+    it "loads and validates all 10 Scenario 1 NPC AiTalk events with valid fallbacks, distinct IDs, and 0 warnings" $ do
       res <- loadScenarioFromPath inCastle defaultPackKey defaultScenarioPath
       case res of
         Left err -> expectationFailure err
         Right ls -> do
           loadedWarnings ls `shouldBe` []
           let s = loadedScenario ls
-          case Map.lookup (GameEventID 100105) (mazeEvents s) of
-            Just (Ev.AiTalk prof _) -> do
-              Ev.anpId prof `shouldBe` "bernard"
-              map Ev.aasId (Ev.anpActions prof) `shouldContain` ["give_chart_a"]
-            other -> expectationFailure ("Expected Bernard AiTalk at #100105, got: " ++ show (fmap (const "other") other))
+              evMap = mazeEvents s
+              expectedNpcs :: [(Int, String, Int, Int, [String])]
+              expectedNpcs =
+                [ (100105, "bernard",  100101, 100102, ["give_chart_a"])
+                , (100205, "gareth",   100201, 100202, ["accept_oath", "start_duel"])
+                , (100308, "fine",     100301, 100302, ["restore_star_chart", "restore_bestiary", "open_restore_menu"])
+                , (100406, "mordo",    100401, 100402, ["open_shop", "start_fight"])
+                , (100505, "lily",     100501, 100502, ["give_pressed_flower"])
+                , (100608, "piccolo",  100601, 100602, ["start_riddle"])
+                , (100705, "olga",     100701, 100702, ["give_silver_locket"])
+                , (100806, "val",      100801, 100802, ["offer_trial"])
+                , (100905, "nix",      100901, 100902, ["give_chart_c", "give_codex_3"])
+                , (101007, "celestia", 101001, 101002, ["awaken_tomorrow", "challenge_bell"])
+                ]
+          mapM_ (\(aiId, npcKey, retId, fbId, reqActions) ->
+            case Map.lookup (GameEventID aiId) evMap of
+              Just (Ev.AiTalk prof fb) -> do
+                Ev.anpId prof `shouldBe` npcKey
+                Ev.anpReturnEvent prof `shouldBe` Just (GameEventID retId)
+                case fb of
+                  Ev.Reference refId -> refId `shouldBe` GameEventID fbId
+                  _ -> expectationFailure ("Expected Reference fallback for " ++ npcKey)
+                Map.member (GameEventID fbId) evMap `shouldBe` True
+                map Ev.aasId (Ev.anpActions prof) `shouldBe` reqActions
+              other -> expectationFailure ("Expected AiTalk for " ++ npcKey ++ " at #" ++ show aiId ++ ", got: " ++ show (fmap (const "other") other))
+            ) expectedNpcs
+
+    it "documents AiTalk in MCP events-and-traps resource guide" $ do
+      eventsAndTrapsGuideText `shouldContain` "`AiTalk`"
+      eventsAndTrapsGuideText `shouldContain` "contextRules"
+      eventsAndTrapsGuideText `shouldContain` "fallback"
 
   describe "Engine.AiClient pure config, prompt, and JSON response normalization" $ do
     it "parses ai_config.json with UTF-8 BOM and enforces enabled/key rules" $ do
