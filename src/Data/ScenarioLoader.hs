@@ -628,6 +628,13 @@ validateScenarioData s iw = concat
                  ++ checkEv (ctx ++ " AiTalk.action." ++ GE.aasId sp) (GE.aasEvent sp)
                ) (GE.anpActions prof)
             ++ checkEv (ctx ++ " AiTalk.fallback") fb
+          GE.AiReact profEvId _ fb  ->
+            (case Map.lookup profEvId (mazeEvents s) of
+              Just (GE.AiTalk _ _) -> []
+              Just _               -> [ ctx ++ " AiReact profileEventId #" ++ show (mazeEventID profEvId) ++ " is not an AiTalk event" ]
+              Nothing              -> [ ctx ++ " AiReact profileEventId points to missing GameEventID #" ++ show (mazeEventID profEvId) ]
+            )
+            ++ checkEv (ctx ++ " AiReact.fallback") fb
           GE.Events subs            -> concatMap (checkEv ctx) subs
           _                         -> []
     in concat
@@ -1651,6 +1658,9 @@ parseGameEvent = Aeson.withObject "GameEvent" $ \o -> do
       pure (GE.ApplySpellEffect tgt eff)
     "LocateInMaze"    -> GE.LocateInMaze <$> (o .: "noTargetMsg" >>= parseLang) <*> (o .: "promptMsg" >>= parseLang)
     "AiTalk"          -> GE.AiTalk <$> (o .: "profile" >>= parseAiNpcProfile) <*> (o .: "fallback" >>= parseGameEvent)
+    "AiReact"         -> GE.AiReact <$> (GameEventID <$> (o .: "profileEventId"))
+                                    <*> (o .: "situation" >>= parseLang)
+                                    <*> (o .: "fallback" >>= parseGameEvent)
     "Reference"       -> GE.Reference . GameEventID <$> (o .: "eventId")
     "Events"          -> GE.Events <$> (o .: "steps" >>= mapM parseGameEvent)
     "End"             -> pure GE.End

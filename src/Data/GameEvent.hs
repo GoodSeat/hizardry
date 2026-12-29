@@ -66,6 +66,7 @@ data Define =
             | ApplySpellEffect Spell.TargetType Spell.Effect -- ^ apply inline spell effect directly from event
             | LocateInMaze (LanguageSet String) (LanguageSet String) -- ^ no-missing-member message, selection prompt
             | AiTalk AiNpcProfile Define -- ^ AI-driven NPC conversation with classic fallback event
+            | AiReact GameEventID (LanguageSet String) Define -- ^ Single-turn AI reaction reusing an AiTalk event's profile & memory (supports "{item}" inside SelectItem)
             | Reference GameEventID
             | End    -- ^ if there is another event, it start.
             | Escape -- ^ end event with ignore event on there.
@@ -117,6 +118,7 @@ containsEvent f e@(Ask    _ _ ns)        = f e || f (Events $ snd <$> ns)
 containsEvent f e@(SelectRandom _ _ _ ns)= f e || f (Events $ snd <$> ns)
 containsEvent f e@(Switch ns)            = f e || f (Events $ snd <$> ns)
 containsEvent f e@(AiTalk prof fb)       = f e || containsEvent f fb || any (containsEvent f . aasEvent) (anpActions prof)
+containsEvent f e@(AiReact _ _ fb)       = f e || containsEvent f fb
 containsEvent f e@(Events es)            = f e || any f es
 containsEvent f e                        = f e
 

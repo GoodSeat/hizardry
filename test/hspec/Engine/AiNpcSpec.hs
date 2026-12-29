@@ -262,10 +262,144 @@ spec = describe "AI-NPC Conversation Engine (Step 1)" $ do
               other -> expectationFailure ("Expected AiTalk for " ++ npcKey ++ " at #" ++ show aiId ++ ", got: " ++ show (fmap (const "other") other))
             ) expectedNpcs
 
-    it "documents AiTalk in MCP events-and-traps resource guide" $ do
+    it "documents AiTalk and AiReact in MCP events-and-traps resource guide" $ do
       eventsAndTrapsGuideText `shouldContain` "`AiTalk`"
+      eventsAndTrapsGuideText `shouldContain` "`AiReact`"
+      eventsAndTrapsGuideText `shouldContain` "{item}"
       eventsAndTrapsGuideText `shouldContain` "contextRules"
       eventsAndTrapsGuideText `shouldContain` "fallback"
+
+  describe "Ev.AiReact (Single-Turn Item-Show & Fight AI Reactions)" $ do
+    it "expands {item} with identified vs unidentified name in SelectItem, records memory, and falls back when AI is OFF" $ do
+      res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/mini_crypt"
+      case res of
+        Left err -> expectationFailure err
+        Right ls -> do
+          let baseS = loadedScenario ls
+              profEvId = GameEventID 99001
+              s = baseS { mazeEvents = Map.insert profEvId (Ev.AiTalk sampleProfile sampleFallback) (mazeEvents baseS) }
+              baseW = initWorld (loadedInitWorld ls) 10 False
+              -- Give Character 1 two items: slot 1 identified ItemID 1, slot 2 UNIDENTIFIED ItemID 1
+              c1 = allCharacters baseW Map.! CharacterID 1
+              c1' = c1 { Chara.items = [ItemInf (ItemID 1) True, ItemInf (ItemID 1) False] }
+              w0 = baseW { party = [CharacterID 1], allCharacters = Map.insert (CharacterID 1) c1' (allCharacters baseW) }
+              reactEv = Ev.AiReact profEvId
+                (EnJp "[Action: Shown {item}]" "[行動：{item}を見せられた]")
+                (Ev.Message (EnJp "Classic fallback" "従来の定型反応") Nothing)
+              selEv = Ev.SelectItem (EnJp "Show item" "見せる") Nothing [(Nothing, reactEv)]
+              doneEv _ = pure (message "DONE_ITEM")
+              gm0 = doEvent (Just (CharacterID 1)) selEv doneEv doneEv (\_ g -> g)
+
+          -- 1) Pick char 1 -> item A (identified) -> RequestAiNpc must contain true item name (not "?")
+          let (_, w1, nxt1) = stepGame s w0 gm0
+              (_, w2, nxt2) = stepGame s w1 (nxt1 (Key "1"))
+              (evReqDet, w3, nxt3) = stepGame s w2 (nxt2 (Key "a"))
+          case evReqDet of
+            RequestAiNpc req -> do
+              airNpcId req `shouldBe` "test_npc"
+              airActions req `shouldBe` []
+              airPlayerText req `shouldContain` "[行動："
+              airPlayerText req `shouldNotContain` "{item}"
+              airPlayerText req `shouldNotContain` "？"
+            _ -> expectationFailure "Expected RequestAiNpc for identified item"
+
+          -- Reply updates npcMemories and proceeds to DONE_ITEM
+          let (evMsg1, w4, nxt4) = stepGame s w3 (nxt3 (AiReply (AiNpcResponse "ほう、見事な品じゃな。" Nothing "アイテムを見た" False False)))
+          case evMsg1 of
+            General d -> fromMaybe "" (messageBox d) `shouldContain` "見事な品"
+            _         -> expectationFailure "Expected AI item reaction message"
+          let (evDone, w5, _) = stepGame s w4 (nxt4 (Key " "))
+          case evDone of
+            General d -> messageBox d `shouldBe` Just "DONE_ITEM"
+            _         -> expectationFailure "Expected DONE_ITEM after AiReact"
+          Map.member "test_npc" (npcMemories w5) `shouldBe` True
+
+          -- 2) Pick char 1 -> item B (UNIDENTIFIED) -> must NOT reveal identified name!
+          let (_, wu1, nxtu1) = stepGame s w0 gm0
+              (_, wu2, nxtu2) = stepGame s wu1 (nxtu1 (Key "1"))
+              (evReqUndet, wu3, nxtu3) = stepGame s wu2 (nxtu2 (Key "b"))
+          case evReqUndet of
+            RequestAiNpc reqU -> do
+              airPlayerText reqU `shouldNotContain` "{item}"
+              -- Unidentified item name should differ from identified name or contain "?" / "？"
+              let origTxt = case evReqDet of RequestAiNpc r -> airPlayerText r; _ -> ""
+              airPlayerText reqU `shouldNotBe` origTxt
+            _ -> expectationFailure "Expected RequestAiNpc for unidentified item"
+
+          -- 3) When aipFallback=True, seamlessly shows classic fallback message
+          let (evFb, _, _) = stepGame s wu3 (nxtu3 (AiReply emptyAiFallbackResponse))
+          case evFb of
+            General d -> fromMaybe "" (messageBox d) `shouldContain` "従来の定型反応"
+            _         -> expectationFailure "Expected classic fallback when AI is OFF"
+
+    it "remembers fight AiReact in subsequent AiTalk turns and enforces empty action list" $ do
+      res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/mini_crypt"
+      case res of
+        Left err -> expectationFailure err
+        Right ls -> do
+          let baseS = loadedScenario ls
+              profEvId = GameEventID 99001
+              s = baseS { mazeEvents = Map.insert profEvId (Ev.AiTalk sampleProfile sampleFallback) (mazeEvents baseS) }
+              w0 = (initWorld (loadedInitWorld ls) 10 False) { party = [CharacterID 1] }
+              fightReact = Ev.AiReact profEvId
+                (EnJp "[Action: Party swings sword at you!]" "[行動：冒険者が斬りかかってきた！]")
+                (Ev.Message (EnJp "Stop!" "よせ！") Nothing)
+              doneEv _ = pure (message "AFTER_FIGHT")
+              gmFight = doEvent (Just (CharacterID 1)) fightReact doneEv doneEv (\_ g -> g)
+              (evReqF, w1, nxt1) = stepGame s w0 gmFight
+          case evReqF of
+            RequestAiNpc reqF -> do
+              airActions reqF `shouldBe` []
+              airPlayerText reqF `shouldContain` "斬りかかってきた"
+            _ -> expectationFailure "Expected RequestAiNpc for fight reaction"
+          let (_, w2, nxt2) = stepGame s w1 (nxt1 (AiReply (AiNpcResponse "な、何をするんじゃ！" (Just "unlock_secret") "剣を向けられた" False False)))
+              (_, w3, _)    = stepGame s w2 (nxt2 (Key " "))
+          -- Even if LLM tried to emit unlock_secret, AiReact ignores actions -> flag stays 0!
+          getEventFlag 5 w3 `shouldBe` 0
+          -- Subsequent AiTalk sees the remembered fight reaction!
+          let gmTalk = doEvent (Just (CharacterID 1)) (Ev.AiTalk sampleProfile sampleFallback) doneEv doneEv (\_ g -> g)
+              (_, wT1, nxtT1) = stepGame s w3 gmTalk
+              (evReqT, _, _)  = stepGame s wT1 (nxtT1 (Key "さっきは悪かった"))
+          case evReqT of
+            RequestAiNpc reqT -> do
+              airMemorySummary reqT `shouldContain` "剣を向けられた"
+              map snd (airRecentTurns reqT) `shouldContain` ["な、何をするんじゃ！"]
+            _ -> expectationFailure "Expected RequestAiNpc on follow-up AiTalk"
+
+    it "wires AiReact into all 10 Scenario 1 NPCs for both Give/Show Item and Fight with 0 validation warnings" $ do
+      res <- loadScenarioFromPath inCastle defaultPackKey defaultScenarioPath
+      case res of
+        Left err -> expectationFailure err
+        Right ls -> do
+          loadedWarnings ls `shouldBe` []
+          let evMap = mazeEvents (loadedScenario ls)
+              hasAiReact :: Ev.Define -> Bool
+              hasAiReact ev = case ev of
+                Ev.AiReact _ _ _      -> True
+                Ev.Events es          -> any hasAiReact es
+                Ev.Switch cs          -> any (hasAiReact . snd) cs
+                Ev.SelectItem _ _ bs  -> any (hasAiReact . snd) bs
+                Ev.LostItem _ _ subs  -> any hasAiReact subs
+                Ev.GetItem _ _ _ subs -> any hasAiReact subs
+                Ev.StartBattle _ w r  -> hasAiReact w || hasAiReact r
+                _                     -> False
+              itemAndFightIds =
+                [ 100103, 100104 -- Bernard
+                , 100203, 100204 -- Gareth
+                , 100303, 100307 -- Fine
+                , 100403, 100405 -- Mordo
+                , 100503, 100504 -- Lily
+                , 100603, 100607 -- Piccolo
+                , 100703, 100704 -- Olga
+                , 100803, 100805 -- Val
+                , 100903, 100904 -- Nix
+                , 101003, 101005, 101006 -- Celestia
+                ]
+          mapM_ (\eid ->
+            case Map.lookup (GameEventID eid) evMap of
+              Just ev -> hasAiReact ev `shouldBe` True
+              Nothing -> expectationFailure ("Missing Scenario 1 event #" ++ show eid)
+            ) itemAndFightIds
 
   describe "Engine.AiClient pure config, prompt, and JSON response normalization" $ do
     it "parses ai_config.json with UTF-8 BOM and enforces enabled/key rules" $ do

@@ -9,7 +9,7 @@ import Control.Monad.State (modify, gets, forM_)
 import Control.Monad.Reader (asks)
 import Data.Char (isAscii, isSpace)
 import Data.Function ((&))
-import Data.List (sort, find, deleteBy, intercalate)
+import Data.List (sort, find, deleteBy, intercalate, isPrefixOf)
 import Data.Maybe (fromMaybe)
 import qualified Data.Map as Map
 
@@ -22,6 +22,7 @@ import Engine.Utils
 import qualified Data.GameEvent as Ev
 import qualified Data.Characters as Chara
 import qualified Data.Enemies as Enemy
+import qualified Data.Items as Item
 import qualified Data.Spells as Spell
 
 -- =======================================================================
@@ -71,22 +72,23 @@ doEventInner :: IsImplicit                                   -- ^ player can't n
              -> Maybe GameMachine                                      -- ^ optional dismissBattle
              -> GameMachine
 doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle dismissBattle =
-    doEventInnerNext isHidden cidRep edef whenEscape whenEscape whenEnd spelling toBattle dismissBattle
+    doEventInnerCtx isHidden Nothing cidRep edef whenEscape whenEscape whenEnd spelling toBattle dismissBattle
 
-doEventInnerNext :: IsImplicit
-                 -> CharacterID
-                 -> Ev.Define
-                 -> (IsImplicit -> GameMachine)                            -- ^ when normal completion (no End/Escape)
-                 -> (IsImplicit -> GameMachine)                            -- ^ when Escape Event
-                 -> (IsImplicit -> GameMachine)                            -- ^ when End Event
-                 -> (Spell.Define -> GameMachine -> GameMachine)           -- ^ GameMachine for spelling
-                 -> (EnemyID -> (GameMachine, GameMachine) -> GameMachine) -- ^ GameMachine to battle
-                 -> Maybe GameMachine                                      -- ^ optional dismissBattle
-                 -> GameMachine
-doEventInnerNext isHidden cidRep edef whenFinish whenEscape whenEnd spelling toBattle dismissBattle = doEvent' edef whenFinish
+doEventInnerCtx :: IsImplicit
+                -> Maybe (LanguageSet String)                              -- ^ item just shown in SelectItem (safe identified/unidentified name)
+                -> CharacterID
+                -> Ev.Define
+                -> (IsImplicit -> GameMachine)                            -- ^ when normal completion (no End/Escape)
+                -> (IsImplicit -> GameMachine)                            -- ^ when Escape Event
+                -> (IsImplicit -> GameMachine)                            -- ^ when End Event
+                -> (Spell.Define -> GameMachine -> GameMachine)           -- ^ GameMachine for spelling
+                -> (EnemyID -> (GameMachine, GameMachine) -> GameMachine) -- ^ GameMachine to battle
+                -> Maybe GameMachine                                      -- ^ optional dismissBattle
+                -> GameMachine
+doEventInnerCtx isHidden mShownItem cidRep edef whenFinish whenEscape whenEnd spelling toBattle dismissBattle = doEvent' edef whenFinish
   where
     candidates :: [(String, Ev.Define)] -> [(Input, GameMachine)]
-    candidates = concatMap (\(m, edef) -> [(Key x, doEventInner False cidRep edef whenEscape whenEnd spelling toBattle dismissBattle)
+    candidates = concatMap (\(m, edef) -> [(Key x, doEventInnerCtx False mShownItem cidRep edef whenEscape whenEscape whenEnd spelling toBattle dismissBattle)
                                           | x <- if m == "" || m == "\n" then [m] else if m == "\r" then ["\n"] else lines m])
 
     doEvent' :: Ev.Define -> (IsImplicit -> GameMachine) -> GameMachine
@@ -171,10 +173,12 @@ doEventInnerNext isHidden cidRep edef whenFinish whenEscape whenEnd spelling toB
             if iid == ItemID tid then return (Just def) else findEv last c iid
         onItem :: PartyPos -> Chara.Character -> Chara.ItemPos -> GameMachine -> GameMachine
         onItem pos c i nextStep = GameAuto $ do
-            let inf     = Chara.itemInfAt c i
-            ev <- findEv cds c (Chara.itemAt c i)
+            let ItemInf iid isDet = Chara.itemInfAt c i
+            item <- itemByID iid
+            let shownLs = if isDet then Item.name item else Item.nameUndetermined item
+            ev <- findEv cds c iid
             run $ case ev of Nothing -> next isHidden
-                             Just e  -> doEvent' (Ev.Events [Ev.ChangeLeader pos, e]) next
+                             Just e  -> doEventInnerCtx False (Just shownLs) cidRep (Ev.Events [Ev.ChangeLeader pos, e]) next whenEscape whenEnd spelling toBattle dismissBattle
 
     doEvent' (Ev.SelectRandom count msg picID choices) next = GameAuto $ do
         picked <- pickRandomN count choices
@@ -440,10 +444,54 @@ doEventInnerNext isHidden cidRep edef whenFinish whenEscape whenEnd spelling toB
                         return $ if ok then Just (Ev.aasEvent spec) else Nothing
                   let afterPages = case mValidAction of
                         Nothing  -> afterDialogue
-                        Just evA -> doEventInnerNext False cidRep evA (const afterDialogue) whenEscape (const afterDialogue) spelling toBattle dismissBattle
+                        Just evA -> doEventInnerCtx False mShownItem cidRep evA (const afterDialogue) whenEscape (const afterDialogue) spelling toBattle dismissBattle
                   run $ if null msgEvents then afterPages else events msgEvents afterPages
             handleAiReply _ _ = doEvent' fallbackEv next
         return (ask promptTxt (Ev.anpPic prof), onPlayerInput)
+
+    doEvent' (Ev.AiReact profEvId sitLs fallbackEv) next = GameAuto $ do
+        evDB <- asks mazeEvents
+        case Map.lookup profEvId evDB of
+          Just (Ev.AiTalk prof _) -> do
+            w <- world
+            npcNm   <- switchL (Ev.anpName prof)
+            persona <- switchL (Ev.anpPersona prof)
+            bg      <- switchL (Ev.anpBackground prof)
+            forb    <- switchL (Ev.anpForbidden prof)
+            rawSit  <- switchL sitLs
+            itemTxt <- maybe (return "") switchL mShownItem
+            let sitTxt = replaceSubstr "{item}" itemTxt rawSit
+            matchedRules <- filterM (matchCondition cidRep . Ev.acrCondition) (Ev.anpContextRules prof)
+            facts <- mapM (switchL . Ev.acrFact) matchedRules
+            let langStr = case language (worldOption w) of
+                            ENG -> "ENG"
+                            JPN -> "JPN"
+                mem = Map.findWithDefault emptyNpcMemory (Ev.anpId prof) (npcMemories w)
+                req = AiNpcRequest
+                  { airNpcId         = Ev.anpId prof
+                  , airNpcName       = npcNm
+                  , airPersona       = persona
+                  , airBackground    = bg
+                  , airForbidden     = forb
+                  , airWorldFacts    = facts
+                  , airMemorySummary = nmSummary mem
+                  , airRecentTurns   = nmRecentTurns mem
+                  , airActions       = []
+                  , airLanguage      = langStr
+                  , airPlayerText    = sitTxt
+                  , airPic           = Ev.anpPic prof
+                  }
+                handleReact (AiReply resp)
+                  | aipFallback resp || all isSpace (aipReply resp) = doEvent' fallbackEv next
+                  | otherwise = GameAuto $ do
+                      modify (recordNpcMemory (Ev.anpId prof) sitTxt (aipReply resp) (aipMemoryNote resp))
+                      let pages     = paginateReply 52 4 (aipReply resp)
+                          msgEvents = [ messagePic pg (Ev.anpPic prof) | pg <- pages ]
+                          cont      = next False
+                      run $ if null msgEvents then cont else events msgEvents cont
+                handleReact _ = doEvent' fallbackEv next
+            return (RequestAiNpc req, handleReact)
+          _ -> run (doEvent' fallbackEv next)
 
     doEvent' (Ev.Reference eid) next = GameAuto $ do
         evDB  <- asks mazeEvents
@@ -457,7 +505,7 @@ doEventInnerNext isHidden cidRep edef whenFinish whenEscape whenEnd spelling toB
     doEvent' (Ev.Events (Ev.Escape:_)) _ = whenEscape isHidden
     doEvent' (Ev.Events (Ev.ChangeLeader pos:es)) next = GameAuto $ do
         cid <- characterIDInPartyAtS pos
-        run $ doEventInner isHidden (fromMaybe cidRep cid) (Ev.Events es) whenEscape whenEnd spelling toBattle dismissBattle
+        run $ doEventInnerCtx isHidden mShownItem (fromMaybe cidRep cid) (Ev.Events es) next whenEscape whenEnd spelling toBattle dismissBattle
     doEvent' (Ev.Events (edef:es)) next = doEvent' edef $ \isHidden' -> doEvent' (Ev.Events es) next
 
     
@@ -704,3 +752,14 @@ paginateReply maxCols maxLinesPerPage txt =
   where
     chunksOf _ [] = []
     chunksOf n xs = take n xs : chunksOf n (drop n xs)
+
+-- | Replace all non-overlapping occurrences of @needle@ in @haystack@ with @rep@.
+replaceSubstr :: String -> String -> String -> String
+replaceSubstr [] _ haystack = haystack
+replaceSubstr needle rep haystack = go haystack
+  where
+    nLen = length needle
+    go [] = []
+    go s@(c:cs)
+      | needle `isPrefixOf` s = rep ++ go (drop nLen s)
+      | otherwise             = c : go cs

@@ -5229,12 +5229,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1184,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "The left edge of that star chart.\nIt means little on its own.",
-                        "jp": "わしが渡した星図(せいず)の左端じゃな。\nそれ一枚だけでは読み解けまい。"
+                      "kind": "AiReact",
+                      "profileEventId": 100105,
+                      "situation": {
+                        "en": "[Action: The party shows you Torn Star Chart A, the torn fragment you gave them earlier. React concisely in character (1-2 sentences), noting it is only one piece.]",
+                        "jp": "[行動：冒険者が以前あなたが渡した「破れた星図の欠片A」を見せてきた。それ1枚では読み解けない旨を、キャラクターらしく1〜2文で返答せよ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1184,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "The left edge of that star chart.\nIt means little on its own.",
+                          "jp": "わしが渡した星図(せいず)の左端じゃな。\nそれ一枚だけでは読み解けまい。"
+                        }
                       }
                     },
                     {
@@ -5250,12 +5258,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1184,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "Coordinates in the Endless Field...\nEven a mapmaker shudders at such a place.",
-                        "jp": "無辺(むへん)の記憶野(きおくや)の座標か……。\n地図師としては背筋が寒くなるわい。"
+                      "kind": "AiReact",
+                      "profileEventId": 100105,
+                      "situation": {
+                        "en": "[Action: The party shows you the Restored Star Chart of the Boundless Field! React with awe and a cartographer's chill (1-2 sentences).]",
+                        "jp": "[行動：冒険者が「復元された星図」を見せてきた。無辺の記憶野の座標を前に、老地図師らしく驚きと戦慄を込めて1〜2文で反応せよ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1184,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "Coordinates in the Endless Field...\nEven a mapmaker shudders at such a place.",
+                          "jp": "無辺(むへん)の記憶野(きおくや)の座標か……。\n地図師としては背筋が寒くなるわい。"
+                        }
                       }
                     },
                     {
@@ -5274,12 +5290,20 @@
                         "kind": "Events",
                         "steps": [
                           {
-                            "kind": "MessageT",
-                            "pic": 1184,
-                            "targetIndex": -12,
-                            "text": {
-                              "en": "Keep this flower with care.\nI know now that Lily is at peace.",
-                              "jp": "その押し花は大切に持っておいてくれ。\nリリィが今も唄っておると知れただけで十分じゃ。"
+                            "kind": "AiReact",
+                            "profileEventId": 100105,
+                            "situation": {
+                              "en": "[Action: The party shows you Lily's Pressed Flower again. You already gave them your brass compass and feel comforted knowing Lily still sings. Tell them warmly to keep it safe (1-2 sentences).]",
+                              "jp": "[行動：冒険者が再びリリィの「記憶の押し花」を見せてきた。羅針盤はすでに託しており、リリィが今も唄っていると知れただけで十分だと温かく1〜2文で伝えよ。]"
+                            },
+                            "fallback": {
+                              "kind": "MessageT",
+                              "pic": 1184,
+                              "targetIndex": -12,
+                              "text": {
+                                "en": "Keep this flower with care.\nI know now that Lily is at peace.",
+                                "jp": "その押し花は大切に持っておいてくれ。\nリリィが今も唄っておると知れただけで十分じゃ。"
+                              }
                             }
                           },
                           {
@@ -5304,12 +5328,20 @@
                             "value": "1"
                           },
                           {
-                            "kind": "MessageT",
-                            "pic": 1184,
-                            "targetIndex": -12,
-                            "text": {
-                              "en": "Lily's pressed flower...\nSo she truly lingered by the B3F canals.\nThank you. Take my old brass compass.",
-                              "jp": "これはリリィの押し花……。\nやはりB3Fの水路に留まっておったのか。\n礼を言う。古い羅針盤(らしんばん)を持っていけ。"
+                            "kind": "AiReact",
+                            "profileEventId": 100105,
+                            "situation": {
+                              "en": "[Action: The party shows you your missing granddaughter Lily's Pressed Flower from B3F! You are deeply moved and are handing them your old Brass Compass right now in gratitude so they can show it to her (1-3 sentences).]",
+                              "jp": "[行動：冒険者がB3Fの孫娘リリィの「記憶の押し花」を見せてくれた！深い感動と感謝を伝え、今まさに古い「ベルナールの羅針盤」を託す場面として1〜3文で反応せよ。]"
+                            },
+                            "fallback": {
+                              "kind": "MessageT",
+                              "pic": 1184,
+                              "targetIndex": -12,
+                              "text": {
+                                "en": "Lily's pressed flower...\nSo she truly lingered by the B3F canals.\nThank you. Take my old brass compass.",
+                                "jp": "これはリリィの押し花……。\nやはりB3Fの水路に留まっておったのか。\n礼を言う。古い羅針盤(らしんばん)を持っていけ。"
+                              }
                             }
                           },
                           {
@@ -5369,12 +5401,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1184,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "My eyes are too dim for that.\nFine on B2F would know better.",
-                        "jp": "老眼にはちと見えにくいな。\n珍しい書物ならB2Fのフィーネに聞け。"
+                      "kind": "AiReact",
+                      "profileEventId": 100105,
+                      "situation": {
+                        "en": "[Action: The party shows you the item \"{item}\". It is not one of your quest items; react naturally in character as a weary elderly cartographer with dim eyesight (1-2 sentences; if the name starts with \"?\", it is unidentified so never guess its true identity).]",
+                        "jp": "[行動：冒険者があなたに「{item}」を見せてきた。老眼の老地図師らしく自然に1〜2文で反応せよ（名前に「？」が付く未鑑定品なら正体を言い当てず不思議そうに扱うこと）。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1184,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "My eyes are too dim for that.\nFine on B2F would know better.",
+                          "jp": "老眼にはちと見えにくいな。\n珍しい書物ならB2Fのフィーネに聞け。"
+                        }
                       }
                     },
                     {
@@ -5405,12 +5445,20 @@
         "kind": "Events",
         "steps": [
           {
-            "kind": "MessageT",
-            "pic": 1184,
-            "targetIndex": -12,
-            "text": {
-              "en": "Put that away. Cutting down an old man\nwill earn you nothing.",
-              "jp": "よせ。老いぼれを斬っても何も出んぞ。"
+            "kind": "AiReact",
+            "profileEventId": 100105,
+            "situation": {
+              "en": "[Action: The party suddenly draws their weapons and threatens to strike you! React calmly and sternly as a weary old cartographer without starting combat (1-2 sentences).]",
+              "jp": "[行動：冒険者たちが突然武器を抜き、あなたに斬りかかろうとしてきた！老地図師らしく落ち着きつつも毅然と嗜めよ（戦闘にはならない。1〜2文）。]"
+            },
+            "fallback": {
+              "kind": "MessageT",
+              "pic": 1184,
+              "targetIndex": -12,
+              "text": {
+                "en": "Put that away. Cutting down an old man\nwill earn you nothing.",
+                "jp": "よせ。老いぼれを斬っても何も出んぞ。"
+              }
             }
           },
           {
@@ -6712,12 +6760,20 @@
                       "value": "2"
                     },
                     {
-                      "kind": "MessageT",
-                      "pic": 1306,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "Commander Albert's Knights' Crest...\nForgive this old guard's blindness.\nThe north door is open.",
-                        "jp": "アルベルト団長の『騎士の紋章(もんしょう)』……。\n無礼を許せ。北の扉を開いた。\nどうか、巫女(みこ)様をお救いしてくれ。"
+                      "kind": "AiReact",
+                      "profileEventId": 100205,
+                      "situation": {
+                        "en": "[Action: The party presents Commander Albert's genuine Astoria Knights' Crest! React with deep solemn reverence, apologize for doubting them, announce the north gate to B2F is now open, and urge them to save Lady Celestia (1-3 sentences).]",
+                        "jp": "[行動：冒険者がアルベルト団長の「騎士の紋章」を掲げて見せた！深い敬意とともに無礼を詫び、B2Fへの北の扉を開くことを告げ、巫女様を救ってほしいと1〜3文で伝えよ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1306,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "Commander Albert's Knights' Crest...\nForgive this old guard's blindness.\nThe north door is open.",
+                          "jp": "アルベルト団長の『騎士の紋章(もんしょう)』……。\n無礼を許せ。北の扉を開いた。\nどうか、巫女(みこ)様をお救いしてくれ。"
+                        }
                       }
                     },
                     {
@@ -6737,12 +6793,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1306,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "That is not the Knights' Crest.",
-                        "jp": "それは騎士団の証ではない。"
+                      "kind": "AiReact",
+                      "profileEventId": 100205,
+                      "situation": {
+                        "en": "[Action: The party shows you \"{item}\" at the B1F checkpoint. It is NOT the Knights' Crest; react sternly as a duty-bound knight guarding the door (1-2 sentences; do not identify \"?\" items).]",
+                        "jp": "[行動：冒険者が関所で「{item}」を見せてきた。騎士団の紋章ではないため、厳格な門番騎士らしく1〜2文で反応せよ（未鑑定の「？」品は正体を当てないこと）。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1306,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "That is not the Knights' Crest.",
+                          "jp": "それは騎士団の証ではない。"
+                        }
                       }
                     },
                     {
@@ -6776,12 +6840,20 @@
               "kind": "Events",
               "steps": [
                 {
-                  "kind": "MessageT",
-                  "pic": 1306,
-                  "targetIndex": -12,
-                  "text": {
-                    "en": "Our steel is already settled.\nSave your strength for the depths below.",
-                    "jp": "勝負はすでについている。\nその力は下の階層に取っておけ。"
+                  "kind": "AiReact",
+                  "profileEventId": 100205,
+                  "situation": {
+                    "en": "[Action: The party raises their weapons at you even though the north gate is already open and your duel is settled! Tell them firmly to save their steel for the depths below (1-2 sentences).]",
+                    "jp": "[行動：すでに北の扉が開いて決着がついているのに、冒険者が再び武器を向けてきた！下の階層に力を温存せよと毅然と1〜2文で告げよ。]"
+                  },
+                  "fallback": {
+                    "kind": "MessageT",
+                    "pic": 1306,
+                    "targetIndex": -12,
+                    "text": {
+                      "en": "Our steel is already settled.\nSave your strength for the depths below.",
+                      "jp": "勝負はすでについている。\nその力は下の階層に取っておけ。"
+                    }
                   }
                 },
                 {
@@ -6800,12 +6872,20 @@
               "kind": "Events",
               "steps": [
                 {
-                  "kind": "MessageT",
-                  "pic": 1306,
-                  "targetIndex": -12,
-                  "text": {
-                    "en": "You choose the blade over words?\nThen test your steel against Astoria's guard.",
-                    "jp": "言葉ではなく刃で通るというのか。\nならばアストリア騎士団の剣、受けてみよ。"
+                  "kind": "AiReact",
+                  "profileEventId": 100205,
+                  "situation": {
+                    "en": "[Action: The party chooses the blade over words and attacks you to force past the B1F gate! Deliver a proud, honorable knight's battle challenge right before crossing swords (1-2 sentences).]",
+                    "jp": "[行動：冒険者が言葉ではなく刃で関所を突破しようと斬りかかってきた！戦闘開始直前の誇り高きアストリア騎士としての挑戦の言葉を1〜2文で言い放て。]"
+                  },
+                  "fallback": {
+                    "kind": "MessageT",
+                    "pic": 1306,
+                    "targetIndex": -12,
+                    "text": {
+                      "en": "You choose the blade over words?\nThen test your steel against Astoria's guard.",
+                      "jp": "言葉ではなく刃で通るというのか。\nならばアストリア騎士団の剣、受けてみよ。"
+                    }
                   }
                 },
                 {
@@ -8149,12 +8229,20 @@
                         "kind": "Events",
                         "steps": [
                           {
-                            "kind": "MessageT",
-                            "pic": 1289,
-                            "targetIndex": -12,
-                            "text": {
-                              "en": "Torn Star Chart A.\nBring B and C as well to restore it.",
-                              "jp": "破れた星図の欠片Aですね。\nBとCが揃ったら復元できます。"
+                            "kind": "AiReact",
+                            "profileEventId": 100308,
+                            "situation": {
+                              "en": "[Action: The party shows you Torn Star Chart A. They do not yet hold all three Star Chart fragments (A, B, C). Politely acknowledge it and remind them you can restore the chart once all three are gathered (1-2 sentences).]",
+                              "jp": "[行動：冒険者が「破れた星図の欠片A」を見せてきた。まだ星図の欠片A・B・Cの3枚が揃っていないため、丁寧に確認しつつ3枚揃えば復元できる旨を1〜2文で伝えよ。]"
+                            },
+                            "fallback": {
+                              "kind": "MessageT",
+                              "pic": 1289,
+                              "targetIndex": -12,
+                              "text": {
+                                "en": "Torn Star Chart A.\nBring B and C as well to restore it.",
+                                "jp": "破れた星図の欠片Aですね。\nBとCが揃ったら復元できます。"
+                              }
                             }
                           },
                           {
@@ -8204,12 +8292,20 @@
                         "kind": "Events",
                         "steps": [
                           {
-                            "kind": "MessageT",
-                            "pic": 1289,
-                            "targetIndex": -12,
-                            "text": {
-                              "en": "Torn Star Chart B, from the east vault.\nBring A and C to complete the chart.",
-                              "jp": "東の隠し書庫にあった欠片Bですね。\nAとCと合わせて復元できます。"
+                            "kind": "AiReact",
+                            "profileEventId": 100308,
+                            "situation": {
+                              "en": "[Action: The party shows you Torn Star Chart B. They do not yet hold all three Star Chart fragments (A, B, C). Politely acknowledge it and remind them you can restore the chart once all three are gathered (1-2 sentences).]",
+                              "jp": "[行動：冒険者が「破れた星図の欠片B」を見せてきた。まだ星図の欠片A・B・Cの3枚が揃っていないため、丁寧に確認しつつ3枚揃えば復元できる旨を1〜2文で伝えよ。]"
+                            },
+                            "fallback": {
+                              "kind": "MessageT",
+                              "pic": 1289,
+                              "targetIndex": -12,
+                              "text": {
+                                "en": "Torn Star Chart B, from the east vault.\nBring A and C to complete the chart.",
+                                "jp": "東の隠し書庫にあった欠片Bですね。\nAとCと合わせて復元できます。"
+                              }
                             }
                           },
                           {
@@ -8259,12 +8355,20 @@
                         "kind": "Events",
                         "steps": [
                           {
-                            "kind": "MessageT",
-                            "pic": 1289,
-                            "targetIndex": -12,
-                            "text": {
-                              "en": "Torn Star Chart C.\nBring A and B as well to restore it.",
-                              "jp": "破れた星図の欠片Cですね。\nAとBが揃ったら復元できます。"
+                            "kind": "AiReact",
+                            "profileEventId": 100308,
+                            "situation": {
+                              "en": "[Action: The party shows you Torn Star Chart C. They do not yet hold all three Star Chart fragments (A, B, C). Politely acknowledge it and remind them you can restore the chart once all three are gathered (1-2 sentences).]",
+                              "jp": "[行動：冒険者が「破れた星図の欠片C」を見せてきた。まだ星図の欠片A・B・Cの3枚が揃っていないため、丁寧に確認しつつ3枚揃えば復元できる旨を1〜2文で伝えよ。]"
+                            },
+                            "fallback": {
+                              "kind": "MessageT",
+                              "pic": 1289,
+                              "targetIndex": -12,
+                              "text": {
+                                "en": "Torn Star Chart C.\nBring A and B as well to restore it.",
+                                "jp": "破れた星図の欠片Cですね。\nAとBが揃ったら復元できます。"
+                              }
                             }
                           },
                           {
@@ -8314,12 +8418,20 @@
                         "kind": "Events",
                         "steps": [
                           {
-                            "kind": "MessageT",
-                            "pic": 1289,
-                            "targetIndex": -12,
-                            "text": {
-                              "en": "Charred Codex 1. A third of a monster's sketch.\nBring pages 2 and 3 to reveal the full form.",
-                              "jp": "焼け焦げた写本1ですね。魔物の姿の一部です。\n2と3が揃えば全体が浮かび上がります。"
+                            "kind": "AiReact",
+                            "profileEventId": 100308,
+                            "situation": {
+                              "en": "[Action: The party shows you Charred Codex 1. They do not yet hold all three Charred Bestiary pages (1, 2, 3). Politely acknowledge it and remind them you can reveal the full monster once all three are gathered (1-2 sentences).]",
+                              "jp": "[行動：冒険者が「焼け焦げた写本1」を見せてきた。まだ写本1・2・3の3枚が揃っていないため、丁寧に確認しつつ3枚揃えば魔物の全体像が浮かぶ旨を1〜2文で伝えよ。]"
+                            },
+                            "fallback": {
+                              "kind": "MessageT",
+                              "pic": 1289,
+                              "targetIndex": -12,
+                              "text": {
+                                "en": "Charred Codex 1. A third of a monster's sketch.\nBring pages 2 and 3 to reveal the full form.",
+                                "jp": "焼け焦げた写本1ですね。魔物の姿の一部です。\n2と3が揃えば全体が浮かび上がります。"
+                              }
                             }
                           },
                           {
@@ -8369,12 +8481,20 @@
                         "kind": "Events",
                         "steps": [
                           {
-                            "kind": "MessageT",
-                            "pic": 1289,
-                            "targetIndex": -12,
-                            "text": {
-                              "en": "Charred Codex 2.\nBring pages 1 and 3 to reveal the full form.",
-                              "jp": "焼け焦げた写本2ですね。\n1と3が揃えば全体が浮かび上がります。"
+                            "kind": "AiReact",
+                            "profileEventId": 100308,
+                            "situation": {
+                              "en": "[Action: The party shows you Charred Codex 2. They do not yet hold all three Charred Bestiary pages (1, 2, 3). Politely acknowledge it and remind them you can reveal the full monster once all three are gathered (1-2 sentences).]",
+                              "jp": "[行動：冒険者が「焼け焦げた写本2」を見せてきた。まだ写本1・2・3の3枚が揃っていないため、丁寧に確認しつつ3枚揃えば魔物の全体像が浮かぶ旨を1〜2文で伝えよ。]"
+                            },
+                            "fallback": {
+                              "kind": "MessageT",
+                              "pic": 1289,
+                              "targetIndex": -12,
+                              "text": {
+                                "en": "Charred Codex 2.\nBring pages 1 and 3 to reveal the full form.",
+                                "jp": "焼け焦げた写本2ですね。\n1と3が揃えば全体が浮かび上がります。"
+                              }
                             }
                           },
                           {
@@ -8424,12 +8544,20 @@
                         "kind": "Events",
                         "steps": [
                           {
-                            "kind": "MessageT",
-                            "pic": 1289,
-                            "targetIndex": -12,
-                            "text": {
-                              "en": "Charred Codex 3.\nBring pages 1 and 2 to reveal the full form.",
-                              "jp": "焼け焦げた写本3ですね。\n1と2が揃えば全体が浮かび上がります。"
+                            "kind": "AiReact",
+                            "profileEventId": 100308,
+                            "situation": {
+                              "en": "[Action: The party shows you Charred Codex 3. They do not yet hold all three Charred Bestiary pages (1, 2, 3). Politely acknowledge it and remind them you can reveal the full monster once all three are gathered (1-2 sentences).]",
+                              "jp": "[行動：冒険者が「焼け焦げた写本3」を見せてきた。まだ写本1・2・3の3枚が揃っていないため、丁寧に確認しつつ3枚揃えば魔物の全体像が浮かぶ旨を1〜2文で伝えよ。]"
+                            },
+                            "fallback": {
+                              "kind": "MessageT",
+                              "pic": 1289,
+                              "targetIndex": -12,
+                              "text": {
+                                "en": "Charred Codex 3.\nBring pages 1 and 2 to reveal the full form.",
+                                "jp": "焼け焦げた写本3ですね。\n1と2が揃えば全体が浮かび上がります。"
+                              }
                             }
                           },
                           {
@@ -8450,12 +8578,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1289,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "Lily's pressed flower...\nMaster Bernard on B1F would cherish this.",
-                        "jp": "リリィちゃんの押し花ですね……。\nB1Fのベルナール先生に見せてあげてください。"
+                      "kind": "AiReact",
+                      "profileEventId": 100308,
+                      "situation": {
+                        "en": "[Action: The party shows you Lily's Pressed Flower! React with gentle nostalgia and urge them to show it to Master Bernard on B1F (1-2 sentences).]",
+                        "jp": "[行動：冒険者がリリィの「記憶の押し花」を見せてきた！懐かしみつつ、B1Fのベルナール先生に見せてあげてほしいと優しく1〜2文で伝えよ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1289,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "Lily's pressed flower...\nMaster Bernard on B1F would cherish this.",
+                          "jp": "リリィちゃんの押し花ですね……。\nB1Fのベルナール先生に見せてあげてください。"
+                        }
                       }
                     },
                     {
@@ -8471,12 +8607,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1289,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "That does not seem to be a chart or codex page.",
-                        "jp": "星図や写本の断片ではなさそうです。"
+                      "kind": "AiReact",
+                      "profileEventId": 100308,
+                      "situation": {
+                        "en": "[Action: The party shows you \"{item}\" in the Clockwork Archive. It is not a Star Chart or Charred Codex fragment; react politely as a studious archivist (1-2 sentences; do not identify \"?\" items).]",
+                        "jp": "[行動：冒険者が書庫で「{item}」を見せてきた。星図や写本の断片ではないが、礼儀正しい司書らしく自然に1〜2文で反応せよ（未鑑定の「？」品は正体を当てないこと）。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1289,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "That does not seem to be a chart or codex page.",
+                          "jp": "星図や写本の断片ではなさそうです。"
+                        }
                       }
                     },
                     {
@@ -8849,12 +8993,20 @@
         "kind": "Events",
         "steps": [
           {
-            "kind": "MessageT",
-            "pic": 1289,
-            "targetIndex": -12,
-            "text": {
-              "en": "Please keep weapons sheathed in the archive.\nThe old books are fragile.",
-              "jp": "書庫で武器を抜かないでください。\n古い本が傷んでしまいます。"
+            "kind": "AiReact",
+            "profileEventId": 100308,
+            "situation": {
+              "en": "[Action: The party draws their weapons inside the Clockwork Archive! Calmly and firmly ask them to sheathe their blades so the fragile ancient books are not harmed (1-2 sentences, no combat).]",
+              "jp": "[行動：冒険者が書庫の中で武器を抜いて脅してきた！古い書物が傷むので武器を収めてほしいと、司書らしく毅然かつ丁寧に1〜2文で制止せよ（戦闘にはならない）。]"
+            },
+            "fallback": {
+              "kind": "MessageT",
+              "pic": 1289,
+              "targetIndex": -12,
+              "text": {
+                "en": "Please keep weapons sheathed in the archive.\nThe old books are fragile.",
+                "jp": "書庫で武器を抜かないでください。\n古い本が傷んでしまいます。"
+              }
             }
           },
           {
@@ -10025,12 +10177,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1251,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "My finest dried meat. Nix down on B4F\nwill trade his shiny papers for that.",
-                        "jp": "俺のとっておきの干し肉だぜ。\nB4Fのニクスに見せれば大喜びするはずだ。"
+                      "kind": "AiReact",
+                      "profileEventId": 100406,
+                      "situation": {
+                        "en": "[Action: The party shows you Dried Meat. Boast shrewdly about your finest stock and remind them Nix on B4F will happily trade his rare papers for it (1-2 sentences).]",
+                        "jp": "[行動：冒険者が「干し肉」を見せてきた。俺のとっておきの品だと自慢しつつ、B4Fのニクスに見せれば喜ぶぞと商人らしく1〜2文で返せ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1251,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "My finest dried meat. Nix down on B4F\nwill trade his shiny papers for that.",
+                          "jp": "俺のとっておきの干し肉だぜ。\nB4Fのニクスに見せれば大喜びするはずだ。"
+                        }
                       }
                     },
                     {
@@ -10046,12 +10206,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1251,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "A genuine crest of Astoria's Knights.\nGareth on B1F would weep to see it.",
-                        "jp": "本物のアストリア騎士団の紋章だ。\nB1Fのガレスに見せりゃ泣いて通すぜ。"
+                      "kind": "AiReact",
+                      "profileEventId": 100406,
+                      "situation": {
+                        "en": "[Action: The party shows you the Astoria Knights' Crest! Comment slyly that Gareth on B1F would weep to see it (1-2 sentences).]",
+                        "jp": "[行動：冒険者が「騎士の紋章」を見せてきた。本物の紋章だ、B1Fのガレスに見せりゃ泣いて通すぜと商人らしく1〜2文で返せ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1251,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "A genuine crest of Astoria's Knights.\nGareth on B1F would weep to see it.",
+                          "jp": "本物のアストリア騎士団の紋章だ。\nB1Fのガレスに見せりゃ泣いて通すぜ。"
+                        }
                       }
                     },
                     {
@@ -10067,12 +10235,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1251,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "Commander Albert's silver locket...\nEven I would not put a price on that.",
-                        "jp": "アルベルト団長の銀のロケットか……。\nさすがの俺も、それには値をつけられねえな。"
+                      "kind": "AiReact",
+                      "profileEventId": 100406,
+                      "situation": {
+                        "en": "[Action: The party shows you Commander Albert's Silver Locket! Even a greedy peddler like you is genuinely sobered and refuses to put a price on it (1-2 sentences).]",
+                        "jp": "[行動：冒険者がアルベルト団長の「銀のロケット」を見せてきた！さすがの強欲なモルドも神妙になり、それには値をつけられないと1〜2文で返せ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1251,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "Commander Albert's silver locket...\nEven I would not put a price on that.",
+                          "jp": "アルベルト団長の銀のロケットか……。\nさすがの俺も、それには値をつけられねえな。"
+                        }
                       }
                     },
                     {
@@ -10088,12 +10264,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1251,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "Not buying that right now.\nAsk to buy if you want my stock.",
-                        "jp": "今は買い取りはやってねえな。\n俺の品が欲しけりゃ「買う」と言いな。"
+                      "kind": "AiReact",
+                      "profileEventId": 100406,
+                      "situation": {
+                        "en": "[Action: The party shows you \"{item}\". React shrewdly as a black-market peddler commenting on it while saying you are not buying items right now — tell them to talk/buy if they want your stock (1-2 sentences; do not identify \"?\" items).]",
+                        "jp": "[行動：冒険者が「{item}」を見せてきた。闇商人らしく値踏みしつつも今は買い取りはやっていないと伝え、品が欲しければ話しかけて買えと1〜2文で返せ（未鑑定の「？」品は正体を当てないこと）。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1251,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "Not buying that right now.\nAsk to buy if you want my stock.",
+                          "jp": "今は買い取りはやってねえな。\n俺の品が欲しけりゃ「買う」と言いな。"
+                        }
                       }
                     },
                     {
@@ -10393,12 +10577,20 @@
               "kind": "Events",
               "steps": [
                 {
-                  "kind": "MessageT",
-                  "pic": 1251,
-                  "targetIndex": -12,
-                  "text": {
-                    "en": "Easy, easy! My guards are already out cold.\nLet us stick to honest trade.",
-                    "jp": "おいおい、用心棒はもう伸びてるぜ。\n暴力はなしにして商売しようや。"
+                  "kind": "AiReact",
+                  "profileEventId": 100406,
+                  "situation": {
+                    "en": "[Action: The party draws their blades at you again even though they already knocked out your bodyguards! Back off nervously and ask to stick to peaceful trade (1-2 sentences).]",
+                    "jp": "[行動：用心棒をすでに叩きのめされた後なのに、冒険者がまた武器を抜いてきた！慌てて両手を挙げ、暴力なしで商売しようやと1〜2文で返せ。]"
+                  },
+                  "fallback": {
+                    "kind": "MessageT",
+                    "pic": 1251,
+                    "targetIndex": -12,
+                    "text": {
+                      "en": "Easy, easy! My guards are already out cold.\nLet us stick to honest trade.",
+                      "jp": "おいおい、用心棒はもう伸びてるぜ。\n暴力はなしにして商売しようや。"
+                    }
                   }
                 },
                 {
@@ -10417,12 +10609,20 @@
               "kind": "Events",
               "steps": [
                 {
-                  "kind": "MessageT",
-                  "pic": 1251,
-                  "targetIndex": -12,
-                  "text": {
-                    "en": "Trying to rob Mordo? Boys, show them out.",
-                    "jp": "俺から巻き上げようってか。\nおい野郎ども、お客さんをつまみ出しな。"
+                  "kind": "AiReact",
+                  "profileEventId": 100406,
+                  "situation": {
+                    "en": "[Action: The party draws weapons trying to rob/attack you in the bazaar! Snap back cockily and yell for your hired bodyguards to throw them out right before combat begins (1-2 sentences).]",
+                    "jp": "[行動：冒険者が市場で強奪しようと武器を抜いて襲いかかってきた！戦闘開始直前に、不敵に言い返しつつ用心棒たちを呼び出す台詞を1〜2文で叫べ。]"
+                  },
+                  "fallback": {
+                    "kind": "MessageT",
+                    "pic": 1251,
+                    "targetIndex": -12,
+                    "text": {
+                      "en": "Trying to rob Mordo? Boys, show them out.",
+                      "jp": "俺から巻き上げようってか。\nおい野郎ども、お客さんをつまみ出しな。"
+                    }
                   }
                 },
                 {
@@ -11697,12 +11897,20 @@
                       "value": "2"
                     },
                     {
-                      "kind": "MessageT",
-                      "pic": 1120,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "Grandfather's brass compass...\nHe always carried it when we mapped Astoria.\nTell him I am no longer afraid.",
-                        "jp": "おじいちゃんの真鍮の羅針盤……。\n昔、二人で街を測量したときの匂いがする。\nもう怖くないから、と伝えてください。"
+                      "kind": "AiReact",
+                      "profileEventId": 100505,
+                      "situation": {
+                        "en": "[Action: The party shows you Grandfather Bernard's Brass Compass! Feel deep warmth and nostalgia from mapping Astoria together, and gently ask them to tell Grandfather you are no longer afraid (1-3 sentences).]",
+                        "jp": "[行動：冒険者がベルナールおじいちゃんの「ベルナールの羅針盤」を見せてくれた！昔一緒に測量した思い出に胸を温め、「もう怖くないから」とおじいちゃんに伝えてほしいと1〜3文で優しく語れ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1120,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "Grandfather's brass compass...\nHe always carried it when we mapped Astoria.\nTell him I am no longer afraid.",
+                          "jp": "おじいちゃんの真鍮の羅針盤……。\n昔、二人で街を測量したときの匂いがする。\nもう怖くないから、と伝えてください。"
+                        }
                       }
                     },
                     {
@@ -11718,12 +11926,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1120,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "Please show that pressed flower to\nGrandfather Bernard on B1F.",
-                        "jp": "その押し花、B1Fのおじいちゃん――\nベルナールに見せてあげてください。"
+                      "kind": "AiReact",
+                      "profileEventId": 100505,
+                      "situation": {
+                        "en": "[Action: The party shows you your Pressed Flower. Gently ask them to show it to Grandfather Bernard on B1F (1-2 sentences).]",
+                        "jp": "[行動：冒険者が「記憶の押し花」を見せてきた。B1Fのおじいちゃん（ベルナール）に見せてあげてほしいと優しく1〜2文で伝えよ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1120,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "Please show that pressed flower to\nGrandfather Bernard on B1F.",
+                          "jp": "その押し花、B1Fのおじいちゃん――\nベルナールに見せてあげてください。"
+                        }
                       }
                     },
                     {
@@ -11739,12 +11955,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1120,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "An old tuning fork... It rings like\nElder Olga's Belfry on B4F.",
-                        "jp": "古い音叉……B4Fのオルガ様の鐘楼と\n同じ澄んだ音がしますね。"
+                      "kind": "AiReact",
+                      "profileEventId": 100505,
+                      "situation": {
+                        "en": "[Action: The party shows you an Old Tuning Fork. Note softly that its pure tone resonates like Elder Olga's Belfry on B4F (1-2 sentences).]",
+                        "jp": "[行動：冒険者が「古い音叉」を見せてきた。B4Fのオルガ様の鐘楼と同じ澄んだ響きがすると優しく1〜2文で伝えよ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1120,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "An old tuning fork... It rings like\nElder Olga's Belfry on B4F.",
+                          "jp": "古い音叉……B4Fのオルガ様の鐘楼と\n同じ澄んだ音がしますね。"
+                        }
                       }
                     },
                     {
@@ -11760,12 +11984,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1120,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "The water reflects it softly, then fades.",
-                        "jp": "水面に淡く映って、すっと消えた。"
+                      "kind": "AiReact",
+                      "profileEventId": 100505,
+                      "situation": {
+                        "en": "[Action: The party shows you \"{item}\" beside the quiet canal water. React softly and wistfully as a gentle spirit watching it reflect on the water (1-2 sentences; do not identify \"?\" items).]",
+                        "jp": "[行動：冒険者が静かな水辺で「{item}」を見せてきた。水面に映るそれを眺めながら、儚く優しい少女の霊らしく1〜2文で反応せよ（未鑑定の「？」品は正体を当てないこと）。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1120,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "The water reflects it softly, then fades.",
+                          "jp": "水面に淡く映って、すっと消えた。"
+                        }
                       }
                     },
                     {
@@ -11796,12 +12028,20 @@
         "kind": "Events",
         "steps": [
           {
-            "kind": "MessageT",
-            "pic": 1120,
-            "targetIndex": -12,
-            "text": {
-              "en": "Your blade passes through her pale form.\nShe only looks back with sad eyes.",
-              "jp": "透き通った姿に刃が通り抜けた。\n少女は悲しげにこちらを見つめている。"
+            "kind": "AiReact",
+            "profileEventId": 100505,
+            "situation": {
+              "en": "[Action: The party swings a weapon at you, and the blade passes harmlessly right through your translucent ghostly body! Look back with quiet, poignant sadness without fighting (1-2 sentences).]",
+              "jp": "[行動：冒険者が刃を振るい、透き通ったあなたの体をすり抜けた！戦うことはせず、悲しげで儚いまなざしで1〜2文の反応を返せ。]"
+            },
+            "fallback": {
+              "kind": "MessageT",
+              "pic": 1120,
+              "targetIndex": -12,
+              "text": {
+                "en": "Your blade passes through her pale form.\nShe only looks back with sad eyes.",
+                "jp": "透き通った姿に刃が通り抜けた。\n少女は悲しげにこちらを見つめている。"
+              }
             }
           },
           {
@@ -12949,12 +13189,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1029,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "That is the charred page I gave you.\nFine on B2F can join all three.",
-                        "jp": "ボクがあげた焼け焦げた写本2だね。\n3枚集めてB2Fのフィーネに渡しなよ。"
+                      "kind": "AiReact",
+                      "profileEventId": 100608,
+                      "situation": {
+                        "en": "[Action: The party shows you Charred Codex 2 that you rewarded them with! Cheerfully remind them to take all three charred pages to Fine on B2F (1-2 sentences).]",
+                        "jp": "[行動：冒険者があなたが渡した「焼け焦げた写本2」を見せてきた！3枚集めてB2Fのフィーネに渡すよう明るく1〜2文で伝えよ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1029,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "That is the charred page I gave you.\nFine on B2F can join all three.",
+                          "jp": "ボクがあげた焼け焦げた写本2だね。\n3枚集めてB2Fのフィーネに渡しなよ。"
+                        }
                       }
                     },
                     {
@@ -12970,12 +13218,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1029,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "A restored star chart! Count east and north as\npositive, west and south as negative on B6F.",
-                        "jp": "復元された星図だね。白い霧の階層では、\n東と北を正、西と南を負として数えるんだよ。"
+                      "kind": "AiReact",
+                      "profileEventId": 100608,
+                      "situation": {
+                        "en": "[Action: The party shows you the Restored Star Chart! Cheerfully remind them of B6F's surveying rule: East and North are positive (+X, +Y), West and South are negative (1-2 sentences).]",
+                        "jp": "[行動：冒険者が「復元された星図」を見せてきた！B6Fの白い霧では東と北が正、西と南が負だと楽しげに1〜2文でアドバイスせよ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1029,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "A restored star chart! Count east and north as\npositive, west and south as negative on B6F.",
+                          "jp": "復元された星図だね。白い霧の階層では、\n東と北を正、西と南を負として数えるんだよ。"
+                        }
                       }
                     },
                     {
@@ -12991,12 +13247,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1029,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "Shiny! Not a wind-up key, though.",
-                        "jp": "ピカピカだね。でもゼンマイの鍵じゃないや。"
+                      "kind": "AiReact",
+                      "profileEventId": 100608,
+                      "situation": {
+                        "en": "[Action: The party shows you \"{item}\". React playfully like a cheerful clockwork jester puppet admiring it and joking it is not a wind-up key (1-2 sentences; do not identify \"?\" items).]",
+                        "jp": "[行動：冒険者が「{item}」を見せてきた。陽気なからくり道化人形らしく、ゼンマイの鍵じゃないね等と茶目っ気たっぷりに1〜2文で反応せよ（未鑑定の「？」品は正体を当てないこと）。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1029,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "Shiny! Not a wind-up key, though.",
+                          "jp": "ピカピカだね。でもゼンマイの鍵じゃないや。"
+                        }
                       }
                     },
                     {
@@ -13325,12 +13589,20 @@
         "kind": "Events",
         "steps": [
           {
-            "kind": "MessageT",
-            "pic": 1029,
-            "targetIndex": -12,
-            "text": {
-              "en": "Clang! Your blade glances off brass gears.\n'Hey, that will bend my spring!'",
-              "jp": "からくりの胴が硬い金属音を立てて刃を弾いた。\n「こらっ、ゼンマイが曲がっちゃうよ！」"
+            "kind": "AiReact",
+            "profileEventId": 100608,
+            "situation": {
+              "en": "[Action: The party strikes at you, and their blade clangs harmlessly off your hard brass clockwork torso! Scold them playfully about bending your mainspring (1-2 sentences, no combat).]",
+              "jp": "[行動：冒険者が斬りかかってきたが、真鍮のからくり胴体が金属音を立てて刃を弾いた！ゼンマイが曲がっちゃうよと陽気に1〜2文で抗議せよ（戦闘にはならない）。]"
+            },
+            "fallback": {
+              "kind": "MessageT",
+              "pic": 1029,
+              "targetIndex": -12,
+              "text": {
+                "en": "Clang! Your blade glances off brass gears.\n'Hey, that will bend my spring!'",
+                "jp": "からくりの胴が硬い金属音を立てて刃を弾いた。\n「こらっ、ゼンマイが曲がっちゃうよ！」"
+              }
             }
           },
           {
@@ -14554,12 +14826,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1180,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "Commander Albert's silver locket.\nCarry it to his memory monument on B6F\nand to Lady Celestia on B7F.",
-                        "jp": "アルベルト団長の銀のロケットじゃ。\nB6Fの記憶の碑、そしてB7Fのセレスティア様へ\n届けてやってくれ。"
+                      "kind": "AiReact",
+                      "profileEventId": 100705,
+                      "situation": {
+                        "en": "[Action: The party shows you Commander Albert's Silver Locket. Speak solemnly, urging them to carry it to Albert's Memory Monument on B6F and to Lady Celestia on B7F (1-2 sentences).]",
+                        "jp": "[行動：冒険者がアルベルト団長の「銀のロケット」を見せてきた。B6Fの記憶の碑、そしてB7Fのセレスティア様へ届けてほしいと荘厳に1〜2文で伝えよ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1180,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "Commander Albert's silver locket.\nCarry it to his memory monument on B6F\nand to Lady Celestia on B7F.",
+                          "jp": "アルベルト団長の銀のロケットじゃ。\nB6Fの記憶の碑、そしてB7Fのセレスティア様へ\n届けてやってくれ。"
+                        }
                       }
                     },
                     {
@@ -14575,12 +14855,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1180,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "My old tuning fork. Its note still matches\nthe Astral Bell's true pitch.",
-                        "jp": "わしの古い音叉か。今も星鐘の\n本来の音階を覚えておるな。"
+                      "kind": "AiReact",
+                      "profileEventId": 100705,
+                      "situation": {
+                        "en": "[Action: The party shows you your Old Tuning Fork. Remark gently and reverently that it still remembers the Astral Bell's true pitch (1-2 sentences).]",
+                        "jp": "[行動：冒険者があなたの「古い音叉」を見せてきた。今も星鐘の本来の音階を覚えていると老僧らしく1〜2文で懐かしめ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1180,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "My old tuning fork. Its note still matches\nthe Astral Bell's true pitch.",
+                          "jp": "わしの古い音叉か。今も星鐘の\n本来の音階を覚えておるな。"
+                        }
                       }
                     },
                     {
@@ -14596,12 +14884,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1180,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "The crest of Astoria's Knights.\nAlbert and Val wore it with pride.",
-                        "jp": "アストリア騎士団の紋章じゃ。\nアルベルト様もヴァル殿も誇りにしておった。"
+                      "kind": "AiReact",
+                      "profileEventId": 100705,
+                      "situation": {
+                        "en": "[Action: The party shows you the Astoria Knights' Crest. Reminisce solemnly about Commander Albert and Sir Val wearing it with pride (1-2 sentences).]",
+                        "jp": "[行動：冒険者が「騎士の紋章」を見せてきた。アルベルト様もヴァル殿も誇りにしていたと老僧らしく1〜2文で語れ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1180,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "The crest of Astoria's Knights.\nAlbert and Val wore it with pride.",
+                          "jp": "アストリア騎士団の紋章じゃ。\nアルベルト様もヴァル殿も誇りにしておった。"
+                        }
                       }
                     },
                     {
@@ -14617,12 +14913,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1180,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "The restored star chart. Those coordinates\nlead to the Bell Gate and Albert's monument.",
-                        "jp": "復元された星図か。その座標が\n星鐘の門とアルベルト様の碑へ導くじゃろう。"
+                      "kind": "AiReact",
+                      "profileEventId": 100705,
+                      "situation": {
+                        "en": "[Action: The party shows you the Restored Star Chart. Acknowledge solemnly that its coordinates will guide them to the Bell Gate and Albert's monument on B6F (1-2 sentences).]",
+                        "jp": "[行動：冒険者が「復元された星図」を見せてきた。その座標がB6Fの星鐘の門とアルベルト様の碑へ導くであろうと荘厳に1〜2文で伝えよ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1180,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "The restored star chart. Those coordinates\nlead to the Bell Gate and Albert's monument.",
+                          "jp": "復元された星図か。その座標が\n星鐘の門とアルベルト様の碑へ導くじゃろう。"
+                        }
                       }
                     },
                     {
@@ -14638,12 +14942,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1180,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "I have no need of worldly things now.",
-                        "jp": "老いた鐘守には、もう必要のない品じゃ。"
+                      "kind": "AiReact",
+                      "profileEventId": 100705,
+                      "situation": {
+                        "en": "[Action: The party shows you \"{item}\" before the quiet altar. React calmly and solemnly as an elderly monk who has no need for worldly possessions (1-2 sentences; do not identify \"?\" items).]",
+                        "jp": "[行動：冒険者が祭壇の前で「{item}」を見せてきた。老いた鐘守には俗世の品は不要であると、穏やかかつ荘厳に1〜2文で反応せよ（未鑑定の「？」品は正体を当てないこと）。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1180,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "I have no need of worldly things now.",
+                          "jp": "老いた鐘守には、もう必要のない品じゃ。"
+                        }
                       }
                     },
                     {
@@ -14674,12 +14986,20 @@
         "kind": "Events",
         "steps": [
           {
-            "kind": "MessageT",
-            "pic": 1180,
-            "targetIndex": -12,
-            "text": {
-              "en": "The old monk keeps his eyes closed in silence.\nYour hand lowers on its own.",
-              "jp": "老僧は静かに目を閉じたまま動かない。\n刃を振り下ろす気力が削がれた。"
+            "kind": "AiReact",
+            "profileEventId": 100705,
+            "situation": {
+              "en": "[Action: The party raises their weapons against you before the chapel altar! Maintain unshakeable spiritual calm and gently admonish them without fighting (1-2 sentences).]",
+              "jp": "[行動：冒険者が礼拝堂であなたに武器を向けた！老僧らしく動じず静かな威厳と慈愛をもって1〜2文で諭せ（戦闘にはならない）。]"
+            },
+            "fallback": {
+              "kind": "MessageT",
+              "pic": 1180,
+              "targetIndex": -12,
+              "text": {
+                "en": "The old monk keeps his eyes closed in silence.\nYour hand lowers on its own.",
+                "jp": "老僧は静かに目を閉じたまま動かない。\n刃を振り下ろす気力が削がれた。"
+              }
             }
           },
           {
@@ -15701,12 +16021,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1326,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "Val kneels at the sight of the silver locket.\n'Commander Albert's keepsake... Olga kept it.\nCarry it to his monument in the Boundless Field.'",
-                        "jp": "ヴァルは銀のロケットを見て片膝をついた。\n「アルベルト団長の形見…オルガ殿が守ったか。\n無辺の記憶野にある団長の碑へ運んでくれ。」"
+                      "kind": "AiReact",
+                      "profileEventId": 100806,
+                      "situation": {
+                        "en": "[Action: The party shows you Commander Albert's Silver Locket! React with deep knightly reverence (kneeling in tribute) and urge them to carry it to Albert's monument in the Boundless Field (1-2 sentences).]",
+                        "jp": "[行動：冒険者がアルベルト団長の「銀のロケット」を見せてきた！片膝をつくほどの深い敬意をもって、B6Fの記憶の碑へ運んでほしいと1〜2文で伝えよ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1326,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "Val kneels at the sight of the silver locket.\n'Commander Albert's keepsake... Olga kept it.\nCarry it to his monument in the Boundless Field.'",
+                          "jp": "ヴァルは銀のロケットを見て片膝をついた。\n「アルベルト団長の形見…オルガ殿が守ったか。\n無辺の記憶野にある団長の碑へ運んでくれ。」"
+                        }
                       }
                     },
                     {
@@ -15722,12 +16050,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1326,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "'Our knights' crest... Gareth still holds the\ngate on B1F, does he? Tell him his watch\nwill end when the Bell rings again.'",
-                        "jp": "「我ら騎士団の紋章か…ガレスはまだ地下1階で\n門を守っているのだな。星鐘が再び鳴れば、\nその務めも終わると伝えてほしい。」"
+                      "kind": "AiReact",
+                      "profileEventId": 100806,
+                      "situation": {
+                        "en": "[Action: The party shows you the Astoria Knights' Crest. Speak warmly of your sworn comrade Gareth on B1F, saying his watch will end once the Astral Bell rings again (1-2 sentences).]",
+                        "jp": "[行動：冒険者が「騎士の紋章」を見せてきた。B1Fの戦友ガレスを思い、星鐘が再び鳴れば彼の務めも終わると伝えてほしいと1〜2文で語れ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1326,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "'Our knights' crest... Gareth still holds the\ngate on B1F, does he? Tell him his watch\nwill end when the Bell rings again.'",
+                          "jp": "「我ら騎士団の紋章か…ガレスはまだ地下1階で\n門を守っているのだな。星鐘が再び鳴れば、\nその務めも終わると伝えてほしい。」"
+                        }
                       }
                     },
                     {
@@ -15743,12 +16079,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1326,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "'That sketch... the Ashwing Gargoyle.\nIts true name unlocks the east seal door\non this floor. Supplies lie within.'",
-                        "jp": "「その姿は…灰翼のガーゴイルか。\n東の封印扉は、その真の名を告げれば開く。\n奥に騎士団の備蓄が残っているはずだ。」"
+                      "kind": "AiReact",
+                      "profileEventId": 100806,
+                      "situation": {
+                        "en": "[Action: The party shows you the Restored Bestiary depicting the Ashwing Gargoyle! Confirm its true name opens B5F's east seal door where knightly supplies remain (1-2 sentences).]",
+                        "jp": "[行動：冒険者が「復元された魔物写本」（灰翼のガーゴイル）を見せてきた！その真の名がB5F東の封印扉を開き、騎士団の備蓄があると1〜2文で伝えよ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1326,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "'That sketch... the Ashwing Gargoyle.\nIts true name unlocks the east seal door\non this floor. Supplies lie within.'",
+                          "jp": "「その姿は…灰翼のガーゴイルか。\n東の封印扉は、その真の名を告げれば開く。\n奥に騎士団の備蓄が残っているはずだ。」"
+                        }
                       }
                     },
                     {
@@ -15764,12 +16108,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1326,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "'The restored star chart. Good.\nWithout those coordinates, the Boundless Field\nswallows even seasoned scouts.'",
-                        "jp": "「復元された星図だな。上出来だ。\nその座標がなければ、無辺の記憶野では\n熟練の斥候でも道を見失う。」"
+                      "kind": "AiReact",
+                      "profileEventId": 100806,
+                      "situation": {
+                        "en": "[Action: The party shows you the Restored Star Chart. Commend their readiness for the Boundless Field on B6F (1-2 sentences).]",
+                        "jp": "[行動：冒険者が「復元された星図」を見せてきた。B6F《無辺の記憶野》へ挑む備えとして見事だと1〜2文で労え。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1326,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "'The restored star chart. Good.\nWithout those coordinates, the Boundless Field\nswallows even seasoned scouts.'",
+                          "jp": "「復元された星図だな。上出来だ。\nその座標がなければ、無辺の記憶野では\n熟練の斥候でも道を見失う。」"
+                        }
                       }
                     },
                     {
@@ -15785,12 +16137,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1326,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "'Take the Pendulum to the north gate of B5F.\nIt will lead you down to B6F.'",
-                        "jp": "「星鐘の振り子を持って地下5階北の門へ行け。\nそこから地下6階へ降りられる。」"
+                      "kind": "AiReact",
+                      "profileEventId": 100806,
+                      "situation": {
+                        "en": "[Action: The party shows you the Bell's Pendulum. Direct them to carry it to the north gate of B5F to descend into B6F (1-2 sentences).]",
+                        "jp": "[行動：冒険者が「星鐘の振り子」を見せてきた。それを持ってB5F北の門からB6Fへ降りよと簡潔に1〜2文で告げよ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1326,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "'Take the Pendulum to the north gate of B5F.\nIt will lead you down to B6F.'",
+                          "jp": "「星鐘の振り子を持って地下5階北の門へ行け。\nそこから地下6階へ降りられる。」"
+                        }
                       }
                     },
                     {
@@ -15806,12 +16166,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1326,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "'I have no need of that.'",
-                        "jp": "「それは私には不要なものだ。」"
+                      "kind": "AiReact",
+                      "profileEventId": 100806,
+                      "situation": {
+                        "en": "[Action: The party shows you \"{item}\". React stoically and concisely as a veteran spectral knight who has no need of it (1-2 sentences; do not identify \"?\" items).]",
+                        "jp": "[行動：冒険者が「{item}」を見せてきた。寡黙な騎士らしく、それは不要であると簡潔に1〜2文で返せ（未鑑定の「？」品は正体を当てないこと）。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1326,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "'I have no need of that.'",
+                          "jp": "「それは私には不要なものだ。」"
+                        }
                       }
                     },
                     {
@@ -15845,12 +16213,20 @@
             "cases": [
               {
                 "event": {
-                  "kind": "MessageT",
-                  "pic": 1326,
-                  "targetIndex": -12,
-                  "text": {
-                    "en": "'You seek another crossing of blades?\nVery well. Show me your steel once more.'",
-                    "jp": "「再び剣を交えるか。\nよかろう。その刃、もう一度見せてもらおう。」"
+                  "kind": "AiReact",
+                  "profileEventId": 100806,
+                  "situation": {
+                    "en": "[Action: The party challenges you to a friendly rematch after already passing your trial! Accept with noble warrior pride right before crossing swords again (1-2 sentences).]",
+                    "jp": "[行動：すでに試練を越えた冒険者が再び剣を交えることを望んだ！戦闘開始直前に、誇り高き武人として再戦を受け入れる台詞を1〜2文で述べよ。]"
+                  },
+                  "fallback": {
+                    "kind": "MessageT",
+                    "pic": 1326,
+                    "targetIndex": -12,
+                    "text": {
+                      "en": "'You seek another crossing of blades?\nVery well. Show me your steel once more.'",
+                      "jp": "「再び剣を交えるか。\nよかろう。その刃、もう一度見せてもらおう。」"
+                    }
                   }
                 },
                 "when": {
@@ -15860,12 +16236,20 @@
               },
               {
                 "event": {
-                  "kind": "MessageT",
-                  "pic": 1326,
-                  "targetIndex": -12,
-                  "text": {
-                    "en": "'Only one who endures my blade may bear\nthe Pendulum into the Boundless Field.\nDraw your weapons!'",
-                    "jp": "「我が剣を受け止めた者にのみ、\n星鐘の振り子を託す定めだ。\n武器を構えよ。」"
+                  "kind": "AiReact",
+                  "profileEventId": 100806,
+                  "situation": {
+                    "en": "[Action: The party steps forward to face your knight's trial for the Bell's Pendulum! Deliver a solemn, formidable challenge right before drawing your greatsword (1-2 sentences).]",
+                    "jp": "[行動：冒険者が星鐘の振り子を懸けた騎士の試練に挑む！戦闘開始直前に、覚悟を問う厳粛な挑戦の言葉を1〜2文で告げよ。]"
+                  },
+                  "fallback": {
+                    "kind": "MessageT",
+                    "pic": 1326,
+                    "targetIndex": -12,
+                    "text": {
+                      "en": "'Only one who endures my blade may bear\nthe Pendulum into the Boundless Field.\nDraw your weapons!'",
+                      "jp": "「我が剣を受け止めた者にのみ、\n星鐘の振り子を託す定めだ。\n武器を構えよ。」"
+                    }
                   }
                 },
                 "when": "Otherwise"
@@ -17369,12 +17753,20 @@
                           "kind": "PlaySoundEffect"
                         },
                         {
-                          "kind": "MessageT",
-                          "pic": 1206,
-                          "targetIndex": -12,
-                          "text": {
-                            "en": "MEAT! Tasty dried meat!\nNix trades shiny star paper AND burnt monster\npaper! And Nix unlocks the east bypass door!",
-                            "jp": "ニク！ ウマイ干し肉！\nお礼に光る星図の紙と焦げた写本あげる！\nあと暗闇の手前、東の抜け道も開けたヨ！"
+                          "kind": "AiReact",
+                          "profileEventId": 100905,
+                          "situation": {
+                            "en": "[Action: The party just handed you Mordo's delicious Dried Meat!! React with ecstatic kobold joy, promising to hand over your shiny Star Chart C and burnt monster paper AND announcing you just unlocked the east bypass door around B4F's dark zone (1-3 sentences)!]",
+                            "jp": "[行動：冒険者が大好きなモルドの「干し肉」をくれた！！大喜びで飛び跳ねながら、お礼に星図の欠片Cと焼け焦げた写本3を譲り、暗闇の手前の東の抜け道も開けたと1〜3文で元気に伝えよ！]"
+                          },
+                          "fallback": {
+                            "kind": "MessageT",
+                            "pic": 1206,
+                            "targetIndex": -12,
+                            "text": {
+                              "en": "MEAT! Tasty dried meat!\nNix trades shiny star paper AND burnt monster\npaper! And Nix unlocks the east bypass door!",
+                              "jp": "ニク！ ウマイ干し肉！\nお礼に光る星図の紙と焦げた写本あげる！\nあと暗闇の手前、東の抜け道も開けたヨ！"
+                            }
                           }
                         },
                         {
@@ -17539,12 +17931,20 @@
                       "kind": "Events",
                       "steps": [
                         {
-                          "kind": "MessageT",
-                          "pic": 1206,
-                          "targetIndex": -12,
-                          "text": {
-                            "en": "Leader must hold the meat.",
-                            "jp": "先頭のヒトが干し肉を持っててネ。"
+                          "kind": "AiReact",
+                          "profileEventId": 100905,
+                          "situation": {
+                            "en": "[Action: Someone in the back showed you Dried Meat, not the party leader! Excitedly ask for the leader at the front to hold the meat and hand it to you (1-2 sentences).]",
+                            "jp": "[行動：先頭以外の人が干し肉を見せたため受け取れなかった！先頭の人が干し肉を持って渡してほしいと可愛く1〜2文でねだれ。]"
+                          },
+                          "fallback": {
+                            "kind": "MessageT",
+                            "pic": 1206,
+                            "targetIndex": -12,
+                            "text": {
+                              "en": "Leader must hold the meat.",
+                              "jp": "先頭のヒトが干し肉を持っててネ。"
+                            }
                           }
                         },
                         {
@@ -17563,12 +17963,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1206,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "Not meat... Nix wants Mordo's dried meat!",
-                        "jp": "ニクじゃない……モルドの干し肉がホシイ！"
+                      "kind": "AiReact",
+                      "profileEventId": 100905,
+                      "situation": {
+                        "en": "[Action: The party shows you \"{item}\", which is NOT dried meat! React cutely and disappointingly as a hungry little kobold begging for Mordo's dried meat instead (1-2 sentences; do not identify \"?\" items).]",
+                        "jp": "[行動：冒険者が干し肉ではない「{item}」を見せてきた。お腹ペコペコのコボルトらしく、それは肉じゃない・モルドの干し肉が欲しいと可愛く1〜2文で反応せよ（未鑑定の「？」品は正体を当てないこと）。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1206,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "Not meat... Nix wants Mordo's dried meat!",
+                          "jp": "ニクじゃない……モルドの干し肉がホシイ！"
+                        }
                       }
                     },
                     {
@@ -17599,12 +18007,20 @@
         "kind": "Events",
         "steps": [
           {
-            "kind": "MessageT",
-            "pic": 1206,
-            "targetIndex": -12,
-            "text": {
-              "en": "Nix yelps and ducks behind a pile of crates.\n'No hit! Nix not bad monster!'",
-              "jp": "ニクスは悲鳴を上げて木箱の陰に隠れた。\n「タタカナイデ！ ニクス、ワルクナイ！」"
+            "kind": "AiReact",
+            "profileEventId": 100905,
+            "situation": {
+              "en": "[Action: The party swings a weapon at you! Yelp in comical terror and duck behind wooden crates begging them not to hit a good kobold (1-2 sentences, no combat).]",
+              "jp": "[行動：冒険者が武器を振り上げた！木箱の陰に隠れながら、いいコボルトだから叩かないでとコミカルに必死で1〜2文叫べ（戦闘にはならない）。]"
+            },
+            "fallback": {
+              "kind": "MessageT",
+              "pic": 1206,
+              "targetIndex": -12,
+              "text": {
+                "en": "Nix yelps and ducks behind a pile of crates.\n'No hit! Nix not bad monster!'",
+                "jp": "ニクスは悲鳴を上げて木箱の陰に隠れた。\n「タタカナイデ！ ニクス、ワルクナイ！」"
+              }
             }
           },
           {
@@ -18664,12 +19080,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1181,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "Celestia gasps, trembling at the silver locket.\n'That is... Brother's locket! Why does my\nheart ache so? What word did he leave for me?'",
-                        "jp": "セレスティアは銀のロケットを見て息を呑んだ。\n「それは…兄上のロケット！どうしてこんなに\n胸が痛いの…兄上は最期に何と言ったの？」"
+                      "kind": "AiReact",
+                      "profileEventId": 101007,
+                      "situation": {
+                        "en": "[Action: The party shows you Commander Albert's Silver Locket! Gasp with trembling emotion — your chest aches as lost memories stir — and ask what final word your brother left for you (1-3 sentences; remember: if evf.15 < 1, NEVER say the word \"tomorrow\" yourself!).]",
+                        "jp": "[行動：冒険者が兄アルベルトの「銀のロケット」を見せてきた！息を呑み、胸の痛みと共に記憶が揺れ動く中、兄上が最期に何と言い遺したのかを震える声で尋ねよ（覚醒前は絶対に自分から「あした」「明日」と口にしないこと！1〜3文）。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1181,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "Celestia gasps, trembling at the silver locket.\n'That is... Brother's locket! Why does my\nheart ache so? What word did he leave for me?'",
+                          "jp": "セレスティアは銀のロケットを見て息を呑んだ。\n「それは…兄上のロケット！どうしてこんなに\n胸が痛いの…兄上は最期に何と言ったの？」"
+                        }
                       }
                     },
                     {
@@ -18685,12 +19109,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1181,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "'Fine's handwriting... She pieced the star\nchart back together just to reach me...'",
-                        "jp": "「フィーネの字だわ…私のもとへ届くように、\n星図を繋ぎ合わせてくれたのね…」"
+                      "kind": "AiReact",
+                      "profileEventId": 101007,
+                      "situation": {
+                        "en": "[Action: The party shows you the Restored Star Chart! Recognize your childhood friend Fine's careful handwriting and feel touched she pieced it together to reach you (1-2 sentences).]",
+                        "jp": "[行動：冒険者が「復元された星図」を見せてきた！幼なじみフィーネの字だと気づき、自分の元へ届くよう繋いでくれたことに静かに胸を打たれて1〜2文で語れ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1181,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "'Fine's handwriting... She pieced the star\nchart back together just to reach me...'",
+                          "jp": "「フィーネの字だわ…私のもとへ届くように、\n星図を繋ぎ合わせてくれたのね…」"
+                        }
                       }
                     },
                     {
@@ -18706,12 +19138,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1181,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "'Val's pendulum... He guarded the gate all\nthese years, waiting for you.'",
-                        "jp": "「ヴァルの振り子…ずっと門を守り続けて、\nあなたたちを待っていてくれたのね。」"
+                      "kind": "AiReact",
+                      "profileEventId": 101007,
+                      "situation": {
+                        "en": "[Action: The party shows you the Bell's Pendulum. Speak softly and gratefully of loyal Sir Val waiting at the gate all these years (1-2 sentences).]",
+                        "jp": "[行動：冒険者が「星鐘の振り子」を見せてきた。ヴァルが長い間門を守り続けていてくれたことを儚く優しく1〜2文で偲べ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1181,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "'Val's pendulum... He guarded the gate all\nthese years, waiting for you.'",
+                          "jp": "「ヴァルの振り子…ずっと門を守り続けて、\nあなたたちを待っていてくれたのね。」"
+                        }
                       }
                     },
                     {
@@ -18727,12 +19167,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1181,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "'A pressed flower from the canal...\nSo warm... like sunlight before the ash.'",
-                        "jp": "「水辺の押し花…なんて温かいの。\n灰の夜が来る前の日差しみたい…」"
+                      "kind": "AiReact",
+                      "profileEventId": 101007,
+                      "situation": {
+                        "en": "[Action: The party shows you Lily's Pressed Flower from the canal. Feel gentle warmth like sunlight before the Night of Ashes (1-2 sentences).]",
+                        "jp": "[行動：冒険者が「記憶の押し花」を見せてきた。灰の夜が来る前の日差しのような温かさを感じて1〜2文で優しく語れ。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1181,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "'A pressed flower from the canal...\nSo warm... like sunlight before the ash.'",
+                          "jp": "「水辺の押し花…なんて温かいの。\n灰の夜が来る前の日差しみたい…」"
+                        }
                       }
                     },
                     {
@@ -18748,12 +19196,20 @@
                   "kind": "Events",
                   "steps": [
                     {
-                      "kind": "MessageT",
-                      "pic": 1181,
-                      "targetIndex": -12,
-                      "text": {
-                        "en": "'I do not recognize that...'",
-                        "jp": "「それは…思い出せないわ…」"
+                      "kind": "AiReact",
+                      "profileEventId": 101007,
+                      "situation": {
+                        "en": "[Action: The party shows you \"{item}\" beneath the frozen Astral Bell. React softly and wistfully as a maiden whose memories are veiled in white mist (1-2 sentences; do not identify \"?\" items).]",
+                        "jp": "[行動：冒険者が凍てついた星鐘の下で「{item}」を見せてきた。記憶が白い霧に包まれた儚い巫女らしく1〜2文で静かに反応せよ（未鑑定の「？」品は正体を当てないこと）。]"
+                      },
+                      "fallback": {
+                        "kind": "MessageT",
+                        "pic": 1181,
+                        "targetIndex": -12,
+                        "text": {
+                          "en": "'I do not recognize that...'",
+                          "jp": "「それは…思い出せないわ…」"
+                        }
                       }
                     },
                     {
@@ -18809,12 +19265,20 @@
         "kind": "Events",
         "steps": [
           {
-            "kind": "MessageT",
-            "pic": 1009,
-            "targetIndex": -12,
-            "text": {
-              "en": "Golden light erupts from the Astral Bell!\n'No! Do not take yesterday away from me!'\nThe runaway Astral Bell Guardian manifests!",
-              "jp": "星鐘から激しい金色の光が迸った。\n「いや…昨日を奪わないで…！」\n暴走せし星鐘の守護者が姿を現した。"
+            "kind": "AiReact",
+            "profileEventId": 101007,
+            "situation": {
+              "en": "[Action: The party attacks to shatter the Astral Bell by force while you are still trapped in yesterday! Cry out in desperate sorrow as golden light erupts and the runaway Astral Bell Guardian manifests right before battle (1-2 sentences; NEVER say \"tomorrow\").]",
+              "jp": "[行動：冒険者が力ずくで星鐘を砕こうと武器を向けた！星鐘から激しい金色の光が迸り守護者が現れる直前、「昨日を奪わないで」という切実な悲痛の叫びを1〜2文で放て（「あした」「明日」は絶対に言わないこと）。]"
+            },
+            "fallback": {
+              "kind": "MessageT",
+              "pic": 1009,
+              "targetIndex": -12,
+              "text": {
+                "en": "Golden light erupts from the Astral Bell!\n'No! Do not take yesterday away from me!'\nThe runaway Astral Bell Guardian manifests!",
+                "jp": "星鐘から激しい金色の光が迸った。\n「いや…昨日を奪わないで…！」\n暴走せし星鐘の守護者が姿を現した。"
+              }
             }
           },
           {
@@ -18943,12 +19407,20 @@
         "kind": "Events",
         "steps": [
           {
-            "kind": "MessageT",
-            "pic": 1148,
-            "targetIndex": -12,
-            "text": {
-              "en": "Cracks spread across the Bell's frozen shell.\nA pale shadow tears free from the silver brass.\n'Sever this last echo... let tomorrow begin!'",
-              "jp": "凍りついていた星鐘の殻に亀裂が走った。\n白い残滓が鐘から剥がれ落ち、空間が揺れる。\n「この最後の残滓を断って…あしたを始めて！」"
+            "kind": "AiReact",
+            "profileEventId": 101007,
+            "situation": {
+              "en": "[Action: Awakened to your brother's final word, you stand with the party as cracks split the Bell's frozen shell and its pale runaway shadow tears free! Plead courageously for them to sever this last echo so tomorrow can begin right before battle (1-2 sentences).]",
+              "jp": "[行動：兄の最期の言葉を思い出し覚醒した状態で、星鐘の殻が割れ白い残滓が剥がれ落ちる！決戦直前に、最後の残滓を断ち切って「あした」を始めてほしいと決意を込めて1〜2文で呼びかけよ。]"
+            },
+            "fallback": {
+              "kind": "MessageT",
+              "pic": 1148,
+              "targetIndex": -12,
+              "text": {
+                "en": "Cracks spread across the Bell's frozen shell.\nA pale shadow tears free from the silver brass.\n'Sever this last echo... let tomorrow begin!'",
+                "jp": "凍りついていた星鐘の殻に亀裂が走った。\n白い残滓が鐘から剥がれ落ち、空間が揺れる。\n「この最後の残滓を断って…あしたを始めて！」"
+              }
             }
           },
           {

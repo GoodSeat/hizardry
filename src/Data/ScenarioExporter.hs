@@ -676,6 +676,12 @@ encodeGameEvent (GE.AiTalk prof fb) = Aeson.object
        ++ maybe [] (\gid -> ["returnEventId" .= mazeEventID gid]) (GE.anpReturnEvent prof))
   , "fallback" .= encodeGameEvent fb
   ]
+encodeGameEvent (GE.AiReact pid sit fb) = Aeson.object
+  [ "kind"           .= ("AiReact" :: String)
+  , "profileEventId" .= mazeEventID pid
+  , "situation"      .= encodeLang sit
+  , "fallback"       .= encodeGameEvent fb
+  ]
 encodeGameEvent (GE.Reference eid) = Aeson.object
   [ "kind" .= ("Reference" :: String), "eventId" .= mazeEventID eid ]
 encodeGameEvent GE.End    = Aeson.object ["kind" .= ("End" :: String)]
