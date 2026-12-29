@@ -2,6 +2,8 @@ module Data.World
 where
 
 import PreludeL
+import Data.Char (isSpace)
+import Data.List (intercalate, isInfixOf)
 import System.Random (StdGen, mkStdGen)
 import qualified Data.Map as Map
 import qualified Data.IntMap.Strict as IntMap
@@ -39,12 +41,72 @@ data World = World {
     , enemyCompendium :: !(Map.Map EnemyID (Bool, Int, Int)) -- ^ (determined, encountered count, defeated count)
 
     , eventFlags      :: !(IntMap.IntMap Int) -- ^ sparse global event flags (unset = 0).
+    , npcMemories     :: !(Map.Map String NpcMemory) -- ^ persisted AI-NPC conversation memories.
 
     , debugMode       :: !Bool
     , debugMessage    :: ![String]
 
     , backUpSlotInfo  :: ![String]
 } -- deriving (Show)
+
+-- | Persisted per-NPC conversation memory (compact summary + sliding window of recent turns).
+data NpcMemory = NpcMemory
+  { nmSummary     :: !String             -- ^ Cumulative summary notes (capped to avoid prompt bloat)
+  , nmRecentTurns :: ![(String, String)] -- ^ Most recent (player, npc) turns
+  } deriving (Show, Eq, Read)
+
+emptyNpcMemory :: NpcMemory
+emptyNpcMemory = NpcMemory "" []
+
+maxNpcMemoryTurns :: Int
+maxNpcMemoryTurns = 5
+
+maxNpcSummaryChars :: Int
+maxNpcSummaryChars = 300
+
+-- | Append a conversation turn and optional memoryNote for an NPC, keeping
+--   recent turns within 'maxNpcMemoryTurns' and summary within 'maxNpcSummaryChars'.
+recordNpcMemory :: String -> String -> String -> String -> World -> World
+recordNpcMemory npcId playerTxt npcReply rawNote w =
+  let cur    = Map.findWithDefault emptyNpcMemory npcId (npcMemories w)
+      trimS  = reverse . dropWhile isSpace . reverse . dropWhile isSpace
+      pClean = trimS playerTxt
+      nClean = trimS npcReply
+      note   = trimS rawNote
+      turns' = let appended = nmRecentTurns cur ++ [(pClean, nClean) | not (null pClean) || not (null nClean)]
+                   excess   = length appended - maxNpcMemoryTurns
+               in if excess > 0 then drop excess appended else appended
+      sum'   = appendSummaryNote (nmSummary cur) note
+      mem'   = NpcMemory sum' turns'
+  in w { npcMemories = Map.insert npcId mem' (npcMemories w) }
+
+appendSummaryNote :: String -> String -> String
+appendSummaryNote oldSum newNote
+  | null newNote              = oldSum
+  | newNote `isInfixOf` oldSum = oldSum
+  | otherwise =
+      let existing = splitNotes oldSum
+          combined = existing ++ [newNote]
+      in fitNotes combined
+  where
+    sep = " / "
+    splitNotes "" = []
+    splitNotes s  = go s
+      where
+        go [] = []
+        go xs =
+          let (h, t) = breakSep xs
+          in (if null h then id else (h :)) (if null t then [] else go t)
+        breakSep [] = ([], [])
+        breakSep xs@(' ':'/':' ':rest) = ([], rest)
+        breakSep (c:cs) = let (h, t) = breakSep cs in (c:h, t)
+    fitNotes []     = ""
+    fitNotes [x]    = take maxNpcSummaryChars x
+    fitNotes (x:xs) =
+      let joined = intercalate sep (x:xs)
+      in if length joined <= maxNpcSummaryChars
+           then joined
+           else fitNotes xs
 
 maxDebugMessages :: Int
 maxDebugMessages = 200
@@ -119,6 +181,7 @@ initWorld i seed debugMode = World {
     , enemyCompendium = Map.empty
 
     , eventFlags      = IntMap.empty
+    , npcMemories     = Map.empty
 
     , debugMode       = debugMode
     , debugMessage    = []

@@ -175,6 +175,7 @@ mkChestWorld members = World
   , inMazeMember    = []
   , shopItems       = Map.empty
   , eventFlags      = IntMap.empty
+  , npcMemories     = Map.empty
   , debugMode       = False
   , debugMessage    = []
   , globalTime      = 0

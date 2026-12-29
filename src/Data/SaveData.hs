@@ -154,6 +154,7 @@ encodeWorldObj seed w = Aeson.object
   , "shopItems"       .= Aeson.Object (KM.fromList [ (Key.fromString (show (itemId iid)), Aeson.toJSON cnt)
                                                    | (iid, cnt) <- Map.toList (shopItems w) ])
   , "eventFlags"      .= encodeSparseEventFlags (eventFlags w)
+  , "npcMemories"     .= encodeNpcMemories (npcMemories w)
   , "itemCompendium"  .= Aeson.Object (KM.fromList
                            [ (Key.fromString (show (itemId iid))
                              , Aeson.object ["identified" .= isId, "obtained" .= cnt])
@@ -201,6 +202,8 @@ parseWorldObj ctx = Aeson.withObject "World" $ \o -> do
   shopMap   <- maybe (pure Map.empty) parseShopItems shopVal
   flagsVal  <- o .:? "eventFlags"
   flags     <- maybe (pure IntMap.empty) parseSparseEventFlags flagsVal
+  memVal    <- o .:? "npcMemories"
+  npcMemMap <- maybe (pure Map.empty) parseNpcMemories memVal
   icVal     <- o .:? "itemCompendium"
   icMap     <- maybe (pure Map.empty) parseItemCompendium icVal
   ecVal     <- o .:? "enemyCompendium"
@@ -228,6 +231,7 @@ parseWorldObj ctx = Aeson.withObject "World" $ \o -> do
     , itemCompendium  = icMap
     , enemyCompendium = ecMap
     , eventFlags      = flags
+    , npcMemories     = npcMemMap
     , debugMode       = dbg
     , debugMessage    = []
     , backUpSlotInfo  = []
@@ -236,6 +240,30 @@ parseWorldObj ctx = Aeson.withObject "World" $ \o -> do
 -- ==========================================================================
 -- Character Serialization (ID-referenced, reusable for Scenario Transfer!)
 -- ==========================================================================
+
+encodeNpcMemories :: Map.Map String NpcMemory -> Aeson.Value
+encodeNpcMemories mp = Aeson.Object $ KM.fromList
+  [ ( Key.fromString nid
+    , Aeson.object
+        [ "summary"     .= nmSummary mem
+        , "recentTurns" .= [ Aeson.object ["player" .= p, "npc" .= n]
+                           | (p, n) <- nmRecentTurns mem ]
+        ]
+    )
+  | (nid, mem) <- Map.toAscList mp
+  ]
+
+parseNpcMemories :: Aeson.Value -> AesonT.Parser (Map.Map String NpcMemory)
+parseNpcMemories = Aeson.withObject "NpcMemories" $ \km -> do
+  pairs <- forM (KM.toList km) $ \(k, v) -> do
+    mem <- Aeson.withObject "NpcMemory" (\mo -> do
+      sm  <- mo .:? "summary" .!= ""
+      trs <- mo .:? "recentTurns" .!= ([] :: [Aeson.Value])
+      ts  <- mapM (Aeson.withObject "Turn" (\to ->
+               (,) <$> (to .:? "player" .!= "") <*> (to .:? "npc" .!= ""))) trs
+      pure (NpcMemory sm ts)) v
+    pure (Key.toString k, mem)
+  pure (Map.fromList pairs)
 
 -- | Standalone JSON encoding of a single Character (for character transfer/tests).
 encodeCharacterJson :: CharacterID -> Character.Character -> LBS.ByteString

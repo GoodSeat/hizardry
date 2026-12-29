@@ -386,6 +386,7 @@ doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle dismissBa
               let langStr = case language (worldOption w) of
                               ENG -> "ENG"
                               JPN -> "JPN"
+                  mem = Map.findWithDefault emptyNpcMemory (Ev.anpId prof) (npcMemories w)
                   req = AiNpcRequest
                     { airNpcId         = Ev.anpId prof
                     , airNpcName       = npcNm
@@ -393,8 +394,8 @@ doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle dismissBa
                     , airBackground    = bg
                     , airForbidden     = forb
                     , airWorldFacts    = facts
-                    , airMemorySummary = ""
-                    , airRecentTurns   = []
+                    , airMemorySummary = nmSummary mem
+                    , airRecentTurns   = nmRecentTurns mem
                     , airActions       = actionPairs
                     , airLanguage      = langStr
                     , airPlayerText    = playerTxt
@@ -408,6 +409,7 @@ doEventInner isHidden cidRep edef whenEscape whenEnd spelling toBattle dismissBa
                     General d | needPhrase d -> run (fbNext (Key playerTxt))
                     _                        -> return (fbEv, fbNext)
               | otherwise = GameAuto $ do
+                  modify (recordNpcMemory (Ev.anpId prof) playerTxt (aipReply resp) (aipMemoryNote resp))
                   let pages = paginateReply 52 4 (aipReply resp)
                       msgEvents = [ messagePic pg (Ev.anpPic prof) | pg <- pages ]
                       afterDialogue = if aipEndConversation resp

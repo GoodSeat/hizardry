@@ -427,6 +427,15 @@ serializeWorld s w =
         | (idx, val) <- IntMap.toAscList (eventFlags w)
         , val /= 0
         ]
+      npcMems =
+        [ JObj
+            [ "npcId"       .= JStr nid
+            , "summary"     .= JStr (nmSummary mem)
+            , "recentTurns" .= JArr [ JObj ["player" .= JStr p, "npc" .= JStr n]
+                                    | (p, n) <- nmRecentTurns mem ]
+            ]
+        | (nid, mem) <- Map.toAscList (npcMemories w)
+        ]
       visited = [JObj ["x" .= jIntVal vx, "y" .= jIntVal vy, "z" .= jIntVal vz]
                 | ((vx, vy, vz), True) <- Map.toList (visitHistory w)]
       roomBat = [JObj ["x" .= jIntVal rx, "y" .= jIntVal ry, "z" .= jIntVal rz]
@@ -449,6 +458,7 @@ serializeWorld s w =
     , "roomBattled" .= JArr roomBat
     , "visitedCount" .= jIntVal (length visited)
     , "nonZeroEventFlags" .= JArr nonZeroFlags
+    , "npcMemories" .= JArr npcMems
     , "itemCompendium" .= JArr itemComp
     , "enemyCompendium" .= JArr enemyComp
     , "worldOption" .= serializeWorldOption (worldOption w)

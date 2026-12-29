@@ -11,10 +11,11 @@ import Test.Hspec
 import Data.Formula (parse')
 import Data.PlayEvent
 import Data.Primitive
+import Data.SaveData (decodeWorldJson, encodeWorldJson)
 import Data.SaveSlot (replayInputsPure)
 import Data.ScenarioLoader (LoadedScenario(..), defaultScenarioPath, loadScenarioFromPath)
 import Data.ScenarioPack (defaultPackKey)
-import Data.World (World(..), getEventFlag, initWorld, setEventFlag)
+import Data.World (NpcMemory(..), World(..), getEventFlag, initWorld, maxNpcMemoryTurns, maxNpcSummaryChars, recordNpcMemory, setEventFlag)
 import qualified Data.Characters as Chara
 import qualified Data.GameEvent as Ev
 import Engine.AiClient
@@ -26,7 +27,7 @@ import Engine.AiClient
   , normalizeAiReply
   , parseAiConfigJson
   )
-import Engine.GameAuto (Scenario(..), stepGame)
+import Engine.GameAuto (Scenario(..), saveContextOf, stepGame)
 import Engine.InCastle (inCastle)
 import Engine.InEvent (doEvent, paginateReply, wrapDisplayLines)
 
@@ -249,3 +250,57 @@ spec = describe "AI-NPC Conversation Engine (Step 1)" $ do
       pJp `shouldContain` "give_chart_a"
       pEn `shouldContain` "You are roleplaying as \"Bernard\""
       extractJsonBlock "prefix {\"reply\":\"hi\"} suffix" `shouldBe` "{\"reply\":\"hi\"}"
+
+  describe "AI-NPC Conversation Memory & JSON Save Persistence (Step 2)" $ do
+    it "carries recentTurns and memorySummary across consecutive AiTalk turns and persists through JSON save/load" $ do
+      res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/mini_crypt"
+      case res of
+        Left err -> expectationFailure err
+        Right ls -> do
+          let s  = loadedScenario ls
+              w0 = (initWorld (loadedInitWorld ls) 12 False) { party = [CharacterID 1] }
+              doneEv _ = pure (message "END")
+              gm0 = doEvent (Just (CharacterID 1)) (Ev.AiTalk sampleProfile sampleFallback) doneEv doneEv (\_ g -> g)
+          -- Turn 1
+          let (_, w1, nxt1) = stepGame s w0 gm0
+              (_, w2, nxt2) = stepGame s w1 (nxt1 (Key "こんにちは"))
+              resp1 = AiNpcResponse "ほう、若い冒険者じゃな。" Nothing "若い冒険者と初対面" False False
+              (_, w3, nxt3) = stepGame s w2 (nxt2 (AiReply resp1))
+              (_, w4, nxt4) = stepGame s w3 (nxt3 (Key " ")) -- advance reply message back to AiTalk prompt
+          -- Turn 2: RequestAiNpc must carry turn 1 in airRecentTurns and airMemorySummary!
+          let (evReq2, _, _) = stepGame s w4 (nxt4 (Key "さっきの話の続きだが"))
+          case evReq2 of
+            RequestAiNpc req2 -> do
+              airMemorySummary req2 `shouldBe` "若い冒険者と初対面"
+              airRecentTurns req2 `shouldBe` [("こんにちは", "ほう、若い冒険者じゃな。")]
+            _ -> expectationFailure "Expected RequestAiNpc on Turn 2"
+
+          -- Save World to JSON and reload -> npcMemories round-trips losslessly!
+          let ctx = saveContextOf s
+              blob = encodeWorldJson ctx 99 Nothing w4
+          case decodeWorldJson ctx blob of
+            Left derr -> expectationFailure derr
+            Right (wLoaded, _) -> do
+              Map.lookup "test_npc" (npcMemories wLoaded) `shouldBe`
+                Just (NpcMemory "若い冒険者と初対面" [("こんにちは", "ほう、若い冒険者じゃな。")])
+
+    it "caps recentTurns at 5 turns and summary at 300 chars while deduplicating identical notes" $ do
+      res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/mini_crypt"
+      case res of
+        Left err -> expectationFailure err
+        Right ls -> do
+          let w0 = initWorld (loadedInitWorld ls) 1 False
+              -- Record 7 turns + duplicate note + long notes
+              w1 = foldl (\w i -> recordNpcMemory "bernard" ("Q" ++ show i) ("A" ++ show i) ("Note#" ++ show i ++ ":" ++ replicate 60 'あ') w) w0 ([1..7] :: [Int])
+              w2 = recordNpcMemory "bernard" "Q8" "A8" "Note#7:あああ" w1
+          case Map.lookup "bernard" (npcMemories w1) of
+            Nothing -> expectationFailure "Expected bernard memory"
+            Just mem -> do
+              length (nmRecentTurns mem) `shouldBe` maxNpcMemoryTurns
+              fst (head (nmRecentTurns mem)) `shouldBe` "Q3"
+              fst (last (nmRecentTurns mem)) `shouldBe` "Q7"
+              length (nmSummary mem) `shouldSatisfy` (<= maxNpcSummaryChars)
+              nmSummary mem `shouldContain` "Note#7"
+          -- Duplicate note already contained in summary does not grow summary unnecessarily
+          let wDup = recordNpcMemory "bernard" "Q9" "A9" "Note#7" w2
+          nmSummary (npcMemories wDup Map.! "bernard") `shouldBe` nmSummary (npcMemories w2 Map.! "bernard")
