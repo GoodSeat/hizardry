@@ -108,6 +108,7 @@ import MCP.Serialize
   , serializeWorld
   , serializeWorldOption
   )
+import UI.CuiRender.TownArt (treasure, treasureChest)
 
 -- ==========================================================================
 -- Configuration & Session State
@@ -675,7 +676,14 @@ serializeUiFrame cfg sess = do
       aiRequestJ  = case ev of
         RequestAiNpc req -> serializeAiNpcRequest req
         _                -> JNull
-      picAscii    = renderPicAscii picFn mEventPic
+      mTreasureOpened = case (mEventPic, place w) of
+        (Nothing, FindTreasureChest _ opened) -> Just opened
+        _                                     -> Nothing
+      picAscii    = case mTreasureOpened of
+        Just opened ->
+          let txt = craphicToText (75, 41) (if opened then treasure else treasureChest)
+          in if null (filter (\c -> c /= ' ' && c /= '\n') txt) then Nothing else Just txt
+        Nothing -> renderPicAscii picFn mEventPic
       statusJ     = case ev of
         ShowStatus cid his _ ->
           case Map.lookup cid (allCharacters w) of
@@ -690,8 +698,10 @@ serializeUiFrame cfg sess = do
     Nothing -> return Nothing
     Just p  -> Just <$> resolveAssetUrl mStore (bcScenarioPath cfg) p
   picImagePath <- case mEventPic of
-    Nothing -> return Nothing
     Just pi0 -> resolvePictureImageUrl mStore (bcScenarioPath cfg) pi0
+    Nothing  -> case mTreasureOpened of
+      Just opened -> resolveNamedPictureUrl mStore (bcScenarioPath cfg) (if opened then "treasure_open" else "treasure_chest")
+      Nothing     -> return Nothing
   (bgmJ, seJ) <- resolveAudioFrame mStore (bcScenarioPath cfg) audM (place w) ev
   enemyVisJ   <- serializeEnemyVisuals picFn mStore (bcScenarioPath cfg) am w (place w)
   (cuiScreen, cuiScreenSgr) <- renderEventTextAndStyle s picFn ev w
@@ -770,7 +780,7 @@ primaryPictureId (List (p:_))  = primaryPictureId p
 primaryPictureId _             = Nothing
 
 imageExts :: [String]
-imageExts = [".png", ".webp", ".jpg", ".jpeg"]
+imageExts = [".png", ".webp", ".jpg", ".jpeg", ".svg"]
 
 audioExts :: [String]
 audioExts = [".ogg", ".mp3", ".wav"]
@@ -806,20 +816,26 @@ packRelToUrl store mScPath rel =
 resolvePictureImageUrl :: Maybe PackStore -> Maybe FilePath -> PictureInf -> IO (Maybe String)
 resolvePictureImageUrl mStore mScPath pi0 = case primaryPictureId pi0 of
   Nothing -> return Nothing
-  Just (PictureID n) -> do
-    let candidates = [ "pictures/" ++ show n ++ ext | ext <- imageExts ]
-    fromStore <- case mStore of
-      Nothing -> return Nothing
-      Just store -> do
-        listed <- packListFiles store "pictures/"
-        let lowerMap = Map.fromList [(map toLower f, f) | f <- listed]
-            hit = find (`Map.member` lowerMap) (map (map toLower) candidates)
-        return $ case hit >>= (`Map.lookup` lowerMap) of
-          Just realRel -> Just (packRelToUrl store mScPath realRel)
-          Nothing      -> Nothing
-    case fromStore of
-      Just url -> return (Just url)
-      Nothing  -> findFirstExisting [ "res/pictures/" ++ show n ++ ext | ext <- imageExts ]
+  Just (PictureID n) -> resolveNamedPictureUrl mStore mScPath (show n)
+
+-- | Resolve a named picture slot (e.g. "1184", "treasure_chest", "treasure_open") by Convention:
+--   1. Scenario PackStore: `pictures/<name>.(png|webp|jpg|jpeg|svg)`
+--   2. Engine RTP:         `res/pictures/<name>.(png|webp|jpg|jpeg|svg)`
+resolveNamedPictureUrl :: Maybe PackStore -> Maybe FilePath -> String -> IO (Maybe String)
+resolveNamedPictureUrl mStore mScPath slotName = do
+  let candidates = [ "pictures/" ++ slotName ++ ext | ext <- imageExts ]
+  fromStore <- case mStore of
+    Nothing -> return Nothing
+    Just store -> do
+      listed <- packListFiles store "pictures/"
+      let lowerMap = Map.fromList [(map toLower f, f) | f <- listed]
+          hit = find (`Map.member` lowerMap) (map (map toLower) candidates)
+      return $ case hit >>= (`Map.lookup` lowerMap) of
+        Just realRel -> Just (packRelToUrl store mScPath realRel)
+        Nothing      -> Nothing
+  case fromStore of
+    Just url -> return (Just url)
+    Nothing  -> findFirstExisting [ "res/pictures/" ++ slotName ++ ext | ext <- imageExts ]
 
 findFirstExisting :: [FilePath] -> IO (Maybe FilePath)
 findFirstExisting []     = return Nothing
@@ -1023,9 +1039,9 @@ buildMazeViewJson mStore mScPath s w am ev =
         FindTreasureChest p _ -> Just p
         Camping p _           -> Just p
         _                     -> Nothing
-      (mTargetZ, mapRadius) = case ev of
-        ShowMap _ _ zt _ -> (Just zt, 12)
-        _                -> (z <$> mPos, 6)
+      (mTargetZ, (offX, offY), mapRadius, showMark) = case ev of
+        ShowMap _ (dx, dy) zt mk -> (Just zt, (dx, dy), 16, mk)
+        _                        -> (z <$> mPos, (0, 0), 6, False)
   in case (mPos, mTargetZ) of
     (Just pos, Just fz) ->
       case runGameState s w (mazes s fz) of
@@ -1053,9 +1069,9 @@ buildMazeViewJson mStore mScPath s w am ev =
                 | d    <- [0 .. maxDepth]
                 , sOff <- [(-maxSide) .. maxSide]
                 ]
-              -- Local world-space grid around player (for automap + Phase 5 3D mesh!)
-              cx0 = x pos
-              cy0 = y pos
+              -- Local world-space grid around view center (player + ShowMap scroll offset)
+              cx0 = x pos + offX
+              cy0 = y pos + offY
               localCells =
                 [ let Grid (fn, fe, fs, fw) nts = mz (gx, gy)
                       vis = Map.findWithDefault False (gx, gy, fz) (visitHistory w)
@@ -1104,6 +1120,16 @@ buildMazeViewJson mStore mScPath s w am ev =
                 , "z"         .= jIntVal (z pos)
                 , "direction" .= JStr (show (direction pos))
                 ]
+            , "viewCenter"  .= JObj
+                [ "x" .= jIntVal cx0
+                , "y" .= jIntVal cy0
+                , "z" .= jIntVal fz
+                ]
+            , "viewOffset"  .= JObj
+                [ "dx" .= jIntVal offX
+                , "dy" .= jIntVal offY
+                ]
+            , "showMark"    .= JBool showMark
             , "onLight"     .= JBool onLight
             , "superLight"  .= JBool superLight
             , "inDark"      .= JBool inDark

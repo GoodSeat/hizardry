@@ -459,6 +459,11 @@
     }
 
     const pos = mazeView.position;
+    const viewZ = (mazeView.z !== undefined && mazeView.z !== null) ? mazeView.z : pos.z;
+    const vc = (fullMode && mazeView.viewCenter) ? mazeView.viewCenter : pos;
+    const centerX = (vc.x !== undefined && vc.x !== null) ? vc.x : pos.x;
+    const centerY = (vc.y !== undefined && vc.y !== null) ? vc.y : pos.y;
+    const showMark = Boolean(fullMode && mazeView.showMark);
     const cells = mazeView.localCells || [];
     const cellSize = fullMode ? 22 : 16;
     const halfW = W / 2;
@@ -472,11 +477,12 @@
     if (rotate) ctx.rotate(-dirAngle);
 
     for (const c of cells) {
-      const isPlayer = (c.x === pos.x && c.y === pos.y);
-      if (!c.visited && !isPlayer && !fullMode) continue;
+      const isPlayer = (c.x === pos.x && c.y === pos.y && viewZ === pos.z);
+      // Enforce classic Wizardry fog-of-war on BOTH minimap and full Dumapic map!
+      if (!c.visited && !isPlayer) continue;
 
-      const dx = (c.x - pos.x) * cellSize;
-      const dy = -(c.y - pos.y) * cellSize; // +Y is North (up)
+      const dx = (c.x - centerX) * cellSize;
+      const dy = -(c.y - centerY) * cellSize; // +Y is North (up)
       const x0 = dx - cellSize / 2;
       const y0 = dy - cellSize / 2;
 
@@ -520,24 +526,51 @@
 
     ctx.restore();
 
-    // Player directional triangle (drawn OUTSIDE the map rotation!)
-    // - Normal mode (rotate === true): map rotates by -dirAngle so player's forward is ALWAYS UP (angle 0)
-    // - AlwaysN / fullMode (rotate === false): map is North-up, so arrow rotates by +dirAngle
-    ctx.save();
-    ctx.translate(halfW, halfH);
-    if (!rotate) ctx.rotate(dirAngle);
-    ctx.fillStyle = "#ffe29e";
-    ctx.strokeStyle = "#080a10";
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(0, -cellSize * 0.38);
-    ctx.lineTo(cellSize * 0.27, cellSize * 0.28);
-    ctx.lineTo(0, cellSize * 0.14);
-    ctx.lineTo(-cellSize * 0.27, cellSize * 0.28);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
+    // Player directional triangle (drawn at player's screen offset on the current floor)
+    if (viewZ === pos.z) {
+      const pxScreen = rotate ? halfW : halfW + (pos.x - centerX) * cellSize;
+      const pyScreen = rotate ? halfH : halfH - (pos.y - centerY) * cellSize;
+      ctx.save();
+      ctx.translate(pxScreen, pyScreen);
+      if (!rotate) ctx.rotate(dirAngle);
+      ctx.fillStyle = "#ffe29e";
+      ctx.strokeStyle = "#080a10";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(0, -cellSize * 0.38);
+      ctx.lineTo(cellSize * 0.27, cellSize * 0.28);
+      ctx.lineTo(0, cellSize * 0.14);
+      ctx.lineTo(-cellSize * 0.27, cellSize * 0.28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Target reticle for Malor teleport (showMark) or subtle scroll center crosshair
+    if (showMark) {
+      ctx.save();
+      ctx.translate(halfW, halfH);
+      ctx.strokeStyle = "#f472b6";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-cellSize * 0.45, -cellSize * 0.45, cellSize * 0.9, cellSize * 0.9);
+      ctx.fillStyle = "#f472b6";
+      ctx.font = "bold 12px monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("><", 0, 1);
+      ctx.restore();
+    } else if (fullMode && (centerX !== pos.x || centerY !== pos.y || viewZ !== pos.z)) {
+      ctx.save();
+      ctx.translate(halfW, halfH);
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.7)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-6, 0); ctx.lineTo(6, 0);
+      ctx.moveTo(0, -6); ctx.lineTo(0, 6);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // North indicator on rotated minimap so orientation is always clear at a glance
     if (rotate) {
@@ -551,12 +584,19 @@
       ctx.fillText("N", nx, ny);
     }
 
-    // Coordinate footer
-    ctx.fillStyle = "rgba(220, 226, 242, 0.78)";
+    // Coordinate footer (shows scrolled view center & floor in Dumapic/Malor fullMode)
+    ctx.fillStyle = "rgba(220, 226, 242, 0.84)";
     ctx.font = "10px monospace";
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
-    ctx.fillText(`(${pos.x}, ${pos.y}) B${pos.z + 1}F`, 6, H - 5);
+    if (fullMode) {
+      const viewLabel = showMark
+        ? `現在:(${pos.x},${pos.y}) B${pos.z + 1}F  →  移動先:(${centerX},${centerY}) B${viewZ + 1}F`
+        : `現在:(${pos.x},${pos.y}) B${pos.z + 1}F   表示中心:(${centerX},${centerY}) B${viewZ + 1}F`;
+      ctx.fillText(viewLabel, 8, H - 6);
+    } else {
+      ctx.fillText(`(${pos.x}, ${pos.y}) B${pos.z + 1}F`, 6, H - 5);
+    }
   }
 
   global.HizardryMaze2D = { renderMaze2D, renderMiniMap2D };

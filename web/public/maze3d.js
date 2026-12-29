@@ -720,6 +720,13 @@
         cancelAnimationFrame(this.rafId);
         this.rafId = null;
       }
+      // Clear cached camera pose so re-entering a dungeon snaps cleanly to entry direction without spinning
+      this.fromCam = null;
+      this.toCam = null;
+      this.mazeView = null;
+      this.shakeFx = 0;
+      this.shakeFy = 0;
+      this.stairsSy = 0;
     }
 
     draw(now) {

@@ -529,11 +529,11 @@ html, body {
   pointer-events: none;
 }
 
-/* Status & Automap Overlays */
+/* Status & Automap Overlays (always above battle enemy roster z-index 12 & banners z-index 30) */
 .overlay-card {
   position: absolute;
   inset: 10px;
-  z-index: 10;
+  z-index: 40;
   background: rgba(12, 14, 22, 0.96);
   border: 1px solid var(--border-gold);
   border-radius: 6px;

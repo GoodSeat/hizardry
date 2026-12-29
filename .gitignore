@@ -10,6 +10,8 @@ res/pictures/*.png
 res/pictures/*.jpg
 res/pictures/*.jpeg
 res/pictures/*.webp
+!res/pictures/treasure_chest.png
+!res/pictures/treasure_open.png
 hizardry.cabal
 tags
 *~

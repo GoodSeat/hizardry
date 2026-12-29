@@ -7,7 +7,8 @@ import Test.Hspec
 
 import qualified Data.Map as Map
 import Data.Manifest (emptyAssetManifest, defaultAudioManifest)
-import Data.PlayEvent (Input(..), noVisualEffect, frameShakeEffect, enemyHitEffect, stairsEffect)
+import Data.Maze (Direction(N), Position(..))
+import Data.PlayEvent (Event(ShowMap), Input(..), battleCommand, enemyHitEffect, frameShakeEffect, message, noVisualEffect, stairsEffect)
 import Data.Primitive (PictureID(..), PictureInf(..), StatusError(..))
 import Data.SaveSlot (GameStartMode(..))
 import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath)
@@ -253,6 +254,55 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
       -- Load starts from slot 0 AutoSave (Edge of Town)
       sLoaded <- initBridgeSessionWithMode cfg [UIGui2D] [CursorMenu] Nothing StartLoad (Just JPN)
       place (bsWorld sLoaded) `shouldBe` InEdgeOfTown
+
+  it "resolves treasure chest image & ASCII art for FindTreasureChest (closed and opened)" $
+    withTempSaveDir "savedata_bridge_spec_tmp" $ do
+    s0 <- initBridgeSession miniCryptBridgeConfig [UIGui2D] [CursorMenu] (Just 42) False (Just JPN)
+    let pos0 = Position N 0 0 0
+        sClosed = s0
+          { bsWorld        = (bsWorld s0) { place = FindTreasureChest pos0 False }
+          , bsCurrentEvent = battleCommand "^I)調べる"
+          }
+        sOpened = s0
+          { bsWorld        = (bsWorld s0) { place = FindTreasureChest pos0 True }
+          , bsCurrentEvent = message "100 G.P. を手に入れた！"
+          }
+    fClosed <- serializeUiFrame miniCryptBridgeConfig sClosed
+    fOpened <- serializeUiFrame miniCryptBridgeConfig sOpened
+    jLookupStr "pictureImagePath" fClosed `shouldBe` Just "res/pictures/treasure_chest.png"
+    jLookupStr "pictureImagePath" fOpened `shouldBe` Just "res/pictures/treasure_open.png"
+    jLookupStr "pictureAscii" fClosed `shouldSatisfy` (/= Nothing)
+    jLookupStr "pictureAscii" fOpened `shouldSatisfy` (/= Nothing)
+
+  it "centers ShowMap localCells on scrolled viewOffset (dx, dy) and preserves visited flags" $
+    withTempSaveDir "savedata_bridge_spec_tmp" $ do
+    s0 <- initBridgeSession miniCryptBridgeConfig [UIGui2D] [CursorMenu] (Just 42) False (Just JPN)
+    let pos0 = Position N 0 0 0
+        wVis = (bsWorld s0)
+          { place        = InMaze pos0
+          , visitHistory = Map.fromList [((0, 0, 0), True), ((3, 2, 0), True)]
+          }
+        evMap = ShowMap "Map" (3, 2) 0 True
+        sMap  = s0 { bsWorld = wVis, bsCurrentEvent = evMap }
+    frame <- serializeUiFrame miniCryptBridgeConfig sMap
+    case jLookup "mazeView" frame of
+      Nothing -> expectationFailure "Expected mazeView in ShowMap frame"
+      Just mv -> do
+        jLookupBool "showMark" mv `shouldBe` Just True
+        (jLookup "viewCenter" mv >>= jLookupInt "x") `shouldBe` Just 3
+        (jLookup "viewCenter" mv >>= jLookupInt "y") `shouldBe` Just 2
+        (jLookup "viewOffset" mv >>= jLookupInt "dx") `shouldBe` Just 3
+        (jLookup "viewOffset" mv >>= jLookupInt "dy") `shouldBe` Just 2
+        case jLookupArr "localCells" mv of
+          Nothing -> expectationFailure "Expected localCells array"
+          Just cells -> do
+            let findCell cx cy =
+                  [ c | c <- cells, jLookupInt "x" c == Just cx, jLookupInt "y" c == Just cy ]
+            -- Scrolled center (3,2) is visited; adjacent (4,2) is NOT visited
+            mapM_ (\c -> jLookupBool "visited" c `shouldBe` Just True) (findCell 3 2)
+            null (findCell 3 2) `shouldBe` False
+            mapM_ (\c -> jLookupBool "visited" c `shouldBe` Just False) (findCell 4 2)
+            null (findCell 4 2) `shouldBe` False
   where
     foldM _ a []     = return a
     foldM f a (x:xs) = f a x >>= \a' -> foldM f a' xs

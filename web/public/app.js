@@ -21,6 +21,7 @@
     inFlight: false,
     pendingSkip: null,
     pendingAction: null,
+    pendingPhraseKeys: [],
     lastSceneY: 0,
     inTitle: false,
     titleInfo: null,
@@ -83,6 +84,7 @@
     { key: "q", labelJpn: "中断", labelEng: "Suspend" }
   ];
 
+  const elMinimapBox = $("minimapBox");
   const elMinimapCanvas = $("minimapCanvas");
   const elCompassBadge = $("compassBadge");
   const elMessageBox = $("messageBox");
@@ -158,6 +160,13 @@
         return;
       }
       // Single-key command/maze type-ahead (1-slot buffer for CUI-grade crisp responsiveness)
+      // Also accumulate multi-key phrase type-ahead so fast direct typing (e.g. "dios" without '/')
+      // never drops characters while the first letter is in flight to the bridge!
+      if (!freeMaze && state.pendingPhraseKeys.length < 48) {
+        if (!opts.isRepeat || (typeof key === "string" && key.length === 1)) {
+          state.pendingPhraseKeys.push(key);
+        }
+      }
       if (!opts.isRepeat || freeMaze) {
         state.pendingAction = { key, raw, onlyInFreeMaze: freeMaze };
       }
@@ -167,6 +176,7 @@
     if (!isClock) {
       state.pendingAction = null;
       state.pendingSkip = null;
+      state.pendingPhraseKeys = [];
     }
     state.inFlight = true;
     wsSend({ type: "input", key, raw });
@@ -177,6 +187,7 @@
     state.inFlight = false;
     state.pendingSkip = null;
     state.pendingAction = null;
+    state.pendingPhraseKeys = [];
     state.frame = null;
     state.inTitle = true;
     state.titleInfo = null;
@@ -202,6 +213,16 @@
     elMenuList.classList.remove("menu-list-grid");
     elEnemyRosterBox.classList.add("hidden");
     elBattleLayer.classList.add("hidden");
+    elBgImage.classList.add("hidden");
+    elMazeCanvas.classList.add("hidden");
+    elMaze3dCanvas.classList.add("hidden");
+    elHud3dBadges.classList.add("hidden");
+    elPicImg.classList.add("hidden");
+    elPicAscii.classList.add("hidden");
+    elFlashBanner.classList.add("hidden");
+    elStatusOverlay.classList.add("hidden");
+    elMapOverlay.classList.add("hidden");
+    if (elMinimapBox) elMinimapBox.classList.add("hidden");
     if (elMazeFocusVeil) elMazeFocusVeil.classList.remove("active");
     if (elMessageBox) elMessageBox.classList.remove("msg-attention", "msg-flash");
     state.lastMazeMessage = "";
@@ -311,6 +332,7 @@
     state.inFlight = false;
     state.pendingSkip = null;
     state.pendingAction = null;
+    state.pendingPhraseKeys = [];
     state.inTitle = false;
     state.titleConfirmMode = null;
     elTitleOverlay.classList.add("hidden");
@@ -488,6 +510,43 @@
     const itype = ev.inputType || {};
     const freeMazeNow = isFreeMazeFrame(frame);
 
+    // 0. If this frame entered phrase-input mode (e.g. direct spell/trap typing like "dios" without '/'),
+    // replay any characters buffered while the triggering key was in flight so ZERO keystrokes are dropped!
+    if (disp.needPhrase) {
+      state.pendingAction = null;
+      if (state.pendingPhraseKeys.length > 0) {
+        const activeInp = useCui ? elCuiPhraseInput : elPhraseInput;
+        const buffered = state.pendingPhraseKeys.slice();
+        state.pendingPhraseKeys = [];
+        let shouldSubmit = false;
+        for (const k of buffered) {
+          if (k === "ENTER") {
+            shouldSubmit = true;
+            break;
+          } else if (k === "ESC") {
+            activeInp.value = "";
+            shouldSubmit = true;
+            break;
+          } else if (k === "BACKSPACE") {
+            activeInp.value = activeInp.value.slice(0, -1);
+          } else if (k === "SPACE") {
+            activeInp.value += " ";
+          } else if (typeof k === "string" && k.length === 1) {
+            activeInp.value += k;
+          }
+        }
+        activeInp.focus();
+        const len = activeInp.value.length;
+        try { activeInp.setSelectionRange(len, len); } catch {}
+        if (shouldSubmit) {
+          submitPhraseInput(activeInp);
+          return;
+        }
+      }
+    } else {
+      state.pendingPhraseKeys = [];
+    }
+
     // 1. Flush buffered user action (maze move/turn during Ouch/step flash, or fast menu combo)
     if (state.pendingAction) {
       const act = state.pendingAction;
@@ -578,11 +637,9 @@
     elCuiPhraseForm.classList.toggle("hidden", !isPhrase);
     if (isPhrase) {
       elCuiPhraseInput.value = disp.phrasePrefill || "";
-      setTimeout(() => {
-        elCuiPhraseInput.focus();
-        const len = elCuiPhraseInput.value.length;
-        elCuiPhraseInput.setSelectionRange(len, len);
-      }, 10);
+      elCuiPhraseInput.focus();
+      const len = elCuiPhraseInput.value.length;
+      try { elCuiPhraseInput.setSelectionRange(len, len); } catch {}
     }
   }
 
@@ -636,8 +693,9 @@
     }
 
     // 2. Battle Enemy Foreground Sprite (lead 1st group) + CUI-style All-Groups Roster Box
+    // Hide battle layer & enemy roster while Status Sheet or Automap overlay is open (e.g. pressing '?' in battle)
     const enemyVis = (frame.visual && frame.visual.enemyVisuals) || [];
-    if (pName === "InBattle" && enemyVis.length > 0) {
+    if (pName === "InBattle" && enemyVis.length > 0 && ev.type !== "ShowStatus" && ev.type !== "ShowMap") {
       const lead = enemyVis.find((g) => g.aliveCount > 0) || enemyVis[0];
       elBattleLayer.innerHTML = "";
       const stage = document.createElement("div");
@@ -725,32 +783,67 @@
     // 7. Free maze exploration flag (renders exploration commands in the right Command Window instead of shifting viewport)
     const showNav = pName === "InMaze" && !disp.messageBox && !disp.needPhrase && opts.length === 0 && ev.type !== "ShowMap";
 
-    // 8. Live Mini-Map & Compass
-    elCompassBadge.textContent = (frame.mazeView && frame.mazeView.position && frame.mazeView.position.direction) || "—";
-    window.HizardryMaze2D.renderMiniMap2D(elMinimapCanvas, frame.mazeView, wopt.minimapType || "Normal", false);
+    // 8. Live Mini-Map & Compass (shown ONLY inside dungeon places; hidden in Town / Title)
+    if (elMinimapBox) elMinimapBox.classList.toggle("hidden", !inDungeonPlace);
+    if (inDungeonPlace) {
+      elCompassBadge.textContent = (frame.mazeView && frame.mazeView.position && frame.mazeView.position.direction) || "—";
+      window.HizardryMaze2D.renderMiniMap2D(elMinimapCanvas, frame.mazeView, wopt.minimapType || "Normal", false);
+    }
 
     // 9. Message Box (include multi-line flashBox e.g. item inspection details cleanly)
     const msgParts = [];
     if (disp.flashBox && (ev.type === "ShowStatus" || disp.flashBox.includes("\n"))) {
       msgParts.push(disp.flashBox.trim());
     }
-    if (disp.messageBox) msgParts.push(disp.messageBox);
+    const isEng = (wopt.language === "ENG");
+    if (disp.messageBox) {
+      msgParts.push(disp.messageBox);
+    } else if (pName === "FindTreasureChest") {
+      msgParts.push(isEng ? "You found a treasure chest." : "宝箱を見つけた。");
+    }
     if (ev.type === "ShowMap" && ev.message) msgParts.push(ev.message);
     if (frame.saveNotice) msgParts.push(`[${frame.saveNotice}]`);
-    const isEng = (wopt.language === "ENG");
     const idleMazeMsg = isEng
       ? "Explore the maze with Arrow keys, WASD, or the Command buttons."
       : "方向キー / WASD / コマンドボタンで迷宮を探索してください。";
     elMessageContent.textContent = msgParts.join("\n\n") || (showNav ? idleMazeMsg : "");
 
     // 10. Structured Command Menu & Text Phrase Input
-    elCommandRaw.classList.toggle("hidden", !disp.commandBox || opts.length > 0 || showNav);
+    const isShowMap = (ev.type === "ShowMap");
+    elCommandRaw.classList.toggle("hidden", !disp.commandBox || opts.length > 0 || showNav || isShowMap);
     if (disp.commandBox) elCommandRaw.textContent = disp.commandBox;
 
-    elMenuList.classList.toggle("menu-list-grid", showNav);
+    elMenuList.classList.toggle("menu-list-grid", showNav || isShowMap);
     elMenuList.innerHTML = "";
     if (showNav) {
       MAZE_NAV_COMMANDS.forEach((cmd) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "menu-item maze-cmd-item" + (cmd.accent ? " " + cmd.accent : "");
+        const label = isEng ? cmd.labelEng : cmd.labelJpn;
+        btn.innerHTML = `
+          <span class="menu-key">${escapeHtml(cmd.key.toUpperCase())}</span>
+          <span class="menu-label">${escapeHtml(label)}</span>
+        `;
+        btn.addEventListener("click", () => sendGameInput(cmd.key, false));
+        elMenuList.appendChild(btn);
+      });
+    } else if (isShowMap) {
+      const mapCmds = [
+        { key: "w", labelEng: "North", labelJpn: "北へ (↑)" },
+        { key: "s", labelEng: "South", labelJpn: "南へ (↓)" },
+        { key: "a", labelEng: "West",  labelJpn: "西へ (←)" },
+        { key: "d", labelEng: "East",  labelJpn: "東へ (→)" }
+      ];
+      if (ev.showMark) {
+        mapCmds.push(
+          { key: "p", labelEng: "Prev Floor", labelJpn: "上の階" },
+          { key: "n", labelEng: "Next Floor", labelJpn: "下の階" },
+          { key: "m", labelEng: "Move Here",  labelJpn: "ここへ移動", accent: "maze-cmd-camp" }
+        );
+      }
+      mapCmds.push({ key: "l", labelEng: "Leave (ESC)", labelJpn: "閉じる (ESC)" });
+      mapCmds.forEach((cmd) => {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "menu-item maze-cmd-item" + (cmd.accent ? " " + cmd.accent : "");
@@ -772,25 +865,24 @@
     elPhraseForm.classList.toggle("hidden", !isPhrase);
     if (isPhrase) {
       elPhraseInput.value = disp.phrasePrefill || "";
-      setTimeout(() => {
-        elPhraseInput.focus();
-        const len = elPhraseInput.value.length;
-        elPhraseInput.setSelectionRange(len, len);
-      }, 10);
+      elPhraseInput.focus();
+      const len = elPhraseInput.value.length;
+      try { elPhraseInput.setSelectionRange(len, len); } catch {}
     }
 
     // Show Confirm button when waiting for a single key without explicit menu options
     const itype = ev.inputType || {};
-    const needConfirm = !isPhrase && opts.length === 0 && !showNav && itype.kind === "single_key";
+    const needConfirm = !isPhrase && opts.length === 0 && !showNav && !isShowMap && itype.kind === "single_key";
     elConfirmBar.classList.toggle("hidden", !needConfirm);
 
-    // Maze event/message & Camping attention cue:
-    // - Dim ONLY the dungeon background layer (veil z-index: 5, leaving NPC/Enemy sprites at z-index: 8 full brightness!)
+    // Maze event/message, Camping & Treasure Chest attention cue:
+    // - Dim ONLY the dungeon background layer (veil z-index: 5, leaving NPC/Chest/Enemy sprites at z-index: 8 full brightness!)
     // - Highlight & flash the right-hand Message Box border cleanly during maze events (no flickering header text badge)
     const mazeEventActive = (pName === "InMaze") && ev.type !== "ShowMap" && Boolean(disp.messageBox || isPhrase || opts.length > 0);
     const campActive = (pName === "Camping");
+    const chestActive = (pName === "FindTreasureChest");
     if (elMazeFocusVeil) {
-      elMazeFocusVeil.classList.toggle("active", mazeEventActive || campActive);
+      elMazeFocusVeil.classList.toggle("active", mazeEventActive || campActive || chestActive);
     }
     if (elMessageBox) {
       if (mazeEventActive) {
@@ -1212,26 +1304,75 @@
       return;
     }
 
-    if (disp.needPhrase) return;
+    if (disp.needPhrase) {
+      // Safety net: if phrase input is visible but lost focus right before a keystroke, re-focus & capture it!
+      if (e.isComposing || e.key === "Process") return;
+      const activeInp = elCuiWorkspace.classList.contains("hidden") ? elPhraseInput : elCuiPhraseInput;
+      if (document.activeElement !== activeInp) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          activeInp.value = "";
+          submitPhraseInput(activeInp);
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          submitPhraseInput(activeInp);
+        } else if (e.key === "Backspace") {
+          e.preventDefault();
+          activeInp.focus();
+          activeInp.value = activeInp.value.slice(0, -1);
+        } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          activeInp.focus();
+          activeInp.value += e.key;
+          const len = activeInp.value.length;
+          try { activeInp.setSelectionRange(len, len); } catch {}
+        }
+      }
+      return;
+    }
 
-    // Arrow keys: cursor selection when menu exists, or immediate maze movement (even during Ouch!! / step flash!)
+    // While an alphabetic jump (e.g. 'd' -> "dios") is still in flight, capture Backspace & phrase Enter/Escape cleanly
+    if (state.inFlight && !inFreeMaze) {
+      if (e.key === "Backspace") {
+        e.preventDefault();
+        state.pendingPhraseKeys.push("BACKSPACE");
+        return;
+      }
+      if (state.pendingPhraseKeys.length > 0) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          state.pendingPhraseKeys.push("ENTER");
+          return;
+        }
+        if (e.key === "Escape") {
+          e.preventDefault();
+          state.pendingPhraseKeys.push("ESC");
+          return;
+        }
+      }
+    }
+
+    // Arrow keys: cursor selection when menu exists, Dumapic/Malor map scrolling, or maze movement
+    const isShowMap = (ev.type === "ShowMap");
     if (e.key === "ArrowUp") {
       e.preventDefault();
-      if (opts.length > 0) moveCursor(-1);
+      if (isShowMap) sendGameInput("w", false, inputMeta);
+      else if (opts.length > 0) moveCursor(-1);
       else if (inFreeMaze) sendGameInput("w", false, inputMeta);
       return;
     }
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      if (opts.length > 0) moveCursor(1);
+      if (isShowMap) sendGameInput("s", false, inputMeta);
+      else if (opts.length > 0) moveCursor(1);
       return;
     }
-    if (e.key === "ArrowLeft" && inFreeMaze) {
+    if (e.key === "ArrowLeft" && (inFreeMaze || isShowMap)) {
       e.preventDefault();
       sendGameInput("a", false, inputMeta);
       return;
     }
-    if (e.key === "ArrowRight" && inFreeMaze) {
+    if (e.key === "ArrowRight" && (inFreeMaze || isShowMap)) {
       e.preventDefault();
       sendGameInput("d", false, inputMeta);
       return;
