@@ -49,9 +49,16 @@ miniCryptBridgeConfig = BridgeConfig
           }
   , bcPicOf        = const mempty
   , bcScenarioPath = Just "scenarios/mini_crypt"
-  , bcSaveDir      = "savedata"
+  , bcSaveDir      = "savedata_bridge_spec_tmp"
   , bcServerVer    = "test"
   }
+
+withTempSaveDir :: FilePath -> IO a -> IO a
+withTempSaveDir dir action =
+  let cleanup = do
+        ex <- doesDirectoryExist dir
+        if ex then removeDirectoryRecursive dir else return ()
+  in bracket_ (cleanup >> createDirectoryIfMissing True dir) cleanup action
 
 spec :: Spec
 spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
@@ -72,7 +79,8 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
     parseClientInput True  ""       `shouldBe` Key "\n"
     parseClientInput True  "   "    `shouldBe` Key "\n"
 
-  it "negotiates gui2d capability, emits town frame, and builds 2D perspective mazeView on entry" $ do
+  it "negotiates gui2d capability, emits town frame, and builds 2D perspective mazeView on entry" $
+    withTempSaveDir "savedata_bridge_spec_tmp" $ do
     s0 <- initBridgeSession miniCryptBridgeConfig [UICui, UIGui2D] [DirectKey, CursorMenu] (Just 42) False (Just JPN)
     let w0 = bsWorld s0
         s0Pref = s0 { bsWorld = w0 { worldOption = (worldOption w0) { preferredUI = UIGui2D, preferredInput = CursorMenu } } }
@@ -121,7 +129,8 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
     encHit <- resolvePictureImageUrl (Just fakeEncStore) (Just "test.hizpack") (Single (PictureID 1332))
     encHit `shouldBe` Just "/api/pack-asset/pictures/1332.png"
 
-  it "negotiates gui3d capability and emits floor theme fog on external Scenario 1" $ do
+  it "negotiates gui3d capability and emits floor theme fog on external Scenario 1" $
+    withTempSaveDir "savedata_bridge_spec_tmp" $ do
     let sc1Cfg = BridgeConfig
           { bcInitScenario = do
               res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/echoes_of_the_endless"
@@ -137,7 +146,7 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
                   }
           , bcPicOf        = const mempty
           , bcScenarioPath = Just "scenarios/echoes_of_the_endless"
-          , bcSaveDir      = "savedata"
+          , bcSaveDir      = "savedata_bridge_spec_tmp"
           , bcServerVer    = "test"
           }
     s0 <- initBridgeSession sc1Cfg [UICui, UIGui2D, UIGui3D] [DirectKey, CursorMenu] (Just 7) False (Just JPN)
@@ -178,7 +187,8 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
     scDoor <- resolveThemeTextureUrl (Just fakeTexPack) (Just "tex.hizpack") "ashen_mausoleum" "door" ""
     scDoor `shouldBe` Just "/api/pack-asset/textures/default/door.jpg"
 
-  it "serializes Japanese battle commands without Haskell Show escaping and localizes statusText" $ do
+  it "serializes Japanese battle commands without Haskell Show escaping and localizes statusText" $
+    withTempSaveDir "savedata_bridge_spec_tmp" $ do
     s0 <- initBridgeSession miniCryptBridgeConfig [UIGui2D] [CursorMenu] (Just 42) False (Just JPN)
     let w = bsWorld s0
         (cid, c0) = head (Map.toList (allCharacters w))
