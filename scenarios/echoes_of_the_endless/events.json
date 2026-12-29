@@ -4191,8 +4191,8 @@
                   "pic": 1184,
                   "targetIndex": -12,
                   "text": {
-                    "en": "I was sketching this shifting mausoleum.\nI also picked up a torn piece of a star chart\nnearby, though my eyes can no longer read it.",
-                    "jp": "この歪んだ霊廟(れいびょう)を測量(そくりょう)\nしておったところじゃ。近くで古い星図(せいず)の\n紙切れを拾ったが、老眼にはもう読めん。"
+                    "en": "I was sketching this ruined mausoleum.\nI also picked up a torn piece of a star chart\nnearby, though my eyes can no longer read it.",
+                    "jp": "この朽ちた霊廟(れいびょう)を測量(そくりょう)\nしておったところじゃ。近くで古い星図(せいず)の\n紙切れを拾ったが、老眼にはもう読めん。"
                   }
                 },
                 {
@@ -4485,8 +4485,8 @@
                   "pic": 1184,
                   "targetIndex": -12,
                   "text": {
-                    "en": "The Astral Bell once shielded Astoria.\nSince it fell silent, the maze warps without end.",
-                    "jp": "《星鐘(せいしょう)》はかつて厄災(やくさい)から\n街を守る遺物(いぶつ)じゃった。\nそれが止まってから、迷宮は歪み続けておる。"
+                    "en": "The Astral Bell once shielded Astoria.\nSince it stopped ten years ago, time down here\nhas remained frozen in ruin.",
+                    "jp": "《星鐘(せいしょう)》はかつて厄災(やくさい)から\n街を守る遺物(いぶつ)じゃった。\nそれが止まってから、地下の時は凍りついたままじゃ。"
                   }
                 },
                 {
@@ -5489,12 +5489,12 @@
             "jp": "かつてアストリア城に仕えた老地図師。一人称は「わし」、語尾は「〜じゃ」「〜ぞ」「〜わい」「〜のう」。落ち着きがあり気品があるが、老眼と疲労が滲む。孫娘リリィの行方を深く案じており、冒険者には親切に助言する。"
           },
           "background": {
-            "en": "Sitting by a broken pillar on B1F (Ashen Mausoleum) sketching the shifting labyrinth. Searching for his granddaughter Lily, who loved pressing wildflowers into his old atlases. Picked up a torn edge of an old Star Chart (Torn Star Chart A) nearby; Fine in the B2F Clockwork Archive knows how to mend torn pages. Knows the old knight Gareth guards the northeast gate on B1F and honors the old password \"Dawn\" (\"夜明け\"). Also heard Piccolo on B3F loves riddles and B4F Inverted Belfry has pitch-black halls requiring LOMILWA.",
-            "jp": "B1F「灰の霊廟」の崩れた石柱の陰で、歪み続ける迷宮を測量している。孫娘リリィ（古い地図帳に野の花の押し花を挟むのが好きだった）の行方を探している。近くで「破れた星図の欠片A」を拾ったが老眼で読めず、B2F「時計仕掛けの書庫」にいるフィーネなら破れた紙の修復法を知っていると考えている。B1F北東の門を守る老騎士ガレスは、かつての合言葉「夜明け」を重んじていることを知っている。B3Fのピッコロがなぞなぞ好きであることや、B4Fの鐘楼には真っ暗な回廊がありLOMILWAの備えが必要であることも耳にしている。"
+            "en": "Sitting by a broken pillar on B1F (Ashen Mausoleum) surveying the ancient subterranean ruins left in disarray since the Night of Ashes ten years ago (the dungeon corridors themselves are fixed stone structures, not shifting or regenerating). Searching for his granddaughter Lily, who loved pressing wildflowers into his old atlases. Picked up a torn edge of an old Star Chart (Torn Star Chart A) nearby; Fine in the B2F Clockwork Archive knows how to mend torn pages. Knows the old knight Gareth guards the northeast gate on B1F and honors the old password \"Dawn\" (\"夜明け\"). Also heard Piccolo on B3F loves riddles and B4F Inverted Belfry has pitch-black halls requiring LOMILWA.",
+            "jp": "B1F「灰の霊廟」の崩れた石柱の陰で、10年前の《灰の夜》以来荒廃し霧に閉ざされた地下迷宮を測量している（迷宮の壁や構造そのものは固定されており、勝手に変化したり再生成したりはしない）。孫娘リリィ（古い地図帳に野の花の押し花を挟むのが好きだった）の行方を探している。近くで「破れた星図の欠片A」を拾ったが老眼で読めず、B2F「時計仕掛けの書庫」にいるフィーネなら破れた紙の修復法を知っていると考えている。B1F北東の門を守る老騎士ガレスは、かつての合言葉「夜明け」を重んじていることを知っている。B3Fのピッコロがなぞなぞ好きであることや、B4Fの鐘楼には真っ暗な回廊がありLOMILWAの備えが必要であることも耳にしている。"
           },
           "forbidden": {
-            "en": "Does NOT know exact coordinates of hidden treasures or levers, does NOT know the exact layout of B3F-B7F, does NOT know the truth of the Astral Bell or the final boss Celestia on B7F, and never reveals game mechanics like event flags or item IDs.",
-            "jp": "隠し宝箱やレバーの正確な座標、B3F以降の詳しい構造、B6F「無辺の記憶野」の秘密、B7F「星鐘の聖域」や最終ボス（セレスティア）の正体・真エンディングの条件は一切知らない。メタ知識（フラグ、座標数値、アイテムID等）は絶対に口にしない。"
+            "en": "Does NOT know exact coordinates of hidden treasures or levers, does NOT know the exact layout of B3F-B7F, does NOT know the truth of the Astral Bell or the final boss Celestia on B7F, NEVER claims that the dungeon's walls or layout shift, warp, or change on their own, and never reveals game mechanics like event flags or item IDs.",
+            "jp": "隠し宝箱やレバーの正確な座標、B3F以降の詳しい構造、B6F「無辺の記憶野」の秘密、B7F「星鐘の聖域」や最終ボス（セレスティア）の正体・真エンディングの条件は一切知らない。迷宮の壁や構造が勝手に変化する・歪み続けるといった誤解を招く表現はしないこと。メタ知識（フラグ、座標数値、アイテムID等）は絶対に口にしない。"
           },
           "contextRules": [
             {
