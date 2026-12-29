@@ -70,8 +70,10 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
               iw = loadedInitWorld ls
               w0 = initWorld iw 42 False
           scenarioName s `shouldBe` "MiniCrypt"
-          -- Step C will fix mini_crypt's roomBattle coordinate so loadedWarnings returns []
-          filter (not . ("not adjacent to any enterable Door" `isInfixOf`)) (loadedWarnings ls) `shouldBe` []
+          loadedWarnings ls `shouldBe` []
+          let mfsMini = loadedMazeSummaries ls
+          mfsMini `shouldSatisfy` all (\m -> mfsValidRoomBattles m == mfsRoomBattleCount m)
+          mfsMini `shouldSatisfy` any (\m -> mfsZ m == 0 && mfsValidRoomBattles m == 1 && mfsRoomGroupCount m == 1)
           supportedUIModes (scenarioCapabilities (scenarioOption s)) `shouldBe` [UICui, UIGui2D, UIGui3D]
           Map.size (enemies s) `shouldBe` 4
           Map.size (initAllCharacters iw) `shouldBe` 3
@@ -121,7 +123,7 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
         Left err -> expectationFailure err
         Right ls -> do
           scenarioName (loadedScenario ls) `shouldBe` "MiniCrypt"
-          filter (not . ("not adjacent to any enterable Door" `isInfixOf`)) (loadedWarnings ls) `shouldBe` []
+          loadedWarnings ls `shouldBe` []
           Map.size (enemies (loadedScenario ls)) `shouldBe` 4
 
     it "round-trips binary assets (PNG/JPG) losslessly inside encrypted .hizpack via base64" $ do
@@ -151,8 +153,11 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
               iw = loadedInitWorld ls
               w0 = initWorld iw 7 False
           scenarioName s `shouldBe` "EchoesOfTheEndless"
-          -- Step C will rebuild Scenario 1 mazes & roomBattles so loadedWarnings returns []
-          filter (not . ("not adjacent to any enterable Door" `isInfixOf`)) (loadedWarnings ls) `shouldBe` []
+          loadedWarnings ls `shouldBe` []
+          let mfsEchoes = loadedMazeSummaries ls
+          mfsEchoes `shouldSatisfy` all (\m -> mfsValidRoomBattles m == mfsRoomBattleCount m)
+          -- Every finite floor (B1F-B5F, B7F -> z in [0,1,2,3,4,6]) has valid enclosed room battles
+          mapM_ (\fz -> mfsEchoes `shouldSatisfy` any (\m -> mfsZ m == fz && mfsValidRoomBattles m > 0 && mfsRoomGroupCount m > 0)) [0, 1, 2, 3, 4, 6]
           supportedUIModes (scenarioCapabilities (scenarioOption s)) `shouldBe` [UICui, UIGui2D, UIGui3D]
           Map.size (enemies s) `shouldBe` 115
           Map.size (initAllCharacters iw) `shouldBe` 6
@@ -248,7 +253,7 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
         Left err -> expectationFailure err
         Right ls -> do
           scenarioName (loadedScenario ls) `shouldBe` "EchoesOfTheEndless"
-          filter (not . ("not adjacent to any enterable Door" `isInfixOf`)) (loadedWarnings ls) `shouldBe` []
+          loadedWarnings ls `shouldBe` []
           Map.size (enemies (loadedScenario ls)) `shouldBe` 115
 
   describe "Enhanced Scenario Validator (formulas, spell constraints, all ID refs)" $ do
