@@ -35,6 +35,10 @@ dependencies:
 - process
 - aeson
 - bytestring
+- case-insensitive
+- http-client
+- http-client-tls
+- http-types
 - text
 - time
 

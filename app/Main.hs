@@ -6,15 +6,9 @@ import PreludeL
 import Data.Version (showVersion, versionBranch)
 import Paths_hizardry (version)
 
-import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile)
 import System.Environment (getArgs)
-import System.Exit (ExitCode(..), exitFailure, exitSuccess)
-import System.IO (IOMode(..), getChar, hSetBuffering, stdin, stdout, BufferMode(..), hReady, hFlush, hGetEncoding, hSetEncoding, mkTextEncoding, TextEncoding, hIsTerminalDevice, withFile)
-import System.Process (CreateProcess(..), StdStream(..), createProcess, proc, terminateProcess, waitForProcess)
-import System.Timeout (timeout)
-import qualified Data.ByteString as BS
-import qualified Data.Text as T
-import qualified Data.Text.Encoding as TE
+import System.Exit (exitFailure, exitSuccess)
+import System.IO (getChar, hSetBuffering, stdin, stdout, BufferMode(..), hReady, hFlush, hGetEncoding, hSetEncoding, mkTextEncoding, TextEncoding, hIsTerminalDevice)
 import System.Console.ANSI (clearScreen, clearLine, hideCursor, showCursor, setCursorPosition, cursorUp)
 import System.Random (randomIO)
 import Control.Exception (try, SomeException(..), AsyncException(UserInterrupt), throwIO, bracket_)
@@ -30,6 +24,7 @@ import Data.List (isInfixOf, intersperse, findIndex)
 import Data.Char (chr, toLower, digitToInt, isDigit)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 
+import Engine.AiClient (askAiNpc, listAvailableModels, loadAiConfig, isAiEnabled, resolveApiKey, AiConfig(..))
 import Engine.GameAuto
 import Engine.InCastle (inCastle)
 import Engine.InEdgeOfTown (inEdgeOfTown)
@@ -53,8 +48,6 @@ import Data.PlayEvent
 
 import Control.CUI
 import Control.Sound (playBGM, stopBGM)
-import MCP.Json (encodeJson, parseJson)
-import MCP.Serialize (parseAiNpcResponseJson, serializeAiNpcRequest)
 import UI.Bridge (BridgeConfig(..), BridgeScenarioData(..), runUiBridge)
 import UI.CuiRender (cuiRenderWithCursor, renderWithCache)
 import UI.SoundControl
@@ -105,8 +98,16 @@ main = do
           if null (loadedWarnings ls)
             then putStrLn "Validation OK (0 warnings)." >> exitSuccess
             else mapM_ (\w -> putStrLn ("  WARNING: " ++ w)) (loadedWarnings ls) >> exitSuccess
+    ["--list-models"] -> do
+      res <- listAvailableModels
+      case res of
+        Left err -> putStrLn ("Failed to list models: " ++ err) >> exitFailure
+        Right ms -> do
+          putStrLn ("Available models (" ++ show (length ms) ++ "):")
+          mapM_ (\m -> putStrLn ("  - " ++ m)) ms
+          exitSuccess
     ("--test-ai" : rest) -> do
-      let utterance = case rest of (u:_) -> u; [] -> "こんにちは"
+      let utterance = case rest of (u:_) -> u; [] -> "星鐘について教えて"
           sampleReq = AiNpcRequest
             { airNpcId         = "bernard"
             , airNpcName       = "ベルナール"
@@ -116,14 +117,26 @@ main = do
             , airWorldFacts    = []
             , airMemorySummary = ""
             , airRecentTurns   = []
-            , airActions       = []
+            , airActions       = [("give_chart_a", "星図や手がかりを求められたら渡す")]
             , airLanguage      = "JPN"
             , airPlayerText    = utterance
             , airPic           = Nothing
             }
-      resp <- callAiClientCui sampleReq
-      putStrLn (show resp)
-      exitSuccess
+      cfg <- loadAiConfig
+      key <- resolveApiKey cfg
+      if not (isAiEnabled cfg key)
+        then do
+          putStrLn "AI is not enabled. Set GEMINI_API_KEY (or set \"apiKey\" in ai_config.json)."
+          exitFailure
+        else do
+          putStrLn ("Provider: " ++ acProvider cfg ++ " | Model: " ++ acModel cfg)
+          resp <- askAiNpc sampleReq
+          putStrLn ("reply: " ++ aipReply resp)
+          putStrLn ("action: " ++ show (aipAction resp))
+          putStrLn ("memoryNote: " ++ aipMemoryNote resp)
+          putStrLn ("endConversation: " ++ show (aipEndConversation resp))
+          putStrLn ("fallback: " ++ show (aipFallback resp))
+          exitSuccess
     _ | "--ui-bridge" `elem` args -> runBridgeMode args
       | otherwise                 -> runApp args
 
@@ -212,8 +225,8 @@ runApp args =
                     _        -> (wOrg, seedOrg)
                   aiLogHook = appendRtsdInput backupDirectory s
                   run = case action of
-                    TitleResume -> loadGameWithAi callAiClientCui aiLogHook resumeInputs
-                    _           -> runGameWithAi  callAiClientCui aiLogHook
+                    TitleResume -> loadGameWithAi askAiNpc aiLogHook resumeInputs
+                    _           -> runGameWithAi  askAiNpc aiLogHook
 
               when (action /= TitleResume) (resetLog seed)
 
@@ -256,53 +269,6 @@ loadingGame resetLog slot s = do
     case mRes of
       Nothing        -> return Nothing
       Just (w', sed) -> resetLog sed >> return (Just w')
-
--- | Invoke zero-dependency Node.js AI client (@tools/ai-client.js --file@) via
---   UTF-8 temp files instead of pipes to avoid Windows GHC WinIO pipe deadlocks
---   and console output corruption. Falls back safely on any error or timeout.
-callAiClientCui :: AiResponder
-callAiClientCui req = do
-  eRes <- try runNode :: IO (Either SomeException AiNpcResponse)
-  return $ case eRes of
-    Right r -> r
-    Left  _ -> emptyAiFallbackResponse
-  where
-    runNode = do
-      let tmpDir  = ".hizardry-live"
-          reqPath = tmpDir ++ "/ai_req.json"
-          resPath = tmpDir ++ "/ai_res.json"
-          errPath = tmpDir ++ "/ai_err.log"
-      createDirectoryIfMissing True tmpDir
-      exOld <- doesFileExist resPath
-      when exOld (void (try (removeFile resPath) :: IO (Either SomeException ())))
-      BS.writeFile reqPath (TE.encodeUtf8 (T.pack (encodeJson (serializeAiNpcRequest req))))
-      mEc <- withFile errPath WriteMode $ \hErr -> do
-        let cp = (proc "node" ["tools/ai-client.js", "--file", reqPath, resPath])
-                   { std_in  = Inherit
-                   , std_out = UseHandle hErr
-                   , std_err = UseHandle hErr
-                   }
-        (_, _, _, ph) <- createProcess cp
-        mRes <- timeout (22 * 1000000) (waitForProcess ph)
-        case mRes of
-          Nothing -> do
-            terminateProcess ph
-            _ <- waitForProcess ph
-            return Nothing
-          Just ec -> return (Just ec)
-      case mEc of
-        Just ExitSuccess -> do
-          exRes <- doesFileExist resPath
-          if not exRes
-            then return emptyAiFallbackResponse
-            else do
-              bs <- BS.readFile resPath
-              case TE.decodeUtf8' bs of
-                Right tx -> case parseJson (T.unpack tx) of
-                  Right jv -> return (parseAiNpcResponseJson jv)
-                  Left  _  -> return emptyAiFallbackResponse
-                Left  _  -> return emptyAiFallbackResponse
-        _ -> return emptyAiFallbackResponse
 
 -- ==========================================================================
 -- Cross-Platform Console Key Reader (Windows _getwch FFI + ANSI fallback)

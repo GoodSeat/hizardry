@@ -13,7 +13,6 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
-const aiClient = require("../tools/ai-client");
 
 const ROOT_DIR = path.resolve(__dirname, "..");
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -457,8 +456,8 @@ async function resolveAiFrames(ws, bridge, initialFrame) {
         language: aiReq.language || "JPN"
       });
     }
-    const aiResp = await aiClient.askAiNpc(aiReq);
-    frame = await bridge.rpc("ui/ai_reply", aiResp);
+    // Engine itself (hizardry-exe Engine.AiClient) performs the native HTTPS LLM request
+    frame = await bridge.rpc("ui/ai_step", {});
   }
   return frame;
 }

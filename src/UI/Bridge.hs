@@ -77,6 +77,7 @@ import Data.SaveSlot
 import Data.ScenarioLoader (resolveScenarioPic)
 import Data.ScenarioPack (PackStore(..), encodeBase64, normalizeRelPath)
 import Data.World
+import Engine.AiClient (askAiNpc)
 import Engine.GameAuto
   ( GameMachine
   , RecoveryState(..)
@@ -462,6 +463,21 @@ handleRpc cfg sessRef req = do
             sess' <- stepBridgeInput cfg sess inp
             writeIORef sessRef (Just sess')
             frame <- serializeUiFrame cfg sess'
+            return (rpcOk reqId frame)
+
+    "ui/ai_step" -> do
+      mSess <- readIORef sessRef
+      case mSess of
+        Nothing -> return (rpcErr reqId (-32000) "Session not initialized. Call ui/init first.")
+        Just sess -> case bsCurrentEvent sess of
+          RequestAiNpc aiReq -> do
+            resp <- askAiNpc aiReq
+            sess' <- stepBridgeInput cfg sess (AiReply resp)
+            writeIORef sessRef (Just sess')
+            frame <- serializeUiFrame cfg sess'
+            return (rpcOk reqId frame)
+          _ -> do
+            frame <- serializeUiFrame cfg sess
             return (rpcOk reqId frame)
 
     "ui/ai_reply" -> do

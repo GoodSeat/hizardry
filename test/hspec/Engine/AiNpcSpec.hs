@@ -1,9 +1,11 @@
 module Engine.AiNpcSpec (spec) where
 
 import PreludeL
+import qualified Data.ByteString.Char8 as BS8
 import Data.Char (isAscii)
 import qualified Data.Map as Map
 import Data.Maybe (fromMaybe)
+import qualified Data.Set as Set
 import Test.Hspec
 
 import Data.Formula (parse')
@@ -15,6 +17,15 @@ import Data.ScenarioPack (defaultPackKey)
 import Data.World (World(..), getEventFlag, initWorld, setEventFlag)
 import qualified Data.Characters as Chara
 import qualified Data.GameEvent as Ev
+import Engine.AiClient
+  ( AiConfig(..)
+  , defaultAiConfig
+  , extractJsonBlock
+  , formatSystemPrompt
+  , isAiEnabled
+  , normalizeAiReply
+  , parseAiConfigJson
+  )
 import Engine.GameAuto (Scenario(..), stepGame)
 import Engine.InCastle (inCastle)
 import Engine.InEvent (doEvent, paginateReply, wrapDisplayLines)
@@ -197,3 +208,44 @@ spec = describe "AI-NPC Conversation Engine (Step 1)" $ do
               Ev.anpId prof `shouldBe` "bernard"
               map Ev.aasId (Ev.anpActions prof) `shouldContain` ["give_chart_a"]
             other -> expectationFailure ("Expected Bernard AiTalk at #100105, got: " ++ show (fmap (const "other") other))
+
+  describe "Engine.AiClient pure config, prompt, and JSON response normalization" $ do
+    it "parses ai_config.json with UTF-8 BOM and enforces enabled/key rules" $ do
+      let raw = BS8.pack "\xEF\xBB\xBF{\"enabled\":true,\"provider\":\"gemini\",\"model\":\"gemini-3.5-flash-lite\",\"apiKey\":\"AQ.test\",\"fallbackModels\":[\"gemini-2.5-flash-lite\"]}"
+      case parseAiConfigJson raw of
+        Left err -> expectationFailure err
+        Right cfg -> do
+          acProvider cfg `shouldBe` "gemini"
+          acModel cfg `shouldBe` "gemini-3.5-flash-lite"
+          acFallbackModels cfg `shouldBe` ["gemini-2.5-flash-lite"]
+          isAiEnabled cfg "AQ.test" `shouldBe` True
+          isAiEnabled (cfg { acEnabled = Just False }) "AQ.test" `shouldBe` False
+          isAiEnabled defaultAiConfig "" `shouldBe` False
+
+    it "extracts fenced JSON replies, enforces action whitelist, and salvages plain text" $ do
+      let fenced = "```json\n{\"reply\":\"ほう、冒険者か。\",\"action\":\"give_chart_a\",\"memoryNote\":\"初対面\",\"endConversation\":false}\n```"
+          r1 = normalizeAiReply fenced (Set.singleton "give_chart_a")
+      aipReply r1 `shouldBe` "ほう、冒険者か。"
+      aipAction r1 `shouldBe` Just "give_chart_a"
+      aipMemoryNote r1 `shouldBe` "初対面"
+      aipEndConversation r1 `shouldBe` False
+      aipFallback r1 `shouldBe` False
+
+      let bogus = "{\"reply\":\"だめじゃ\",\"action\":\"hack_item\",\"endConversation\":true}"
+          r2 = normalizeAiReply bogus (Set.singleton "give_chart_a")
+      aipAction r2 `shouldBe` Nothing
+      aipEndConversation r2 `shouldBe` True
+
+      let plain = normalizeAiReply "普通のテキスト応答じゃ。" Set.empty
+      aipReply plain `shouldBe` "普通のテキスト応答じゃ。"
+      aipFallback plain `shouldBe` False
+
+    it "builds localized system prompts including endConversation guard instruction" $ do
+      let req = AiNpcRequest "b" "ベルナール" "老地図師" "B1F" "B7Fは秘密" ["門は開いている"] "初対面" [] [("give_chart_a", "渡す")] "JPN" "こんにちは" Nothing
+          pJp = formatSystemPrompt req
+          pEn = formatSystemPrompt (req { airLanguage = "ENG", airNpcName = "Bernard" })
+      pJp `shouldContain` "endConversation"
+      pJp `shouldContain` "門は開いている"
+      pJp `shouldContain` "give_chart_a"
+      pEn `shouldContain` "You are roleplaying as \"Bernard\""
+      extractJsonBlock "prefix {\"reply\":\"hi\"} suffix" `shouldBe` "{\"reply\":\"hi\"}"
