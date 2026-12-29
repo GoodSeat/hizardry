@@ -115,20 +115,37 @@ spec = describe "AI-NPC Conversation Engine (Step 1)" $ do
             _ -> expectationFailure "Expected RequestAiNpc"
 
           -- Step 3: bogus/unwhitelisted action is safely ignored (flag remains 0)
+          -- Also verifies character-by-character typewriter (-12ms WaitClock) & instant key-skip!
           let bogusResp = AiNpcResponse "ふむ、それはできぬな。" (Just "hack_give_999_gold") "" True False
-              (evMsgBogus, w3b, nxt3b) = stepGame s w2 (nxt2 (AiReply bogusResp))
+              (evTw1, w3b0, nxt3b0) = stepGame s w2 (nxt2 (AiReply bogusResp))
+          case evTw1 of
+            General d -> do
+              waitTime d `shouldBe` Just (-12)
+              messageBox d `shouldBe` Just "ふ"
+            _ -> expectationFailure "Expected 1st typewriter frame"
+          let (evTw2, w3b1, nxt3b1) = stepGame s w3b0 (nxt3b0 Clock)
+          case evTw2 of
+            General d -> do
+              waitTime d `shouldBe` Just (-12)
+              messageBox d `shouldBe` Just "ふむ"
+            _ -> expectationFailure "Expected 2nd typewriter frame after Clock"
+          -- Pressing Enter skips typewriter immediately to full page (waitTime = Nothing)
+          let (evMsgBogus, w3b, nxt3b) = stepGame s w3b1 (nxt3b1 (Key "\n"))
           case evMsgBogus of
-            General d -> fromMaybe "" (messageBox d) `shouldContain` "ふむ"
-            _         -> expectationFailure "Expected reply message"
+            General d -> do
+              waitTime d `shouldBe` Nothing
+              fromMaybe "" (messageBox d) `shouldContain` "ふむ、それはできぬな。"
+            _ -> expectationFailure "Expected full reply message after skip"
           let (_, w3bEnd, _) = stepGame s w3b (nxt3b (Key " "))
           getEventFlag 5 w3bEnd `shouldBe` 0
 
           -- Step 4: whitelisted action with endConversation=False stays in conversation loop!
           let stayResp = AiNpcResponse "ほれ、星図の欠片じゃ。" (Just "unlock_secret") "渡した" False False
-              (evMsgStay, w3s, nxt3s) = stepGame s w2 (nxt2 (AiReply stayResp))
+              (_, w3s0, nxt3s0)     = stepGame s w2 (nxt2 (AiReply stayResp))
+              (evMsgStay, w3s, nxt3s) = stepGame s w3s0 (nxt3s0 (Key " "))
           case evMsgStay of
             General d -> fromMaybe "" (messageBox d) `shouldContain` "星図の欠片"
-            _         -> expectationFailure "Expected reply message"
+            _         -> expectationFailure "Expected full reply message after skip"
           let (evNextPrompt, w4s, _) = stepGame s w3s (nxt3s (Key " "))
           getEventFlag 5 w4s `shouldBe` 1
           case evNextPrompt of
@@ -137,10 +154,11 @@ spec = describe "AI-NPC Conversation Engine (Step 1)" $ do
 
           -- Step 4b: whitelisted action with endConversation=True exits cleanly to DONE_TALK
           let validResp = AiNpcResponse "よかろう、門を開けよう。" (Just "unlock_secret") "門を開けた" True False
-              (evMsgOk, w3, nxt3) = stepGame s w2 (nxt2 (AiReply validResp))
+              (_, w30, nxt30)    = stepGame s w2 (nxt2 (AiReply validResp))
+              (evMsgOk, w3, nxt3) = stepGame s w30 (nxt30 (Key " "))
           case evMsgOk of
             General d -> fromMaybe "" (messageBox d) `shouldContain` "門を開けよう"
-            _         -> expectationFailure "Expected reply message"
+            _         -> expectationFailure "Expected full reply message after skip"
           let (evAfter, w4, _) = stepGame s w3 (nxt3 (Key " "))
           getEventFlag 5 w4 `shouldBe` 1
           case evAfter of
@@ -184,7 +202,8 @@ spec = describe "AI-NPC Conversation Engine (Step 1)" $ do
               inps =
                 [ Key "頼む"
                 , AiReply (AiNpcResponse "承知した。" (Just "unlock_secret") "" True False)
-                , Key " "
+                , Key " " -- skip typewriter
+                , Key " " -- dismiss completed page
                 ]
               (_, wRep1, gmRep1) = replayInputsPure s w0 gm0 inps
               (_, wRep2, gmRep2) = replayInputsPure s w0 gm0 inps
@@ -221,8 +240,9 @@ spec = describe "AI-NPC Conversation Engine (Step 1)" $ do
               (_, w1, nxt1) = stepGame s w0 gm0
               (_, w2, nxt2) = stepGame s w1 (nxt1 (Key "合言葉だ"))
               resp = AiNpcResponse "門を開いたぞ。" (Just "open_and_leave") "" False False
-              (_, w3, nxt3) = stepGame s w2 (nxt2 (AiReply resp))
-              (evAfter, w4, _) = stepGame s w3 (nxt3 (Key " "))
+              (_, w30, nxt30)  = stepGame s w2 (nxt2 (AiReply resp))
+              (_, w3, nxt3)    = stepGame s w30 (nxt30 (Key " ")) -- skip typewriter
+              (evAfter, w4, _) = stepGame s w3 (nxt3 (Key " "))   -- dismiss page -> execute Escape
           getEventFlag 1 w4 `shouldBe` 2
           case evAfter of
             General d -> messageBox d `shouldBe` Just "ESCAPED_TO_DUNGEON"
@@ -303,11 +323,19 @@ spec = describe "AI-NPC Conversation Engine (Step 1)" $ do
               airPlayerText req `shouldNotContain` "？"
             _ -> expectationFailure "Expected RequestAiNpc for identified item"
 
-          -- Reply updates npcMemories and proceeds to DONE_ITEM
-          let (evMsg1, w4, nxt4) = stepGame s w3 (nxt3 (AiReply (AiNpcResponse "ほう、見事な品じゃな。" Nothing "アイテムを見た" False False)))
+          -- Reply streams via typewriter (-12ms), skips on Space, updates npcMemories and proceeds to DONE_ITEM
+          let (evTwItem, w40, nxt40) = stepGame s w3 (nxt3 (AiReply (AiNpcResponse "ほう、見事な品じゃな。" Nothing "アイテムを見た" False False)))
+          case evTwItem of
+            General d -> do
+              waitTime d `shouldBe` Just (-12)
+              messageBox d `shouldBe` Just "ほ"
+            _ -> expectationFailure "Expected typewriter start for AI item reaction"
+          let (evMsg1, w4, nxt4) = stepGame s w40 (nxt40 (Key " "))
           case evMsg1 of
-            General d -> fromMaybe "" (messageBox d) `shouldContain` "見事な品"
-            _         -> expectationFailure "Expected AI item reaction message"
+            General d -> do
+              waitTime d `shouldBe` Nothing
+              fromMaybe "" (messageBox d) `shouldContain` "見事な品"
+            _ -> expectationFailure "Expected full AI item reaction message after skip"
           let (evDone, w5, _) = stepGame s w4 (nxt4 (Key " "))
           case evDone of
             General d -> messageBox d `shouldBe` Just "DONE_ITEM"
@@ -352,8 +380,9 @@ spec = describe "AI-NPC Conversation Engine (Step 1)" $ do
               airActions reqF `shouldBe` []
               airPlayerText reqF `shouldContain` "斬りかかってきた"
             _ -> expectationFailure "Expected RequestAiNpc for fight reaction"
-          let (_, w2, nxt2) = stepGame s w1 (nxt1 (AiReply (AiNpcResponse "な、何をするんじゃ！" (Just "unlock_secret") "剣を向けられた" False False)))
-              (_, w3, _)    = stepGame s w2 (nxt2 (Key " "))
+          let (_, w20, nxt20) = stepGame s w1 (nxt1 (AiReply (AiNpcResponse "な、何をするんじゃ！" (Just "unlock_secret") "剣を向けられた" False False)))
+              (_, w2, nxt2)   = stepGame s w20 (nxt20 (Key " ")) -- skip typewriter
+              (_, w3, _)      = stepGame s w2 (nxt2 (Key " "))   -- dismiss page
           -- Even if LLM tried to emit unlock_secret, AiReact ignores actions -> flag stays 0!
           getEventFlag 5 w3 `shouldBe` 0
           -- Subsequent AiTalk sees the remembered fight reaction!
@@ -456,8 +485,9 @@ spec = describe "AI-NPC Conversation Engine (Step 1)" $ do
           let (_, w1, nxt1) = stepGame s w0 gm0
               (_, w2, nxt2) = stepGame s w1 (nxt1 (Key "こんにちは"))
               resp1 = AiNpcResponse "ほう、若い冒険者じゃな。" Nothing "若い冒険者と初対面" False False
-              (_, w3, nxt3) = stepGame s w2 (nxt2 (AiReply resp1))
-              (_, w4, nxt4) = stepGame s w3 (nxt3 (Key " ")) -- advance reply message back to AiTalk prompt
+              (_, w30, nxt30) = stepGame s w2 (nxt2 (AiReply resp1))
+              (_, w3, nxt3)   = stepGame s w30 (nxt30 (Key " ")) -- skip typewriter
+              (_, w4, nxt4)   = stepGame s w3 (nxt3 (Key " "))   -- advance reply message back to AiTalk prompt
           -- Turn 2: RequestAiNpc must carry turn 1 in airRecentTurns and airMemorySummary!
           let (evReq2, _, _) = stepGame s w4 (nxt4 (Key "さっきの話の続きだが"))
           case evReq2 of

@@ -602,12 +602,13 @@ talk msg t picInf next = talkSelect msg t picInf (\ev -> events [ev] next)
 
 -- | negative time means enable skip.
 talkSelect :: String -> Int -> Maybe PictureInf -> (Event -> GameMachine) -> GameMachine
+talkSelect []  _ picInf lastStep = lastStep $ messagePic "" picInf
 talkSelect msg t picInf lastStep = ac msgs
   where
     msgs = tail $ reverse $ reverse <$> foldr (\c acc -> (c:head acc):acc) [[]] (reverse msg)
     lstep = lastStep $ messagePic msg picInf
     ac ms = let nstep = if length ms <= 1 then lstep else ac (tail ms);
-                cs = [(Key "\ESC", lstep), (Key " ", lstep), (Clock, nstep)] ++ [(Key [s], lstep) | s <- ['a'..'z']]
+                cs = [(Key "\ESC", lstep), (Key " ", lstep), (Key "\n", lstep), (Clock, nstep)] ++ [(Key [s], lstep) | s <- ['a'..'z']]
             in select (messageTime t (head ms) picInf) cs
 
 

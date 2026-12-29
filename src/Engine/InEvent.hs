@@ -428,7 +428,6 @@ doEventInnerCtx isHidden mShownItem cidRep edef whenFinish whenEscape whenEnd sp
               | otherwise = GameAuto $ do
                   modify (recordNpcMemory (Ev.anpId prof) playerTxt (aipReply resp) (aipMemoryNote resp))
                   let pages = paginateReply 52 4 (aipReply resp)
-                      msgEvents = [ messagePic pg (Ev.anpPic prof) | pg <- pages ]
                       afterDialogue = if aipEndConversation resp
                                         then exitToReturn
                                         else doEvent' (Ev.AiTalk prof fallbackEv) next
@@ -445,7 +444,7 @@ doEventInnerCtx isHidden mShownItem cidRep edef whenFinish whenEscape whenEnd sp
                   let afterPages = case mValidAction of
                         Nothing  -> afterDialogue
                         Just evA -> doEventInnerCtx False mShownItem cidRep evA (const afterDialogue) whenEscape (const afterDialogue) spelling toBattle dismissBattle
-                  run $ if null msgEvents then afterPages else events msgEvents afterPages
+                  run $ talkPages (-12) (Ev.anpPic prof) pages afterPages
             handleAiReply _ _ = doEvent' fallbackEv next
         return (ask promptTxt (Ev.anpPic prof), onPlayerInput)
 
@@ -485,10 +484,9 @@ doEventInnerCtx isHidden mShownItem cidRep edef whenFinish whenEscape whenEnd sp
                   | aipFallback resp || all isSpace (aipReply resp) = doEvent' fallbackEv next
                   | otherwise = GameAuto $ do
                       modify (recordNpcMemory (Ev.anpId prof) sitTxt (aipReply resp) (aipMemoryNote resp))
-                      let pages     = paginateReply 52 4 (aipReply resp)
-                          msgEvents = [ messagePic pg (Ev.anpPic prof) | pg <- pages ]
-                          cont      = next False
-                      run $ if null msgEvents then cont else events msgEvents cont
+                      let pages = paginateReply 52 4 (aipReply resp)
+                          cont  = next False
+                      run $ talkPages (-12) (Ev.anpPic prof) pages cont
                 handleReact _ = doEvent' fallbackEv next
             return (RequestAiNpc req, handleReact)
           _ -> run (doEvent' fallbackEv next)
@@ -741,6 +739,14 @@ wrapDisplayLines maxCols txt
           in if cw > remW
                then ([], c:cs)
                else let (t, r) = takeWidth (remW - cw) cs in (c:t, r)
+
+-- | Render paginated AI dialogue pages character-by-character using 'talk'
+--   (negative @dt@ enables instant key-skip, matching classic 'Ev.MessageT').
+talkPages :: Int -> Maybe PictureInf -> [String] -> GameMachine -> GameMachine
+talkPages _  _   []        cont = cont
+talkPages dt pic (pg:rest) cont
+  | null pg   = talkPages dt pic rest cont
+  | otherwise = talk pg dt pic (talkPages dt pic rest cont)
 
 -- | Split wrapped lines into pages of at most @maxLinesPerPage@ lines each.
 paginateReply :: Int -> Int -> String -> [String]

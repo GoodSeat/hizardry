@@ -784,12 +784,13 @@
     const needConfirm = !isPhrase && opts.length === 0 && !showNav && itype.kind === "single_key";
     elConfirmBar.classList.toggle("hidden", !needConfirm);
 
-    // Maze event/message attention cue:
+    // Maze event/message & Camping attention cue:
     // - Dim ONLY the dungeon background layer (veil z-index: 5, leaving NPC/Enemy sprites at z-index: 8 full brightness!)
-    // - Highlight & flash the right-hand Message Box border cleanly (no flickering header text badge)
+    // - Highlight & flash the right-hand Message Box border cleanly during maze events (no flickering header text badge)
     const mazeEventActive = (pName === "InMaze") && ev.type !== "ShowMap" && Boolean(disp.messageBox || isPhrase || opts.length > 0);
+    const campActive = (pName === "Camping");
     if (elMazeFocusVeil) {
-      elMazeFocusVeil.classList.toggle("active", mazeEventActive);
+      elMazeFocusVeil.classList.toggle("active", mazeEventActive || campActive);
     }
     if (elMessageBox) {
       if (mazeEventActive) {
