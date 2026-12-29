@@ -43,6 +43,7 @@ import Engine.InEdgeOfTown (inEdgeOfTown)
 import Engine.InMaze (encountEnemy, enterWithoutEncount)
 import MCP.Json
 import MCP.LiveLog
+import MCP.Resources (mcpInstructions, readResourceContent, resourceDefinitions)
 import MCP.Serialize
 import MCP.Session
 import MCP.ToolDefs (toolDefinitions)
@@ -118,16 +119,38 @@ handleRpc stRef req = do
           res = JObj
             [ "protocolVersion" .= JStr clientVer
             , "capabilities" .= JObj
-                [ "tools" .= JObj [] ]
+                [ "tools"     .= JObj []
+                , "resources" .= JObj []
+                ]
             , "serverInfo" .= JObj
                 [ "name"    .= JStr (cfgServerName cfg)
                 , "version" .= JStr (cfgServerVer cfg)
                 ]
+            , "instructions" .= JStr mcpInstructions
             ]
       return (Just (rpcResult reqId res))
 
     (Just "ping", Just reqId) ->
       return (Just (rpcResult reqId (JObj [])))
+
+    (Just "resources/list", Just reqId) ->
+      return (Just (rpcResult reqId (JObj ["resources" .= resourceDefinitions])))
+
+    (Just "resources/read", Just reqId) ->
+      case jLookupStr "uri" params of
+        Nothing -> return (Just (rpcError reqId (-32602) "Missing required parameter: uri"))
+        Just uri -> case readResourceContent uri of
+          Nothing -> return (Just (rpcError reqId (-32002) ("Resource not found: " ++ uri)))
+          Just (mime, txt) ->
+            return (Just (rpcResult reqId (JObj
+              [ "contents" .= JArr
+                  [ JObj
+                      [ "uri"      .= JStr uri
+                      , "mimeType" .= JStr mime
+                      , "text"     .= JStr txt
+                      ]
+                  ]
+              ])))
 
     (Just "tools/list", Just reqId) ->
       return (Just (rpcResult reqId (JObj ["tools" .= toolDefinitions])))
@@ -168,6 +191,20 @@ parseDir s = case map toUpper s of
 
 dispatchTool :: IORef ServerState -> String -> JValue -> IO JValue
 dispatchTool stRef name args = case name of
+  "get_authoring_guide" ->
+    let topic = map toLower (fromMaybe "all" (jLookupStr "topic" args))
+        pick uri = maybe "" snd (readResourceContent uri)
+        body = case topic of
+          "dungeon"        -> pick "hizardry://docs/dungeon-design"
+          "dungeon-design" -> pick "hizardry://docs/dungeon-design"
+          "spec"           -> pick "hizardry://docs/scenario-spec"
+          "scenario-spec"  -> pick "hizardry://docs/scenario-spec"
+          _                -> pick "hizardry://docs/dungeon-design" ++ "\n---\n\n" ++ pick "hizardry://docs/scenario-spec"
+    in return $ toolOk $ JObj
+         [ "topic" .= JStr topic
+         , "guide" .= JStr body
+         ]
+
   "list_scenarios" -> do
     st <- readIORef stRef
     scDirExists <- doesDirectoryExist "scenarios"

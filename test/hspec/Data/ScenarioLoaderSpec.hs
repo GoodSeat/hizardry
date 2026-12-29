@@ -34,6 +34,7 @@ import Data.SpellAliases (loadSpellAliasesFromDir, parseSpellAliasText, scenario
 import Engine.GameAuto
 import Engine.InCastle (inCastle)
 import Engine.Utils (resolveSpellByNameWithPrefix, spellByName)
+import MCP.Resources (mcpInstructions, readResourceContent, resourceDefinitions)
 
 spec :: Spec
 spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
@@ -601,3 +602,19 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
           mfsRoomBattleCount mfs0 `shouldBe` 3
           mfsValidRoomBattles mfs0 `shouldBe` 2
           mfsRoomGroupCount mfs0 `shouldBe` 1
+
+    it "exposes MCP authoring resources (dungeon-design & scenario-spec) and initialize instructions" $ do
+      mcpInstructions `shouldContain` "hizardry://docs/dungeon-design"
+      mcpInstructions `shouldContain` "validate_scenario"
+      case readResourceContent "hizardry://docs/dungeon-design" of
+        Just ("text/markdown", body) -> do
+          body `shouldContain` "roomBattles"
+          body `shouldContain` "B /= Passage"
+        other -> expectationFailure ("Unexpected dungeon-design resource: " ++ show other)
+      case readResourceContent "hizardry://docs/scenario-spec" of
+        Just ("text/markdown", body) -> do
+          body `shouldContain` "luk"
+          body `shouldContain` "townNames"
+        other -> expectationFailure ("Unexpected scenario-spec resource: " ++ show other)
+      readResourceContent "hizardry://docs/nonexistent" `shouldBe` Nothing
+      show resourceDefinitions `shouldContain` "hizardry://docs/dungeon-design"

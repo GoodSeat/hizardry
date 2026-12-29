@@ -25,12 +25,17 @@ toolDef name desc props req = JObj
 
 toolDefinitions :: JValue
 toolDefinitions = JArr
-  [ toolDef "list_scenarios"
+  [ toolDef "get_authoring_guide"
+      "Read the built-in Hizardry scenario authoring & Wizardry dungeon/room-battle (玄室) design guide (same content as MCP resources hizardry://docs/*)."
+      [ prop "topic" "string" "Optional guide topic: 'dungeon-design', 'scenario-spec', or 'all' (default)."
+      ]
+      []
+  , toolDef "list_scenarios"
       "List available scenarios (plain directories and encrypted .hizpack archives under scenarios/, defaulting to scenarios/echoes_of_the_endless)."
       []
       []
   , toolDef "validate_scenario"
-      "Load and validate an external scenario pack (plain directory or .hizpack) from disk, reporting any parse errors or broken ID references."
+      "Load and validate an external scenario pack (plain directory or .hizpack) from disk, reporting parse errors, broken ID/formula references, unreachable roomBattles, and per-floor door/room summaries."
       [ prop "path" "string" "Path to scenario directory (e.g. 'scenarios/my_dungeon') or .hizpack file."
       , prop "key"  "string" "Optional encryption key for custom-keyed .hizpack files."
       ]
