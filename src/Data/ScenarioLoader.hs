@@ -41,6 +41,7 @@ import Data.World
 import Data.Manifest
 import Data.SaveData (SaveContext(..), decodeCharacterJson)
 import Data.ScenarioPack
+import Data.SpellAliases (defaultSpellAliasDir, loadSpellAliasesFromDir)
 import Engine.GameAuto
 import Engine.Utils (evFlag, switchL)
 
@@ -109,7 +110,14 @@ loadScenarioFromPath homeMachine packKey path = do
   stRes <- openScenarioStore packKey path
   case stRes of
     Left  err   -> return (Left err)
-    Right store -> loadScenarioFromStore homeMachine store
+    Right store -> do
+      res <- loadScenarioFromStore homeMachine store
+      case res of
+        Left  err -> return (Left err)
+        Right ls  -> do
+          let s0 = loadedScenario ls
+          aliases <- loadSpellAliasesFromDir defaultSpellAliasDir (scenarioName s0) (Just path)
+          return $ Right ls { loadedScenario = s0 { spellAliases = aliases } }
 
 loadScenarioFromStore :: GameMachine -> PackStore -> IO (Either String LoadedScenario)
 loadScenarioFromStore homeMachine store = do

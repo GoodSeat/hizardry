@@ -10,7 +10,7 @@ import qualified Data.ByteString.Lazy as LBS
 import qualified Data.Map as Map
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
-import System.Directory (doesFileExist, removeFile)
+import System.Directory (createDirectoryIfMissing, doesDirectoryExist, doesFileExist, removeDirectoryRecursive, removeFile)
 import Test.Hspec
 
 import Data.Maybe (fromMaybe)
@@ -30,8 +30,10 @@ import Data.SaveSlot (ScenarioEntry(..), discoverScenarios)
 import Data.ScenarioExporter (encodePrettyJson)
 import Data.ScenarioPack
 import Data.ScenarioLoader
+import Data.SpellAliases (loadSpellAliasesFromDir, parseSpellAliasText, scenarioDirStem)
 import Engine.GameAuto
 import Engine.InCastle (inCastle)
+import Engine.Utils (resolveSpellByNameWithPrefix, spellByName)
 
 spec :: Spec
 spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
@@ -479,3 +481,60 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
       T.unpack txt `shouldContain` "忘却の星鐘"
       T.unpack txt `shouldContain` "[0, 1, 0, 0]"
       Aeson.decode encoded `shouldBe` Just val
+
+  describe "Spell input alias table (Data.SpellAliases)" $ do
+    it "parses Option B format (official = alias1, alias2) with BOM, comments, empty templates, and kana normalization" $ do
+      let txt = "\xFEFF# comment\r\n// slash comment\r\n"
+             ++ "heal = h, ヒール、かいふく\r\n"
+             ++ "fire = f, ファイア\n"
+             ++ "sleep = \n"
+             ++ "malformed_line_without_equals\n"
+          m = parseSpellAliasText txt
+      Map.lookup "h" m `shouldBe` Just "heal"
+      Map.lookup "ひーる" m `shouldBe` Just "heal"
+      Map.lookup "かいふく" m `shouldBe` Just "heal"
+      Map.lookup "f" m `shouldBe` Just "fire"
+      Map.lookup "ふぁいあ" m `shouldBe` Just "fire"
+      Map.size m `shouldBe` 5
+      scenarioDirStem "scenarios/my_dungeon.hizpack" `shouldBe` "my_dungeon"
+      scenarioDirStem "scenarios/mini_crypt/" `shouldBe` "mini_crypt"
+
+    it "loads global aliases and overrides them with scenario-specific subfolder aliases" $ do
+      let tmpRoot = "spell_aliases.spec.tmp"
+      ex0 <- doesDirectoryExist tmpRoot
+      if ex0 then removeDirectoryRecursive tmpRoot else return ()
+      createDirectoryIfMissing True (tmpRoot ++ "/mini_crypt")
+      BS.writeFile (tmpRoot ++ "/global.txt") $ TE.encodeUtf8 $ T.pack $
+        "heal = alt_h, shared_key\nfire = alt_f\n"
+      BS.writeFile (tmpRoot ++ "/mini_crypt/override.txt") $ TE.encodeUtf8 $ T.pack $
+        "spark = shared_key, ｓｐ\n"
+      m <- loadSpellAliasesFromDir tmpRoot "MiniCrypt" (Just "scenarios/mini_crypt")
+      removeDirectoryRecursive tmpRoot
+      Map.lookup "alt_h" m `shouldBe` Just "heal"
+      Map.lookup "alt_f" m `shouldBe` Just "fire"
+      Map.lookup "shared_key" m `shouldBe` Just "spark"
+
+    it "resolves spells via official name first, then alias, including CursorMenu alphabetic prefix jump" $ do
+      res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/mini_crypt"
+      case res of
+        Left err -> expectationFailure err
+        Right ls -> do
+          let s0 = loadedScenario ls
+              -- Official spell #111 in mini_crypt is "DIOS" (or whatever spell 111 is); add a synthetic "heal" spell
+              healDef = Spell.Define "heal" Spell.P 1 [] Spell.AllySingle (Spell.Cure (parse' "1d8") []) [Spell.InBattle, Spell.InCamp] (EnJp "Heal" "回復")
+              aliases = parseSpellAliasText "heal = remedy, れめでぃ, h\n"
+              s1 = s0
+                { Engine.GameAuto.spells = Map.insert (SpellID 999) healDef (Engine.GameAuto.spells s0)
+                , spellAliases           = aliases
+                }
+              w0 = initWorld (loadedInitWorld ls) 1 False
+          -- Direct official name
+          fmap Spell.name <$> fst (runGameState s1 w0 (spellByName "heal")) `shouldBe` Right (Just "heal")
+          -- Case-insensitive English alias
+          fmap Spell.name <$> fst (runGameState s1 w0 (spellByName "REMEDY")) `shouldBe` Right (Just "heal")
+          -- Katakana input matches hiragana-normalized alias
+          fmap Spell.name <$> fst (runGameState s1 w0 (spellByName "レメディ")) `shouldBe` Right (Just "heal")
+          -- CursorMenu alphabetic jump: press 'r' then type "emedy" -> resolves "remedy" -> "heal"
+          fmap Spell.name <$> fst (runGameState s1 w0 (resolveSpellByNameWithPrefix "r" "emedy")) `shouldBe` Right (Just "heal")
+          -- Unknown alias returns Nothing
+          fmap Spell.name <$> fst (runGameState s1 w0 (spellByName "no_such_spell")) `shouldBe` Right Nothing

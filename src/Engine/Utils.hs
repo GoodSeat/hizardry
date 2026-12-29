@@ -172,11 +172,21 @@ spellByID n = do
 spellByName :: String -> GameState (Maybe Spell.Define)
 spellByName n = do
     ss <- asks spells
-    case Spell.findID ss n of
-      Just sid -> return (Just (ss ! sid))
-      Nothing  ->
+    case findOfficial ss n of
+      Just def -> return (Just def)
+      Nothing  -> do
+        aliases <- asks spellAliases
         let cands = addHiragana n
-        in return $ find (\d -> map toLower (Spell.name d) `elem` cands) (elems ss)
+        case catMaybes [ Data.Map.lookup cand aliases | cand <- cands ] of
+          (canonical:_) -> return (findOfficial ss canonical)
+          []            -> return Nothing
+  where
+    findOfficial ss nameStr =
+      case Spell.findID ss nameStr of
+        Just sid -> Just (ss ! sid)
+        Nothing  ->
+          let cands = addHiragana nameStr
+          in find (\d -> map toLower (Spell.name d) `elem` cands) (elems ss)
 
 itemByID :: ItemID -> GameState Item.Define
 itemByID id = asks $ flip (!) id . items

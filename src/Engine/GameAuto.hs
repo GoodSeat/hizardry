@@ -128,6 +128,7 @@ data Scenario = Scenario {
     , mazeEvents          :: !GameEvent.DB
     , enemies             :: !Enemy.DB
     , spells              :: !Spell.DB
+    , spellAliases        :: !(Map.Map String String) -- ^ normalized input alias -> official spell name
     , items               :: !Item.DB
     , scenarioFormulas    :: !ScenarioFormulas
     , encKey              :: !String
@@ -186,6 +187,7 @@ initScenario i home = Scenario {
     , mazeEvents                = initMazeEvents          i
     , enemies                   = initEnemies             i
     , Engine.GameAuto.spells    = initSpells              i
+    , spellAliases              = Map.empty
     , Engine.GameAuto.items     = initItems               i
     , scenarioFormulas          = initScenarioFormulas    i
     , encKey                    = initEncKey              i
