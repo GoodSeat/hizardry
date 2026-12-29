@@ -1170,6 +1170,9 @@
           statusText = errText;
           statusCls = "status-bad";
         }
+        const lvUpHtml = c.canLevelUp
+          ? `<span class="party-lvup-mark active" title="宿屋でレベルアップ可能 (Ready to level up)">@</span>`
+          : `<span class="party-lvup-mark" aria-hidden="true"></span>`;
         row.innerHTML = `
           <span class="col-num">${i + 1}</span>
           <span class="col-name">${escapeHtml(c.name)}</span>
@@ -1180,7 +1183,7 @@
             <span class="hp-nums">${c.hp}/${c.maxhp}</span>
             <span class="hp-bar-track hp-bar-inline"><span class="hp-bar-fill" style="width:${ratio}%;background:${hpCol};"></span></span>
           </span>
-          <span class="col-status ${statusCls}">${escapeHtml(statusText)}</span>
+          <span class="col-status ${statusCls}"><span class="status-label">${escapeHtml(statusText)}</span>${lvUpHtml}</span>
         `;
         // Clicking a party row sends numeric key "1".."6" when selecting a character!
         row.addEventListener("click", () => {

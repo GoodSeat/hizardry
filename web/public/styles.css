@@ -1200,6 +1200,10 @@ html, body {
   gap: 2px;
 }
 
+.party-table-hdr .col-hp {
+  text-align: right;
+}
+
 .hp-nums {
   text-align: right;
   font-size: 11px;
@@ -1227,11 +1231,45 @@ html, body {
 }
 
 .col-status {
-  text-align: right;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
   font-size: 11px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.status-label {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.party-table-hdr .col-status {
+  padding-right: 20px;
+}
+
+.party-lvup-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 16px;
+  height: 15px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 11px;
+  line-height: 1;
+  border-radius: 3px;
+  border: 1px solid transparent;
+  color: transparent;
+  background: transparent;
+}
+
+.party-lvup-mark.active {
+  color: var(--gold-bright);
+  background: rgba(230, 194, 120, 0.22);
+  border-color: rgba(230, 194, 120, 0.7);
 }
 
 .status-ok  { color: var(--hp-good); }
