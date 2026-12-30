@@ -1,9 +1,13 @@
 import type {
   ConflictErrorData,
+  DbCategory,
+  DbCategoryData,
   EditableMaze,
   EditableScenarioInfo,
+  FormulaEvalResult,
   HistoryEntry,
   MazePatchPayload,
+  ScenarioAssetsCatalog,
   ScenarioChangedEvent,
   ScenarioOverview,
   ValidationResult
@@ -69,6 +73,39 @@ export interface RollbackResult {
   validation: ValidationResult;
 }
 
+export interface DbUpsertResult {
+  ok: boolean;
+  category: DbCategory;
+  file: string;
+  id: number | string;
+  created: boolean;
+  prevRevision: string;
+  revision: string;
+  scenarioRevision: string;
+  historyId: string;
+  validation: ValidationResult;
+}
+
+export interface DbDeleteResult {
+  ok: boolean;
+  category: DbCategory;
+  file: string;
+  deletedId: number | string;
+  prevRevision: string;
+  revision: string;
+  scenarioRevision: string;
+  historyId: string;
+  validation: ValidationResult;
+}
+
+export interface AssetUploadResult {
+  ok: boolean;
+  kind: string;
+  relPath: string;
+  url: string;
+  sizeBytes: number;
+}
+
 /**
  * Transport-agnostic backend interface so the same React Studio UI works over
  * web/server.js (HTTP + WS) today and Tauri IPC + native file watcher later.
@@ -114,6 +151,32 @@ export interface EditorBackend {
   rollback(scenarioPath: string, historyId: string, actor?: string): Promise<RollbackResult>;
   validate(scenarioPath: string): Promise<ValidationResult>;
   pack(scenarioPath: string, outputPath: string, key?: string): Promise<{ ok: boolean; packedFiles: number; outputPath: string }>;
+  getDb(scenarioPath: string, category: DbCategory): Promise<DbCategoryData>;
+  upsertDb(params: {
+    scenarioPath: string;
+    category: DbCategory;
+    entity: Record<string, unknown>;
+    expectedRevision?: string;
+    actor?: string;
+    summary?: string;
+  }): Promise<DbUpsertResult>;
+  deleteDb(params: {
+    scenarioPath: string;
+    category: DbCategory;
+    id: number | string;
+    expectedRevision?: string;
+    actor?: string;
+    summary?: string;
+  }): Promise<DbDeleteResult>;
+  evalFormula(expr: string, vars?: Record<string, number>): Promise<FormulaEvalResult>;
+  listAssets(scenarioPath: string): Promise<ScenarioAssetsCatalog>;
+  uploadAsset(params: {
+    scenarioPath: string;
+    kind: "picture" | "texture" | "audio";
+    fileName: string;
+    dataBase64: string;
+    theme?: string;
+  }): Promise<AssetUploadResult>;
   watchScenario(
     scenarioPath: string,
     onChange: (ev: ScenarioChangedEvent) => void,
@@ -228,6 +291,56 @@ class WebEditorClient implements EditorBackend {
     const params: Record<string, unknown> = { scenarioPath, outputPath };
     if (key) params.key = key;
     return this.rpc("editor/pack", params);
+  }
+
+  getDb(scenarioPath: string, category: DbCategory): Promise<DbCategoryData> {
+    return this.rpc<DbCategoryData>("editor/get_db", { scenarioPath, category });
+  }
+
+  upsertDb(params: {
+    scenarioPath: string;
+    category: DbCategory;
+    entity: Record<string, unknown>;
+    expectedRevision?: string;
+    actor?: string;
+    summary?: string;
+  }): Promise<DbUpsertResult> {
+    return this.rpc<DbUpsertResult>("editor/upsert_db", {
+      actor: "human",
+      ...params
+    });
+  }
+
+  deleteDb(params: {
+    scenarioPath: string;
+    category: DbCategory;
+    id: number | string;
+    expectedRevision?: string;
+    actor?: string;
+    summary?: string;
+  }): Promise<DbDeleteResult> {
+    return this.rpc<DbDeleteResult>("editor/delete_db", {
+      actor: "human",
+      ...params
+    });
+  }
+
+  evalFormula(expr: string, vars: Record<string, number> = {}): Promise<FormulaEvalResult> {
+    return this.rpc<FormulaEvalResult>("editor/eval_formula", { expr, vars });
+  }
+
+  listAssets(scenarioPath: string): Promise<ScenarioAssetsCatalog> {
+    return this.rpc<ScenarioAssetsCatalog>("editor/list_assets", { scenarioPath });
+  }
+
+  uploadAsset(params: {
+    scenarioPath: string;
+    kind: "picture" | "texture" | "audio";
+    fileName: string;
+    dataBase64: string;
+    theme?: string;
+  }): Promise<AssetUploadResult> {
+    return this.rpc<AssetUploadResult>("editor/upload_asset", params);
   }
 
   watchScenario(

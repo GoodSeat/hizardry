@@ -2,12 +2,15 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { editorClient, EditorRpcError } from "./api/editorClient";
 import type {
   ConflictErrorData,
+  DbCategory,
+  DbCategoryData,
   Direction,
   EditableMaze,
   EditableScenarioInfo,
   Face,
   MazePatchPayload,
   Notice,
+  ScenarioAssetsCatalog,
   ScenarioChangedEvent,
   ScenarioOverview
 } from "./types";
@@ -19,11 +22,25 @@ import {
 import { MazePreviewPane } from "./components/MazePreviewPane";
 import { JsonFileEditor } from "./components/JsonFileEditor";
 import { HistorySidebar } from "./components/HistorySidebar";
+import { DatabaseEditorPane, type DbReferenceBundle } from "./components/DatabaseEditorPane";
+import { AssetManagerPane } from "./components/AssetManagerPane";
+import { ScenarioMetaEditor } from "./components/ScenarioMetaEditor";
 import { stepCamera, turnDir } from "./utils/mazeViewBuilder";
 
 type CenterView =
   | { kind: "maze"; file: string }
+  | { kind: "db"; category: DbCategory; file: string }
+  | { kind: "meta"; file: "scenario.json" }
+  | { kind: "assets" }
   | { kind: "json"; file: string };
+
+const DB_NAV_ITEMS: Array<{ category: DbCategory; file: string; label: string; icon: string }> = [
+  { category: "enemies", file: "enemies.json", label: "敵モンスター", icon: "👾" },
+  { category: "items", file: "items.json", label: "アイテム・装備", icon: "⚔" },
+  { category: "spells", file: "spells.json", label: "呪文", icon: "✦" },
+  { category: "jobs", file: "jobs.json", label: "職業", icon: "🛡" },
+  { category: "races", file: "races.json", label: "種族", icon: "👤" }
+];
 
 const TOOL_GROUPS: Array<{
   title: string;
@@ -57,6 +74,12 @@ const TOOL_GROUPS: Array<{
   }
 ];
 
+function extractRefLabel(e: Record<string, unknown>, isSpell = false): string {
+  if (isSpell) return typeof e.name === "string" ? e.name : String(e.id ?? "");
+  const nm = e.name as Record<string, unknown> | undefined;
+  return (nm && (String(nm.jp || "") || String(nm.en || ""))) || String(e.id ?? "");
+}
+
 export default function App() {
   const [scenarios, setScenarios] = useState<EditableScenarioInfo[]>([]);
   const [activeScenarioPath, setActiveScenarioPath] = useState<string>("");
@@ -79,12 +102,16 @@ export default function App() {
   const [camY, setCamY] = useState(0);
   const [camDir, setCamDir] = useState<Direction>("N");
   const [activeFlags, setActiveFlags] = useState<Record<number, number>>({});
-
-  // Resize inputs
   const [resizeW, setResizeW] = useState(4);
   const [resizeH, setResizeH] = useState(4);
 
-  // Active JSON file state
+  // Phase 2: Database & Assets & Scenario Meta state
+  const [dbCache, setDbCache] = useState<Partial<Record<DbCategory, DbCategoryData>>>({});
+  const [assets, setAssets] = useState<ScenarioAssetsCatalog | null>(null);
+  const [metaDoc, setMetaDoc] = useState<{ revision: string; content: Record<string, unknown> } | null>(null);
+  const [formDirty, setFormDirty] = useState(false);
+
+  // Raw JSON file state
   const [jsonDoc, setJsonDoc] = useState<{ file: string; revision: string; rawText: string } | null>(null);
   const [jsonDirty, setJsonDirty] = useState(false);
 
@@ -114,11 +141,11 @@ export default function App() {
   const [floorW, setFloorW] = useState(10);
   const [floorH, setFloorH] = useState(10);
 
-  // Refs to read latest state inside WS callbacks cleanly
+  // Refs for WS callbacks
   const lastLocalRevisionRef = useRef<string | null>(null);
-  const jsonDirtyRef = useRef(false);
+  const dirtyRef = useRef(false);
   const centerViewRef = useRef<CenterView | null>(null);
-  jsonDirtyRef.current = jsonDirty;
+  dirtyRef.current = jsonDirty || formDirty;
   centerViewRef.current = centerView;
 
   const pushToast = useCallback((kind: "info" | "warn" | "error", text: string) => {
@@ -135,6 +162,32 @@ export default function App() {
     const list = await editorClient.listScenarios();
     setScenarios(list);
     return list;
+  }, []);
+
+  const refreshAssets = useCallback(async (scPath: string) => {
+    try {
+      const cat = await editorClient.listAssets(scPath);
+      setAssets(cat);
+    } catch {
+      // non-fatal
+    }
+  }, []);
+
+  const refreshAllDbRefs = useCallback(async (scPath: string) => {
+    const cats: DbCategory[] = ["enemies", "items", "spells", "jobs", "races"];
+    const results = await Promise.allSettled(cats.map((c) => editorClient.getDb(scPath, c)));
+    const next: Partial<Record<DbCategory, DbCategoryData>> = {};
+    cats.forEach((c, idx) => {
+      const r = results[idx];
+      if (r.status === "fulfilled") next[c] = r.value;
+    });
+    setDbCache(next);
+  }, []);
+
+  const refreshDbCategory = useCallback(async (scPath: string, cat: DbCategory) => {
+    const d = await editorClient.getDb(scPath, cat);
+    setDbCache((prev) => ({ ...prev, [cat]: d }));
+    return d;
   }, []);
 
   const loadMazeFile = useCallback(async (scPath: string, file: string, resetCamera = false) => {
@@ -159,12 +212,24 @@ export default function App() {
     return doc;
   }, []);
 
+  const loadMetaFile = useCallback(async (scPath: string) => {
+    const doc = await editorClient.readJson(scPath, "scenario.json");
+    if (doc.content && typeof doc.content === "object" && !Array.isArray(doc.content)) {
+      setMetaDoc({ revision: doc.revision, content: doc.content as Record<string, unknown> });
+    }
+    setFormDirty(false);
+  }, []);
+
   const loadScenario = useCallback(
     async (scPath: string, preserveSelection = false) => {
       const ov = await editorClient.getOverview(scPath);
       setOverview(ov);
       setActiveScenarioPath(scPath);
       setConflict(null);
+      setFormDirty(false);
+      setJsonDirty(false);
+      void refreshAllDbRefs(scPath);
+      void refreshAssets(scPath);
 
       if (!preserveSelection) {
         if (ov.mazes.length > 0) {
@@ -173,17 +238,16 @@ export default function App() {
           await loadMazeFile(scPath, firstMaze, true);
           setJsonDoc(null);
         } else {
-          setCenterView({ kind: "json", file: "scenario.json" });
-          await loadJsonFile(scPath, "scenario.json");
+          setCenterView({ kind: "meta", file: "scenario.json" });
+          await loadMetaFile(scPath);
           setMaze(null);
         }
       }
       return ov;
     },
-    [loadMazeFile, loadJsonFile]
+    [loadMazeFile, loadMetaFile, refreshAllDbRefs, refreshAssets]
   );
 
-  // Initial load
   useEffect(() => {
     (async () => {
       try {
@@ -203,13 +267,12 @@ export default function App() {
     })();
   }, [loadScenarioList, loadScenario, pushToast]);
 
-  // Real-Time WebSocket File Watcher (MCP / Direct Disk / Multi-Tab Sync)
+  // Real-Time WebSocket File Watcher
   useEffect(() => {
     if (!activeScenarioPath) return;
     const stop = editorClient.watchScenario(
       activeScenarioPath,
       async (ev: ScenarioChangedEvent) => {
-        // Ignore our own just-written revision echo
         if (ev.scenarioRevision && ev.scenarioRevision === lastLocalRevisionRef.current) {
           return;
         }
@@ -224,23 +287,39 @@ export default function App() {
               : ev.latestHistory?.actor || "外部プロセス";
           const changedList = ev.changedFiles.join(", ");
 
-          if (cur && ev.changedFiles.includes(cur.file)) {
-            if (cur.kind === "json" && jsonDirtyRef.current) {
+          // Refresh DB caches for any changed DB files
+          for (const item of DB_NAV_ITEMS) {
+            if (ev.changedFiles.includes(item.file)) {
+              if (cur?.kind === "db" && cur.file === item.file && dirtyRef.current) {
+                setConflict({
+                  file: item.file,
+                  message: `${actorLabel} が編集中データベース (${item.file}) を更新しました。`,
+                  expectedRevision: dbCache[item.category]?.revision || "",
+                  actualRevision: ov.files.find((f) => f.file === item.file)?.revision || ""
+                });
+                pushToast("warn", `${actorLabel} が ${item.file} を更新（未保存の編集と競合）`);
+                return;
+              }
+              await refreshDbCategory(activeScenarioPath, item.category);
+            }
+          }
+
+          if (cur && "file" in cur && ev.changedFiles.includes(cur.file)) {
+            if ((cur.kind === "json" || cur.kind === "meta") && dirtyRef.current) {
               setConflict({
                 file: cur.file,
                 message: `${actorLabel} が編集中ファイル (${cur.file}) を更新しました。`,
-                expectedRevision: jsonDoc?.revision || "",
+                expectedRevision: cur.kind === "meta" ? metaDoc?.revision || "" : jsonDoc?.revision || "",
                 actualRevision: ov.files.find((f) => f.file === cur.file)?.revision || ""
               });
               pushToast("warn", `${actorLabel} が ${cur.file} を更新（未保存の編集と競合）`);
               return;
             }
-            if (cur.kind === "maze") {
-              await loadMazeFile(activeScenarioPath, cur.file, false);
-            } else {
-              await loadJsonFile(activeScenarioPath, cur.file);
-            }
+            if (cur.kind === "maze") await loadMazeFile(activeScenarioPath, cur.file, false);
+            else if (cur.kind === "meta") await loadMetaFile(activeScenarioPath);
+            else if (cur.kind === "json") await loadJsonFile(activeScenarioPath, cur.file);
           }
+
           pushToast(
             "info",
             `${actorLabel} の変更を同期: ${changedList}${ev.latestHistory ? ` (${ev.latestHistory.summary})` : ""}`
@@ -252,9 +331,19 @@ export default function App() {
       setWsConnected
     );
     return stop;
-  }, [activeScenarioPath, loadMazeFile, loadJsonFile, pushToast, jsonDoc?.revision]);
+  }, [
+    activeScenarioPath,
+    loadMazeFile,
+    loadJsonFile,
+    loadMetaFile,
+    refreshDbCategory,
+    pushToast,
+    jsonDoc?.revision,
+    metaDoc?.revision,
+    dbCache
+  ]);
 
-  // Keyboard shortcuts for camera walk when in Maze mode
+  // Camera WASD / Arrow shortcuts in Maze mode
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (centerView?.kind !== "maze" || !maze || maze.infinite) return;
@@ -282,7 +371,33 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [centerView, maze, activeFlags, camX, camY, camDir]);
 
-  // Apply maze patch with ETag optimistic concurrency control
+  const dbRefs: DbReferenceBundle = useMemo(
+    () => ({
+      enemies: (dbCache.enemies?.entries || []).map((e) => ({
+        id: Number(e.id),
+        label: extractRefLabel(e)
+      })),
+      items: (dbCache.items?.entries || []).map((e) => ({
+        id: Number(e.id),
+        label: extractRefLabel(e)
+      })),
+      spells: (dbCache.spells?.entries || []).map((e) => ({
+        id: Number(e.id),
+        label: extractRefLabel(e, true)
+      })),
+      jobs: (dbCache.jobs?.entries || []).map((e) => ({
+        id: String(e.id),
+        label: extractRefLabel(e)
+      })),
+      races: (dbCache.races?.entries || []).map((e) => ({
+        id: String(e.id),
+        label: extractRefLabel(e)
+      }))
+    }),
+    [dbCache]
+  );
+
+  // Apply maze patch
   const applyMazePatch = useCallback(
     async (patch: MazePatchPayload, summary: string, force = false) => {
       if (!activeScenarioPath || !maze) return;
@@ -360,13 +475,133 @@ export default function App() {
       const exists = maze.roomBattles.some((r) => r.x === x && r.y === y);
       const next = exists
         ? maze.roomBattles.filter((r) => !(r.x === x && r.y === y))
-        : [...maze.roomBattles, { x, y, prob: 75, enemies: [1] }];
+        : [...maze.roomBattles, { x, y, prob: 75, enemies: [dbRefs.enemies[0]?.id ?? 1] }];
       void applyMazePatch(
         { roomBattles: next },
         exists ? `Remove roomBattle (${x},${y})` : `Add roomBattle (${x},${y})`
       );
     },
-    [maze, applyMazePatch]
+    [maze, applyMazePatch, dbRefs.enemies]
+  );
+
+  // Phase 2: Entity-level DB upsert / delete
+  const handleDbUpsert = useCallback(
+    async (category: DbCategory, entity: Record<string, unknown>, summary?: string, force = false) => {
+      if (!activeScenarioPath) return;
+      const expectedRevision = force ? undefined : dbCache[category]?.revision;
+      setBusy(true);
+      try {
+        const res = await editorClient.upsertDb({
+          scenarioPath: activeScenarioPath,
+          category,
+          entity,
+          expectedRevision,
+          actor: "human",
+          summary
+        });
+        lastLocalRevisionRef.current = res.scenarioRevision;
+        setConflict(null);
+        await refreshDbCategory(activeScenarioPath, category);
+        const ov = await editorClient.getOverview(activeScenarioPath);
+        setOverview(ov);
+        pushToast("info", `${res.file} の ID #${String(res.id)} を${res.created ? "追加" : "更新"}しました`);
+      } catch (err) {
+        if (err instanceof EditorRpcError && err.isConflict()) {
+          const c = err.asConflict() as ConflictErrorData;
+          setConflict({
+            file: c.file,
+            message: `保存競合: AI または他プロセスが ${c.file} を先に更新しました。`,
+            expectedRevision: c.expectedRevision,
+            actualRevision: c.actualRevision,
+            retryAction: () => handleDbUpsert(category, entity, summary, true)
+          });
+          pushToast("warn", "競合を検知しました（上書き保護）");
+        } else {
+          pushToast("error", err instanceof Error ? err.message : String(err));
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+    [activeScenarioPath, dbCache, refreshDbCategory, pushToast]
+  );
+
+  const handleDbDelete = useCallback(
+    async (category: DbCategory, id: number | string, force = false) => {
+      if (!activeScenarioPath) return;
+      const expectedRevision = force ? undefined : dbCache[category]?.revision;
+      setBusy(true);
+      try {
+        const res = await editorClient.deleteDb({
+          scenarioPath: activeScenarioPath,
+          category,
+          id,
+          expectedRevision,
+          actor: "human"
+        });
+        lastLocalRevisionRef.current = res.scenarioRevision;
+        setConflict(null);
+        await refreshDbCategory(activeScenarioPath, category);
+        const ov = await editorClient.getOverview(activeScenarioPath);
+        setOverview(ov);
+        pushToast("info", `${res.file} から ID #${String(id)} を削除しました`);
+      } catch (err) {
+        if (err instanceof EditorRpcError && err.isConflict()) {
+          const c = err.asConflict() as ConflictErrorData;
+          setConflict({
+            file: c.file,
+            message: `削除競合: AI または他プロセスが ${c.file} を先に更新しました。`,
+            expectedRevision: c.expectedRevision,
+            actualRevision: c.actualRevision,
+            retryAction: () => handleDbDelete(category, id, true)
+          });
+        } else {
+          pushToast("error", err instanceof Error ? err.message : String(err));
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+    [activeScenarioPath, dbCache, refreshDbCategory, pushToast]
+  );
+
+  const handleSaveMeta = useCallback(
+    async (updated: Record<string, unknown>, summary: string, force = false) => {
+      if (!activeScenarioPath || !metaDoc) return;
+      setBusy(true);
+      try {
+        const res = await editorClient.writeJson({
+          scenarioPath: activeScenarioPath,
+          file: "scenario.json",
+          content: updated,
+          expectedRevision: force ? undefined : metaDoc.revision,
+          actor: "human",
+          summary
+        });
+        lastLocalRevisionRef.current = res.scenarioRevision;
+        setConflict(null);
+        await loadMetaFile(activeScenarioPath);
+        const ov = await editorClient.getOverview(activeScenarioPath);
+        setOverview(ov);
+        pushToast("info", "scenario.json を保存しました");
+      } catch (err) {
+        if (err instanceof EditorRpcError && err.isConflict()) {
+          const c = err.asConflict() as ConflictErrorData;
+          setConflict({
+            file: c.file,
+            message: `保存競合: AI または他プロセスが ${c.file} を先に更新しました。`,
+            expectedRevision: c.expectedRevision,
+            actualRevision: c.actualRevision,
+            retryAction: () => handleSaveMeta(updated, summary, true)
+          });
+        } else {
+          pushToast("error", err instanceof Error ? err.message : String(err));
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+    [activeScenarioPath, metaDoc, loadMetaFile, pushToast]
   );
 
   const handleSaveJson = useCallback(
@@ -385,6 +620,8 @@ export default function App() {
         lastLocalRevisionRef.current = res.scenarioRevision;
         setConflict(null);
         await loadJsonFile(activeScenarioPath, jsonDoc.file);
+        const dbMatch = DB_NAV_ITEMS.find((d) => d.file === jsonDoc.file);
+        if (dbMatch) await refreshDbCategory(activeScenarioPath, dbMatch.category);
         const ov = await editorClient.getOverview(activeScenarioPath);
         setOverview(ov);
         pushToast("info", `${jsonDoc.file} を保存しました`);
@@ -406,7 +643,7 @@ export default function App() {
         setBusy(false);
       }
     },
-    [activeScenarioPath, jsonDoc, loadJsonFile, pushToast]
+    [activeScenarioPath, jsonDoc, loadJsonFile, refreshDbCategory, pushToast]
   );
 
   const handleRollback = useCallback(
@@ -418,12 +655,13 @@ export default function App() {
         lastLocalRevisionRef.current = res.scenarioRevision;
         const ov = await editorClient.getOverview(activeScenarioPath);
         setOverview(ov);
+        const dbMatch = DB_NAV_ITEMS.find((d) => d.file === res.file);
+        if (dbMatch) await refreshDbCategory(activeScenarioPath, dbMatch.category);
         if (centerView?.kind === "maze" && centerView.file === res.file) {
-          if (res.deleted) {
-            setMaze(null);
-          } else {
-            await loadMazeFile(activeScenarioPath, res.file, false);
-          }
+          if (res.deleted) setMaze(null);
+          else await loadMazeFile(activeScenarioPath, res.file, false);
+        } else if (centerView?.kind === "meta" && res.file === "scenario.json") {
+          await loadMetaFile(activeScenarioPath);
         } else if (centerView?.kind === "json" && centerView.file === res.file && !res.deleted) {
           await loadJsonFile(activeScenarioPath, res.file);
         }
@@ -434,7 +672,7 @@ export default function App() {
         setBusy(false);
       }
     },
-    [activeScenarioPath, centerView, loadMazeFile, loadJsonFile, pushToast]
+    [activeScenarioPath, centerView, loadMazeFile, loadJsonFile, loadMetaFile, refreshDbCategory, pushToast]
   );
 
   const handleCreateScenario = async (e: React.FormEvent) => {
@@ -514,8 +752,14 @@ export default function App() {
     return { cell, rb, evs, fps };
   }, [maze, selectedCell]);
 
-  const nonMazeFiles = useMemo(
-    () => (overview?.files || []).filter((f) => !f.file.startsWith("mazes/")),
+  const extraJsonFiles = useMemo(
+    () =>
+      (overview?.files || []).filter(
+        (f) =>
+          !f.file.startsWith("mazes/") &&
+          f.file !== "scenario.json" &&
+          !DB_NAV_ITEMS.some((d) => d.file === f.file)
+      ),
     [overview]
   );
 
@@ -526,7 +770,7 @@ export default function App() {
         <div className="brand-block">
           <span className="sigil">❖</span>
           <span className="brand-name">HIZARDRY Studio</span>
-          <span className="beta-tag">MVP</span>
+          <span className="beta-tag">Phase 2</span>
         </div>
 
         <div className="scenario-picker">
@@ -579,7 +823,6 @@ export default function App() {
         </div>
       </header>
 
-      {/* Toast & Conflict Banner */}
       {toast && <div className={`toast toast-${toast.kind}`}>{toast.text}</div>}
 
       {conflict && (
@@ -596,11 +839,10 @@ export default function App() {
               className="btn"
               onClick={async () => {
                 if (!activeScenarioPath || !centerView) return;
-                if (centerView.kind === "maze") {
-                  await loadMazeFile(activeScenarioPath, centerView.file, false);
-                } else {
-                  await loadJsonFile(activeScenarioPath, centerView.file);
-                }
+                if (centerView.kind === "maze") await loadMazeFile(activeScenarioPath, centerView.file, false);
+                else if (centerView.kind === "db") await refreshDbCategory(activeScenarioPath, centerView.category);
+                else if (centerView.kind === "meta") await loadMetaFile(activeScenarioPath);
+                else if (centerView.kind === "json") await loadJsonFile(activeScenarioPath, centerView.file);
                 setConflict(null);
                 pushToast("info", "最新（AI/外部）の変更を取り込みました");
               }}
@@ -666,10 +908,61 @@ export default function App() {
 
           <div className="sidebar-section">
             <div className="section-head">
-              <span>シナリオデータ (JSON)</span>
+              <span>データベース (GUI)</span>
             </div>
             <div className="nav-list">
-              {nonMazeFiles.map((f) => {
+              <button
+                type="button"
+                className={`nav-item ${centerView?.kind === "meta" ? "active" : ""}`}
+                onClick={async () => {
+                  setCenterView({ kind: "meta", file: "scenario.json" });
+                  await loadMetaFile(activeScenarioPath);
+                }}
+              >
+                <span className="nav-icon">⚙</span>
+                <span className="nav-label">基本設定・商店</span>
+              </button>
+              {DB_NAV_ITEMS.map((it) => {
+                const active = centerView?.kind === "db" && centerView.category === it.category;
+                const cnt = dbCache[it.category]?.count;
+                return (
+                  <button
+                    key={it.category}
+                    type="button"
+                    className={`nav-item ${active ? "active" : ""}`}
+                    onClick={async () => {
+                      setCenterView({ kind: "db", category: it.category, file: it.file });
+                      if (!dbCache[it.category]) {
+                        await refreshDbCategory(activeScenarioPath, it.category);
+                      }
+                    }}
+                  >
+                    <span className="nav-icon">{it.icon}</span>
+                    <span className="nav-label">{it.label}</span>
+                    {cnt !== undefined && <span className="nav-count">{cnt}</span>}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                className={`nav-item ${centerView?.kind === "assets" ? "active" : ""}`}
+                onClick={async () => {
+                  setCenterView({ kind: "assets" });
+                  await refreshAssets(activeScenarioPath);
+                }}
+              >
+                <span className="nav-icon">🖼</span>
+                <span className="nav-label">素材管理 (画像/音)</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="sidebar-section">
+            <div className="section-head">
+              <span>その他 JSON</span>
+            </div>
+            <div className="nav-list">
+              {extraJsonFiles.map((f) => {
                 const active = centerView?.kind === "json" && centerView.file === f.file;
                 return (
                   <button
@@ -681,51 +974,19 @@ export default function App() {
                       await loadJsonFile(activeScenarioPath, f.file);
                     }}
                   >
-                    <span className="nav-file-icon">{}</span>
-                    <span className="nav-label">{f.file}</span>
-                  </button>
-                );
-              })}
-              {(overview?.mazes || []).map((mz) => {
-                const active = centerView?.kind === "json" && centerView.file === mz.file;
-                return (
-                  <button
-                    key={`raw-${mz.file}`}
-                    type="button"
-                    className={`nav-item nav-sub ${active ? "active" : ""}`}
-                    onClick={async () => {
-                      setCenterView({ kind: "json", file: mz.file });
-                      await loadJsonFile(activeScenarioPath, mz.file);
-                    }}
-                  >
                     <span className="nav-file-icon">{"{}"}</span>
-                    <span className="nav-label">{mz.file}</span>
+                    <span className="nav-label">{f.file}</span>
                   </button>
                 );
               })}
             </div>
           </div>
-
-          {overview?.validation.counts && (
-            <div className="sidebar-section counts-box">
-              <div className="section-head"><span>統計</span></div>
-              <div className="counts-grid">
-                <div>種族: {overview.validation.counts.races}</div>
-                <div>職業: {overview.validation.counts.jobs}</div>
-                <div>呪文: {overview.validation.counts.spells}</div>
-                <div>装備/品: {overview.validation.counts.items}</div>
-                <div>敵: {overview.validation.counts.enemies}</div>
-                <div>イベント: {overview.validation.counts.events}</div>
-              </div>
-            </div>
-          )}
         </aside>
 
         {/* Center Main Editor Pane */}
         <main className="center-pane">
           {centerView?.kind === "maze" && maze ? (
             <div className="maze-workspace">
-              {/* Maze Toolbar */}
               <div className="maze-toolbar">
                 <div className="maze-title-bar">
                   <strong>{maze.name.jp || maze.name.en}</strong>
@@ -855,7 +1116,6 @@ export default function App() {
                 )}
               </div>
 
-              {/* Grid Canvas or Infinite Info */}
               {maze.infinite ? (
                 <div className="infinite-box">
                   <h3>∞ 無限プロシージャル階層 ({maze.file})</h3>
@@ -886,6 +1146,43 @@ export default function App() {
                 />
               )}
             </div>
+          ) : centerView?.kind === "db" && dbCache[centerView.category] ? (
+            <DatabaseEditorPane
+              scenarioPath={activeScenarioPath}
+              category={centerView.category}
+              data={dbCache[centerView.category]!}
+              refs={dbRefs}
+              pictures={assets?.pictures || []}
+              busy={busy}
+              onDirtyChange={setFormDirty}
+              onUpsert={(ent, sum) => handleDbUpsert(centerView.category, ent, sum, false)}
+              onDelete={(id) => handleDbDelete(centerView.category, id, false)}
+              onOpenRawJson={async () => {
+                setCenterView({ kind: "json", file: centerView.file });
+                await loadJsonFile(activeScenarioPath, centerView.file);
+              }}
+              onRefreshAssets={() => refreshAssets(activeScenarioPath)}
+            />
+          ) : centerView?.kind === "meta" && metaDoc ? (
+            <ScenarioMetaEditor
+              revision={metaDoc.revision}
+              content={metaDoc.content}
+              refs={dbRefs}
+              busy={busy}
+              onDirtyChange={setFormDirty}
+              onSave={(upd, sum) => handleSaveMeta(upd, sum, false)}
+              onOpenRawJson={async () => {
+                setCenterView({ kind: "json", file: "scenario.json" });
+                await loadJsonFile(activeScenarioPath, "scenario.json");
+              }}
+            />
+          ) : centerView?.kind === "assets" ? (
+            <AssetManagerPane
+              scenarioPath={activeScenarioPath}
+              assets={assets}
+              onRefresh={() => refreshAssets(activeScenarioPath)}
+              onNotify={pushToast}
+            />
           ) : centerView?.kind === "json" && jsonDoc ? (
             <JsonFileEditor
               file={jsonDoc.file}
@@ -900,91 +1197,94 @@ export default function App() {
           )}
         </main>
 
-        {/* Right Inspector, 3D Preview, Validation & History Sidebar */}
+        {/* Right Sidebar */}
         <aside className="right-sidebar">
-          <MazePreviewPane
-            maze={centerView?.kind === "maze" ? maze : null}
-            camX={camX}
-            camY={camY}
-            camDir={camDir}
-            activeFlags={activeFlags}
-            onMoveCamera={(x, y, d) => {
-              setCamX(x);
-              setCamY(y);
-              setCamDir(d);
-              setSelectedCell({ x, y });
-            }}
-            onToggleFlag={(idx) =>
-              setActiveFlags((prev) => ({ ...prev, [idx]: (prev[idx] ?? 0) >= 1 ? 0 : 1 }))
-            }
-          />
+          {centerView?.kind === "maze" && (
+            <>
+              <MazePreviewPane
+                maze={maze}
+                camX={camX}
+                camY={camY}
+                camDir={camDir}
+                activeFlags={activeFlags}
+                onMoveCamera={(x, y, d) => {
+                  setCamX(x);
+                  setCamY(y);
+                  setCamDir(d);
+                  setSelectedCell({ x, y });
+                }}
+                onToggleFlag={(idx) =>
+                  setActiveFlags((prev) => ({ ...prev, [idx]: (prev[idx] ?? 0) >= 1 ? 0 : 1 }))
+                }
+              />
 
-          {/* Selected Cell & Floor Summary Inspector */}
-          {centerView?.kind === "maze" && maze && (
-            <div className="panel-card">
-              <div className="panel-title">
-                セル情報 {selectedCell ? `(${selectedCell.x}, ${selectedCell.y})` : ""}
-              </div>
-              {selectedCellInfo?.cell ? (
-                <div className="inspector-body">
-                  <div className="kv-row">
-                    <span>壁面:</span>
-                    <code>
-                      N:{selectedCellInfo.cell.n} E:{selectedCellInfo.cell.e} S:{selectedCellInfo.cell.s} W:{selectedCellInfo.cell.w}
-                    </code>
+              {maze && (
+                <div className="panel-card">
+                  <div className="panel-title">
+                    セル情報 {selectedCell ? `(${selectedCell.x}, ${selectedCell.y})` : ""}
                   </div>
-                  <div className="kv-row">
-                    <span>床属性:</span>
-                    <span>
-                      {selectedCellInfo.cell.notices.length > 0
-                        ? selectedCellInfo.cell.notices.join(", ")
-                        : "なし"}
-                    </span>
-                  </div>
-                  {selectedCellInfo.rb && (
-                    <div className="kv-row">
-                      <span>玄室戦闘:</span>
-                      <span>
-                        確率 {selectedCellInfo.rb.prob}% / 敵ID [{selectedCellInfo.rb.enemies.join(", ")}]
-                      </span>
+                  {selectedCellInfo?.cell ? (
+                    <div className="inspector-body">
+                      <div className="kv-row">
+                        <span>壁面:</span>
+                        <code>
+                          N:{selectedCellInfo.cell.n} E:{selectedCellInfo.cell.e} S:{selectedCellInfo.cell.s} W:{selectedCellInfo.cell.w}
+                        </code>
+                      </div>
+                      <div className="kv-row">
+                        <span>床属性:</span>
+                        <span>
+                          {selectedCellInfo.cell.notices.length > 0
+                            ? selectedCellInfo.cell.notices.join(", ")
+                            : "なし"}
+                        </span>
+                      </div>
+                      {selectedCellInfo.rb && (
+                        <div className="kv-row">
+                          <span>玄室戦闘:</span>
+                          <span>
+                            確率 {selectedCellInfo.rb.prob}% / 敵ID [{selectedCellInfo.rb.enemies.join(", ")}]
+                          </span>
+                        </div>
+                      )}
+                      {selectedCellInfo.evs.length > 0 && (
+                        <div className="kv-row">
+                          <span>イベント:</span>
+                          <span>
+                            {selectedCellInfo.evs
+                              .map((e) => `#${e.eventId}(${e.kind}${e.direction ? `:${e.direction}` : ""})`)
+                              .join(", ")}
+                          </span>
+                        </div>
+                      )}
+                      {selectedCellInfo.fps.length > 0 && (
+                        <div className="kv-row">
+                          <span>フラグ変化:</span>
+                          <span>
+                            {selectedCellInfo.fps.map((f) => `evf.${f.flagIndex}>=${f.minValue ?? 1}`).join(", ")}
+                          </span>
+                        </div>
+                      )}
                     </div>
+                  ) : (
+                    <div className="muted-note">グリッド上のマスをクリックすると詳細が表示されます。</div>
                   )}
-                  {selectedCellInfo.evs.length > 0 && (
-                    <div className="kv-row">
-                      <span>イベント:</span>
-                      <span>
-                        {selectedCellInfo.evs
-                          .map((e) => `#${e.eventId}(${e.kind}${e.direction ? `:${e.direction}` : ""})`)
-                          .join(", ")}
-                      </span>
-                    </div>
-                  )}
-                  {selectedCellInfo.fps.length > 0 && (
-                    <div className="kv-row">
-                      <span>フラグ変化:</span>
-                      <span>
-                        {selectedCellInfo.fps.map((f) => `evf.${f.flagIndex}>=${f.minValue ?? 1}`).join(", ")}
-                      </span>
+
+                  {maze.floorSummary && (
+                    <div className="floor-summary-grid">
+                      <div>扉: {maze.floorSummary.doors}</div>
+                      <div>閉玄室: {maze.floorSummary.enclosedRooms}</div>
+                      <div>
+                        玄室戦: {maze.floorSummary.validRoomBattles}/{maze.floorSummary.roomBattles}
+                      </div>
+                      <div className={maze.floorSummary.unreachableTiles > 0 ? "text-warn" : ""}>
+                        未到達: {maze.floorSummary.unreachableTiles}
+                      </div>
                     </div>
                   )}
                 </div>
-              ) : (
-                <div className="muted-note">グリッド上のマスをクリックすると詳細が表示されます。</div>
               )}
-
-              {maze.floorSummary && (
-                <div className="floor-summary-grid">
-                  <div>扉: {maze.floorSummary.doors}</div>
-                  <div>閉玄室: {maze.floorSummary.enclosedRooms}</div>
-                  <div>
-                    玄室戦: {maze.floorSummary.validRoomBattles}/{maze.floorSummary.roomBattles}
-                  </div>
-                  <div className={maze.floorSummary.unreachableTiles > 0 ? "text-warn" : ""}>
-                    未到達: {maze.floorSummary.unreachableTiles}
-                  </div>
-                </div>
-              )}
-            </div>
+            </>
           )}
 
           {/* Validation Warnings Panel */}
@@ -1005,7 +1305,6 @@ export default function App() {
             )}
           </div>
 
-          {/* Unified AI + Human History Sidebar */}
           <HistorySidebar
             entries={overview?.history || []}
             busy={busy}

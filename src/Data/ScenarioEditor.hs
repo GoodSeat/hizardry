@@ -17,6 +17,12 @@ module Data.ScenarioEditor
   , listEditHistory
   , rollbackEdit
   , validateScenarioJson
+  , getDbCategory
+  , upsertDbEntity
+  , deleteDbEntity
+  , evalFormulaPreview
+  , listScenarioAssets
+  , uploadScenarioAsset
   , aesonToJValue
   , jValueToAeson
   ) where
@@ -57,8 +63,10 @@ import System.Directory
   , renameFile
   )
 import System.IO.Error (tryIOError)
-import System.Random (randomIO)
+import System.Random (StdGen, mkStdGen, randomIO)
+import Text.Read (readMaybe)
 
+import Data.Formula (evalFormula, formulaVars, parseStrict)
 import Data.Manifest
   ( AssetManifest(..)
   , DungeonTheme(..)
@@ -79,7 +87,7 @@ import Data.Maze
   )
 import Data.ScenarioExporter (encodePrettyJson, mazeToAsciiLines)
 import Data.ScenarioLoader (LoadedScenario(..), MazeFloorSummary(..), loadScenarioFromPath)
-import Data.ScenarioPack (defaultPackKey, normalizeRelPath, openDirectoryStore)
+import Data.ScenarioPack (decodeBase64, defaultPackKey, normalizeRelPath, openDirectoryStore)
 import Engine.GameAuto (Scenario(..))
 import qualified Engine.GameAuto as GA
 import Engine.InCastle (inCastle)
@@ -1277,6 +1285,482 @@ rollbackEdit rawDir historyId actor = do
                         , "validation"       .= valJ
                         ]
             _ -> return $ Left (ErrNotFound ("No snapshot recorded for history entry: " ++ historyId))
+
+-- ==========================================================================
+-- Phase 2: Entity-Level Database CRUD (enemies / items / spells / jobs / races)
+-- ==========================================================================
+
+data DbCatSpec = DbCatSpec
+  { dcsName      :: !String
+  , dcsFile      :: !FilePath
+  , dcsNumericId :: !Bool
+  }
+
+resolveDbCategory :: String -> Either EditorError DbCatSpec
+resolveDbCategory raw = case map toLower raw of
+  "enemies" -> Right (DbCatSpec "enemies" "enemies.json" True)
+  "enemy"   -> Right (DbCatSpec "enemies" "enemies.json" True)
+  "items"   -> Right (DbCatSpec "items"   "items.json"   True)
+  "item"    -> Right (DbCatSpec "items"   "items.json"   True)
+  "spells"  -> Right (DbCatSpec "spells"  "spells.json"  True)
+  "spell"   -> Right (DbCatSpec "spells"  "spells.json"  True)
+  "jobs"    -> Right (DbCatSpec "jobs"    "jobs.json"    False)
+  "job"     -> Right (DbCatSpec "jobs"    "jobs.json"    False)
+  "races"   -> Right (DbCatSpec "races"   "races.json"   False)
+  "race"    -> Right (DbCatSpec "races"   "races.json"   False)
+  _ -> Left (ErrInvalidInput ("Unsupported DB category '" ++ raw ++ "'. Expected one of: enemies, items, spells, jobs, races."))
+
+data DbEntityId
+  = DbNumId !Int
+  | DbStrId !String
+  deriving (Eq, Ord, Show)
+
+dbEntityIdToAeson :: DbEntityId -> Aeson.Value
+dbEntityIdToAeson (DbNumId n) = Aeson.toJSON n
+dbEntityIdToAeson (DbStrId s) = Aeson.toJSON s
+
+dbEntityIdLabel :: DbEntityId -> String
+dbEntityIdLabel (DbNumId n) = "#" ++ show n
+dbEntityIdLabel (DbStrId s) = "'" ++ s ++ "'"
+
+extractDbEntityId :: DbCatSpec -> Aeson.Value -> Either EditorError DbEntityId
+extractDbEntityId spec (Aeson.Object o) = case KM.lookup "id" o of
+  Nothing -> Left (ErrInvalidInput ("Entity in " ++ dcsName spec ++ " is missing required 'id' field."))
+  Just v  -> parseDbEntityIdValue spec v
+extractDbEntityId spec _ = Left (ErrInvalidInput ("Entity in " ++ dcsName spec ++ " must be a JSON object."))
+
+parseDbEntityIdValue :: DbCatSpec -> Aeson.Value -> Either EditorError DbEntityId
+parseDbEntityIdValue spec v
+  | dcsNumericId spec = case asInt v of
+      Just n -> Right (DbNumId n)
+      Nothing -> case v of
+        Aeson.String t -> case readMaybe (T.unpack t) of
+          Just n  -> Right (DbNumId n)
+          Nothing -> Left (ErrInvalidInput ("Expected integer 'id' for " ++ dcsName spec))
+        _ -> Left (ErrInvalidInput ("Expected integer 'id' for " ++ dcsName spec))
+  | otherwise = case v of
+      Aeson.String t | not (T.null (T.strip t)) -> Right (DbStrId (T.unpack t))
+      _ -> Left (ErrInvalidInput ("Expected non-empty string 'id' for " ++ dcsName spec))
+
+entityDisplayLabel :: Aeson.Value -> String
+entityDisplayLabel (Aeson.Object o) = case KM.lookup "name" o of
+  Just (Aeson.String t) -> T.unpack t
+  Just (Aeson.Object no) ->
+    fromMaybe "" (lookupStrField "jp" no `orM` lookupStrField "en" no)
+  _ -> ""
+  where
+    orM (Just x) _ | not (null x) = Just x
+    orM _ y = y
+entityDisplayLabel _ = ""
+
+getDbCategory :: FilePath -> String -> IO (Either EditorError Aeson.Value)
+getDbCategory rawDir rawCat = do
+  eDir <- validateScenarioDir rawDir
+  case eDir of
+    Left err -> return (Left err)
+    Right scDir -> case resolveDbCategory rawCat of
+      Left err -> return (Left err)
+      Right spec -> do
+        let full = scDir ++ "/" ++ dcsFile spec
+        ex <- doesFileExist full
+        if not ex
+          then return $ Left (ErrNotFound ("Database file not found: " ++ dcsFile spec))
+          else do
+            eBs <- tryIOError (BS.readFile full)
+            case eBs of
+              Left e -> return $ Left (ErrIO (show e))
+              Right bs -> case (Aeson.eitherDecodeStrict bs :: Either String Aeson.Value) of
+                Left err -> return $ Left (ErrInvalidInput ("Invalid JSON in " ++ dcsFile spec ++ ": " ++ err))
+                Right (Aeson.Array arr) ->
+                  return $ Right $ Aeson.object
+                    [ "category" .= dcsName spec
+                    , "file"     .= dcsFile spec
+                    , "revision" .= computeRevision bs
+                    , "count"    .= length (toList arr)
+                    , "entries"  .= toList arr
+                    ]
+                Right _ -> return $ Left (ErrInvalidInput ("Expected JSON array in " ++ dcsFile spec))
+
+upsertDbEntity
+  :: FilePath
+  -> String         -- ^ category: enemies | items | spells | jobs | races
+  -> Aeson.Value    -- ^ entity JSON object (must include "id")
+  -> Maybe String   -- ^ expectedRevision
+  -> String         -- ^ actor ("human" | "ai")
+  -> Maybe String   -- ^ optional summary
+  -> IO (Either EditorError Aeson.Value)
+upsertDbEntity rawDir rawCat entityVal mExpectedRev actor mSummary = do
+  eDir <- validateScenarioDir rawDir
+  case eDir of
+    Left err -> return (Left err)
+    Right scDir -> case resolveDbCategory rawCat of
+      Left err -> return (Left err)
+      Right spec -> case extractDbEntityId spec entityVal of
+        Left err -> return (Left err)
+        Right eid -> withScenarioLock scDir $ do
+          let rel  = dcsFile spec
+              full = scDir ++ "/" ++ rel
+          ex <- doesFileExist full
+          if not ex
+            then return $ Left (ErrNotFound ("Database file not found: " ++ rel))
+            else do
+              eBs <- tryIOError (BS.readFile full)
+              case eBs of
+                Left e -> return $ Left (ErrIO (show e))
+                Right prevBs -> do
+                  let prevRev = computeRevision prevBs
+                  case mExpectedRev of
+                    Just expR | expR /= prevRev ->
+                      return $ Left (ErrConflict rel expR prevRev)
+                    _ -> case (Aeson.eitherDecodeStrict prevBs :: Either String [Aeson.Value]) of
+                      Left err -> return $ Left (ErrInvalidInput ("Invalid JSON array in " ++ rel ++ ": " ++ err))
+                      Right existing -> do
+                        let matches v = extractDbEntityId spec v == Right eid
+                            existed   = any matches existing
+                            updated0  =
+                              if existed
+                                then map (\v -> if matches v then entityVal else v) existing
+                                else existing ++ [entityVal]
+                            updated =
+                              if dcsNumericId spec
+                                then sortOn (\v -> either (const (DbNumId maxBound)) id (extractDbEntityId spec v)) updated0
+                                else updated0
+                            outBs  = LBS.toStrict (encodePrettyJson (Aeson.toJSON updated))
+                            newRev = computeRevision outBs
+                            disp   = entityDisplayLabel entityVal
+                            autoSummary =
+                              (if existed then "Update " else "Create ")
+                              ++ dcsName spec ++ " " ++ dbEntityIdLabel eid
+                              ++ (if null disp then "" else " (" ++ disp ++ ")")
+                            finalSummary = fromMaybe autoSummary mSummary
+                        wRes <- atomicWriteBytes full outBs
+                        case wRes of
+                          Left err -> return (Left err)
+                          Right () -> do
+                            hid <- saveHistoryEntry scDir actor finalSummary rel (Just prevBs) (Just prevRev) newRev
+                            files <- listScenarioJsonFiles scDir
+                            let scRev = computeScenarioRevision [(r, rv) | (r, _, rv) <- files]
+                            valJ <- validateScenarioJson scDir
+                            return $ Right $ Aeson.object
+                              [ "ok"               .= True
+                              , "category"         .= dcsName spec
+                              , "file"             .= rel
+                              , "id"               .= dbEntityIdToAeson eid
+                              , "created"          .= not existed
+                              , "prevRevision"     .= prevRev
+                              , "revision"         .= newRev
+                              , "scenarioRevision" .= scRev
+                              , "historyId"        .= hid
+                              , "validation"       .= valJ
+                              ]
+
+deleteDbEntity
+  :: FilePath
+  -> String         -- ^ category
+  -> Aeson.Value    -- ^ id value (Int or String)
+  -> Maybe String   -- ^ expectedRevision
+  -> String         -- ^ actor
+  -> Maybe String   -- ^ optional summary
+  -> IO (Either EditorError Aeson.Value)
+deleteDbEntity rawDir rawCat idVal mExpectedRev actor mSummary = do
+  eDir <- validateScenarioDir rawDir
+  case eDir of
+    Left err -> return (Left err)
+    Right scDir -> case resolveDbCategory rawCat of
+      Left err -> return (Left err)
+      Right spec -> case parseDbEntityIdValue spec idVal of
+        Left err -> return (Left err)
+        Right eid -> withScenarioLock scDir $ do
+          let rel  = dcsFile spec
+              full = scDir ++ "/" ++ rel
+          ex <- doesFileExist full
+          if not ex
+            then return $ Left (ErrNotFound ("Database file not found: " ++ rel))
+            else do
+              eBs <- tryIOError (BS.readFile full)
+              case eBs of
+                Left e -> return $ Left (ErrIO (show e))
+                Right prevBs -> do
+                  let prevRev = computeRevision prevBs
+                  case mExpectedRev of
+                    Just expR | expR /= prevRev ->
+                      return $ Left (ErrConflict rel expR prevRev)
+                    _ -> case (Aeson.eitherDecodeStrict prevBs :: Either String [Aeson.Value]) of
+                      Left err -> return $ Left (ErrInvalidInput ("Invalid JSON array in " ++ rel ++ ": " ++ err))
+                      Right existing -> do
+                        let matches v = extractDbEntityId spec v == Right eid
+                        if not (any matches existing)
+                          then return $ Left (ErrNotFound ("Entity " ++ dbEntityIdLabel eid ++ " not found in " ++ rel))
+                          else do
+                            let updated = filter (not . matches) existing
+                                outBs   = LBS.toStrict (encodePrettyJson (Aeson.toJSON updated))
+                                newRev  = computeRevision outBs
+                                autoSummary = "Delete " ++ dcsName spec ++ " " ++ dbEntityIdLabel eid
+                                finalSummary = fromMaybe autoSummary mSummary
+                            wRes <- atomicWriteBytes full outBs
+                            case wRes of
+                              Left err -> return (Left err)
+                              Right () -> do
+                                hid <- saveHistoryEntry scDir actor finalSummary rel (Just prevBs) (Just prevRev) newRev
+                                files <- listScenarioJsonFiles scDir
+                                let scRev = computeScenarioRevision [(r, rv) | (r, _, rv) <- files]
+                                valJ <- validateScenarioJson scDir
+                                return $ Right $ Aeson.object
+                                  [ "ok"               .= True
+                                  , "category"         .= dcsName spec
+                                  , "file"             .= rel
+                                  , "deletedId"        .= dbEntityIdToAeson eid
+                                  , "prevRevision"     .= prevRev
+                                  , "revision"         .= newRev
+                                  , "scenarioRevision" .= scRev
+                                  , "historyId"        .= hid
+                                  , "validation"       .= valJ
+                                  ]
+
+-- ==========================================================================
+-- Phase 2: Real Haskell Formula Evaluator / Preview
+-- ==========================================================================
+
+defaultFormulaVars :: Map.Map String Int
+defaultFormulaVars = Map.fromList
+  [ ("lv", 5), ("str", 12), ("iq", 12), ("pie", 12), ("vit", 12), ("agi", 12), ("luk", 12)
+  , ("mlv", 1), ("hp", 30), ("maxhp", 30), ("ac", 6), ("age", 20)
+  , ("o.lv", 3), ("o.str", 10), ("o.iq", 10), ("o.pie", 10), ("o.vit", 10), ("o.agi", 10), ("o.luk", 10)
+  , ("num", 1), ("value", 10), ("partyLvSum", 15), ("enemyLvSum", 10)
+  ]
+
+evalFormulaPreview :: String -> Map.Map String Int -> Aeson.Value
+evalFormulaPreview expr userVars =
+  case parseStrict expr of
+    Left err -> Aeson.object
+      [ "valid" .= False
+      , "expr"  .= expr
+      , "error" .= show err
+      , "vars"  .= ([] :: [String])
+      ]
+    Right f ->
+      let vars   = formulaVars f
+          env    = Map.union userVars defaultFormulaVars
+          envAll = foldr (\v m -> Map.insertWith (\_ old -> old) v 1 m) env vars
+          runSamples :: Int -> StdGen -> Either String [Int]
+          runSamples 0 _ = Right []
+          runSamples n g = case evalFormula envAll f g of
+            (Left e, _)    -> Left e
+            (Right v, g')  -> (v :) <$> runSamples (n - 1) g'
+      in case runSamples 200 (mkStdGen 1337) of
+           Left evalErr -> Aeson.object
+             [ "valid" .= False
+             , "expr"  .= expr
+             , "error" .= evalErr
+             , "vars"  .= vars
+             ]
+           Right xs ->
+             let mn  = minimum xs
+                 mx  = maximum xs
+                 avg = (fromIntegral (sum xs) :: Double) / fromIntegral (length xs)
+                 avgRounded = fromIntegral (round (avg * 100) :: Int) / (100.0 :: Double)
+             in Aeson.object
+               [ "valid"   .= True
+               , "expr"    .= expr
+               , "vars"    .= vars
+               , "min"     .= mn
+               , "max"     .= mx
+               , "avg"     .= avgRounded
+               , "samples" .= take 8 xs
+               ]
+
+-- ==========================================================================
+-- Phase 2: Asset Catalog (Pictures / Textures / Audio / Backgrounds) & Upload
+-- ==========================================================================
+
+assetImgExts :: [String]
+assetImgExts = [".png", ".webp", ".jpg", ".jpeg", ".svg"]
+
+assetAudioExts :: [String]
+assetAudioExts = [".ogg", ".mp3", ".wav"]
+
+dropFileExt :: FilePath -> (String, String)
+dropFileExt fp =
+  let rev = reverse fp
+  in case break (== '.') rev of
+       (extRev, '.':stemRev) | not (null stemRev) -> (reverse stemRev, '.' : reverse extRev)
+       _ -> (fp, "")
+
+pictureCategoryOf :: Maybe Int -> String
+pictureCategoryOf Nothing = "named"
+pictureCategoryOf (Just n)
+  | n >= 2000 = "undetermined"
+  | n >= 1000 = "enemy"
+  | otherwise = "general"
+
+data PicCatalogAcc = PicCatalogAcc
+  { pcaScenarioImg :: !(Maybe String)
+  , pcaRtpImg      :: !(Maybe String)
+  , pcaHasAA       :: !Bool
+  }
+
+listScenarioAssets :: FilePath -> IO (Either EditorError Aeson.Value)
+listScenarioAssets rawDir = do
+  eDir <- validateScenarioDir rawDir
+  case eDir of
+    Left err -> return (Left err)
+    Right scDir -> do
+      -- 1. Pictures (scenario pictures/ + RTP res/pictures/)
+      scPicFiles  <- safeListDir (scDir ++ "/pictures")
+      rtpPicFiles <- safeListDir "res/pictures"
+      let emptyAcc = PicCatalogAcc Nothing Nothing False
+          addRtp m fn =
+            let (stem, ext) = dropFileExt fn
+                lowExt = map toLower ext
+            in if lowExt `elem` assetImgExts
+                 then Map.alter (\cur -> Just (fromMaybe emptyAcc cur) { pcaRtpImg = Just ("/res/pictures/" ++ fn) }) stem m
+                 else m
+          addSc m fn =
+            let (stem, ext) = dropFileExt fn
+                lowExt = map toLower ext
+            in if lowExt `elem` assetImgExts
+                 then Map.alter (\cur -> Just (fromMaybe emptyAcc cur) { pcaScenarioImg = Just ("/" ++ scDir ++ "/pictures/" ++ fn) }) stem m
+                 else if lowExt == ".txt"
+                   then Map.alter (\cur -> Just (fromMaybe emptyAcc cur) { pcaHasAA = True }) stem m
+                   else m
+          picMap0 = foldl addRtp Map.empty (sort rtpPicFiles)
+          picMap  = foldl addSc  picMap0   (sort scPicFiles)
+          picEntries = sortOn fst
+            [ let mNum = readMaybe stem :: Maybe Int
+                  sortKey = case mNum of
+                    Just n  -> (0 :: Int, n, stem)
+                    Nothing -> (1 :: Int, 0, stem)
+                  effUrl = case pcaScenarioImg acc of
+                    Just u  -> Just u
+                    Nothing -> pcaRtpImg acc
+              in (sortKey, Aeson.object
+                   [ "slot"          .= stem
+                   , "numericId"     .= mNum
+                   , "category"      .= pictureCategoryOf mNum
+                   , "scenarioImage" .= pcaScenarioImg acc
+                   , "rtpImage"      .= pcaRtpImg acc
+                   , "hasScenarioAA" .= pcaHasAA acc
+                   , "effectiveUrl"  .= effUrl
+                   ])
+            | (stem, acc) <- Map.toList picMap
+            ]
+
+      -- 2. Dungeon Textures (scenario textures/<theme>/ + RTP res/textures/<theme>/)
+      scThemes  <- collectThemeTextures (scDir ++ "/textures") ("/" ++ scDir ++ "/textures")
+      rtpThemes <- collectThemeTextures "res/textures" "/res/textures"
+      let allThemeNames = sort (nub (Map.keys scThemes ++ Map.keys rtpThemes))
+          texturesObj = Aeson.object
+            [ Key.fromString th .= Aeson.object
+                [ "scenario" .= Map.findWithDefault Map.empty th scThemes
+                , "rtp"      .= Map.findWithDefault Map.empty th rtpThemes
+                ]
+            | th <- allThemeNames
+            ]
+
+      -- 3. Audio (scenario audio/ + res/bgm/ + res/se/)
+      scAudio  <- map (\f -> Aeson.object ["file" .= ("audio/" ++ f), "name" .= f, "scope" .= ("scenario" :: String), "kind" .= ("custom" :: String), "url" .= ("/" ++ scDir ++ "/audio/" ++ f)])
+                  . filter (hasExtIn assetAudioExts) . sort <$> safeListDir (scDir ++ "/audio")
+      rtpBgm   <- map (\f -> Aeson.object ["file" .= ("res/bgm/" ++ f), "name" .= f, "scope" .= ("rtp" :: String), "kind" .= ("bgm" :: String), "url" .= ("/res/bgm/" ++ f)])
+                  . filter (hasExtIn assetAudioExts) . sort <$> safeListDir "res/bgm"
+      rtpSe    <- map (\f -> Aeson.object ["file" .= ("res/se/" ++ f), "name" .= f, "scope" .= ("rtp" :: String), "kind" .= ("se" :: String), "url" .= ("/res/se/" ++ f)])
+                  . filter (hasExtIn assetAudioExts) . sort <$> safeListDir "res/se"
+
+      -- 4. Backgrounds (res/backgrounds/)
+      rtpBgs   <- map (\f -> Aeson.object ["file" .= ("res/backgrounds/" ++ f), "name" .= f, "url" .= ("/res/backgrounds/" ++ f)])
+                  . filter (hasExtIn assetImgExts) . sort <$> safeListDir "res/backgrounds"
+
+      return $ Right $ Aeson.object
+        [ "scenarioPath" .= scDir
+        , "pictures"     .= map snd picEntries
+        , "textures"     .= texturesObj
+        , "audio"        .= (scAudio ++ rtpBgm ++ rtpSe)
+        , "backgrounds"  .= rtpBgs
+        ]
+  where
+    hasExtIn exts fn = map toLower (snd (dropFileExt fn)) `elem` exts
+    safeListDir d = do
+      ex <- doesDirectoryExist d
+      if not ex then return [] else filter (not . isPrefixOf ".") <$> listDirectory d
+    collectThemeTextures baseDir urlPrefix = do
+      themes <- safeListDir baseDir
+      pairs <- forM themes $ \th -> do
+        let thDir = baseDir ++ "/" ++ th
+        isD <- doesDirectoryExist thDir
+        if not isD
+          then return Nothing
+          else do
+            fs <- filter (hasExtIn assetImgExts) . sort <$> safeListDir thDir
+            let slotMap = Map.fromList [(fst (dropFileExt f), urlPrefix ++ "/" ++ th ++ "/" ++ f) | f <- fs]
+            return (Just (th, slotMap))
+      return (Map.fromList (catMaybes pairs))
+
+isSafeBaseFileName :: String -> Bool
+isSafeBaseFileName s =
+  not (null s)
+  && length s <= 128
+  && not ("." `isPrefixOf` s)
+  && not ("/" `isInfixOf` s)
+  && not ("\\" `isInfixOf` s)
+  && not (".." `isInfixOf` s)
+  && all (\c -> isAscii c && (isAlphaNum c || c `elem` ("_-. " :: String))) s
+
+uploadScenarioAsset
+  :: FilePath
+  -> String        -- ^ kind: "picture" | "texture" | "audio"
+  -> String        -- ^ fileName (e.g. "1332.png", "wall.png", "boss.ogg")
+  -> String        -- ^ dataBase64 (raw base64 or data:...;base64,...)
+  -> Maybe String  -- ^ optional theme subdir for kind == "texture"
+  -> IO (Either EditorError Aeson.Value)
+uploadScenarioAsset rawDir kind rawFileName rawB64 mTheme = do
+  eDir <- validateScenarioDir rawDir
+  case eDir of
+    Left err -> return (Left err)
+    Right scDir ->
+      if not (isSafeBaseFileName rawFileName)
+        then return $ Left (ErrInvalidInput ("Invalid asset fileName: " ++ rawFileName))
+        else do
+          let ext = map toLower (snd (dropFileExt rawFileName))
+              eTarget = case map toLower kind of
+                "picture" ->
+                  if ext `elem` (assetImgExts ++ [".txt"])
+                    then Right ("pictures", "pictures/" ++ rawFileName)
+                    else Left (ErrInvalidInput ("Unsupported picture extension: " ++ ext))
+                "texture" ->
+                  let th = fromMaybe "default" mTheme
+                  in if not (isValidSlug th)
+                       then Left (ErrInvalidInput ("Invalid texture theme name: " ++ th))
+                       else if ext `elem` assetImgExts
+                         then Right ("textures/" ++ th, "textures/" ++ th ++ "/" ++ rawFileName)
+                         else Left (ErrInvalidInput ("Unsupported texture extension: " ++ ext))
+                "audio" ->
+                  if ext `elem` assetAudioExts
+                    then Right ("audio", "audio/" ++ rawFileName)
+                    else Left (ErrInvalidInput ("Unsupported audio extension: " ++ ext))
+                other -> Left (ErrInvalidInput ("Unsupported asset kind: " ++ other))
+          case eTarget of
+            Left err -> return (Left err)
+            Right (subDir, relPath) ->
+              let cleanB64 = case dropWhile (/= ',') rawB64 of
+                    ',':rest | "data:" `isPrefixOf` rawB64 -> filter (\c -> c /= '\n' && c /= '\r' && c /= ' ') rest
+                    _ -> filter (\c -> c /= '\n' && c /= '\r' && c /= ' ') rawB64
+              in case decodeBase64 cleanB64 of
+                Left bErr -> return $ Left (ErrInvalidInput ("Invalid base64 asset data: " ++ bErr))
+                Right bytes ->
+                  if BS.length bytes > 8 * 1024 * 1024
+                    then return $ Left (ErrInvalidInput "Asset file exceeds 8MB limit.")
+                    else do
+                      createDirectoryIfMissing True (scDir ++ "/" ++ subDir)
+                      let full = scDir ++ "/" ++ relPath
+                      wRes <- atomicWriteBytes full bytes
+                      case wRes of
+                        Left err -> return (Left err)
+                        Right () -> return $ Right $ Aeson.object
+                          [ "ok"        .= True
+                          , "kind"      .= map toLower kind
+                          , "relPath"   .= relPath
+                          , "url"       .= ("/" ++ scDir ++ "/" ++ relPath)
+                          , "sizeBytes" .= BS.length bytes
+                          ]
 
 -- ==========================================================================
 -- Small JSON Field Extractors

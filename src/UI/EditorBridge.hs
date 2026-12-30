@@ -7,6 +7,7 @@ module UI.EditorBridge
 import PreludeL
 import Control.Monad (when)
 import qualified Data.Aeson as Aeson
+import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe)
 import System.IO
   ( BufferMode (LineBuffering)
@@ -185,6 +186,57 @@ handleEditorRpc req = do
         Just scPath -> do
           valJ <- validateScenarioJson scPath
           return $ rpcOk reqId valJ
+
+    Just "editor/get_db" ->
+      case (jLookupStr "scenarioPath" params, jLookupStr "category" params) of
+        (Just scPath, Just cat) -> do
+          res <- getDbCategory scPath cat
+          return $ either (errResponse reqId) (rpcOk reqId) res
+        _ -> return $ rpcErr reqId (-32602) "Missing required parameters: scenarioPath and category" JNull
+
+    Just "editor/upsert_db" ->
+      case (jLookupStr "scenarioPath" params, jLookupStr "category" params, jLookup "entity" params) of
+        (Just scPath, Just cat, Just entJ) -> do
+          let mExpRev = jLookupStr "expectedRevision" params
+              actor   = fromMaybe "human" (jLookupStr "actor" params)
+              mSum    = jLookupStr "summary" params
+          res <- upsertDbEntity scPath cat (jValueToAeson entJ) mExpRev actor mSum
+          return $ either (errResponse reqId) (rpcOk reqId) res
+        _ -> return $ rpcErr reqId (-32602) "Missing required parameters: scenarioPath, category, entity" JNull
+
+    Just "editor/delete_db" ->
+      case (jLookupStr "scenarioPath" params, jLookupStr "category" params, jLookup "id" params) of
+        (Just scPath, Just cat, Just idJ) -> do
+          let mExpRev = jLookupStr "expectedRevision" params
+              actor   = fromMaybe "human" (jLookupStr "actor" params)
+              mSum    = jLookupStr "summary" params
+          res <- deleteDbEntity scPath cat (jValueToAeson idJ) mExpRev actor mSum
+          return $ either (errResponse reqId) (rpcOk reqId) res
+        _ -> return $ rpcErr reqId (-32602) "Missing required parameters: scenarioPath, category, id" JNull
+
+    Just "editor/eval_formula" ->
+      case jLookupStr "expr" params of
+        Nothing -> return $ rpcErr reqId (-32602) "Missing required parameter: expr" JNull
+        Just expr ->
+          let varsMap = case jLookup "vars" params of
+                Just (JObj kvs) -> Map.fromList [(k, n) | (k, v) <- kvs, Just n <- [jAsInt v]]
+                _               -> Map.empty
+          in return $ rpcOk reqId (evalFormulaPreview expr varsMap)
+
+    Just "editor/list_assets" ->
+      case jLookupStr "scenarioPath" params of
+        Nothing -> return $ rpcErr reqId (-32602) "Missing required parameter: scenarioPath" JNull
+        Just scPath -> do
+          res <- listScenarioAssets scPath
+          return $ either (errResponse reqId) (rpcOk reqId) res
+
+    Just "editor/upload_asset" ->
+      case (jLookupStr "scenarioPath" params, jLookupStr "kind" params, jLookupStr "fileName" params, jLookupStr "dataBase64" params) of
+        (Just scPath, Just kind, Just fileName, Just b64) -> do
+          let mTheme = jLookupStr "theme" params
+          res <- uploadScenarioAsset scPath kind fileName b64 mTheme
+          return $ either (errResponse reqId) (rpcOk reqId) res
+        _ -> return $ rpcErr reqId (-32602) "Missing required parameters: scenarioPath, kind, fileName, dataBase64" JNull
 
     Just "editor/pack" ->
       case (jLookupStr "scenarioPath" params, jLookupStr "outputPath" params) of

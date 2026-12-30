@@ -249,6 +249,53 @@ export interface MazeViewPayload {
   }>;
 }
 
+export type DbCategory = "enemies" | "items" | "spells" | "jobs" | "races";
+
+export interface DbCategoryData {
+  category: DbCategory;
+  file: string;
+  revision: string;
+  count: number;
+  entries: Record<string, unknown>[];
+}
+
+export interface FormulaEvalResult {
+  valid: boolean;
+  expr: string;
+  error?: string;
+  vars: string[];
+  min?: number;
+  max?: number;
+  avg?: number;
+  samples?: number[];
+}
+
+export interface PictureAssetEntry {
+  slot: string;
+  numericId: number | null;
+  category: "general" | "enemy" | "undetermined" | "named";
+  scenarioImage: string | null;
+  rtpImage: string | null;
+  hasScenarioAA: boolean;
+  effectiveUrl: string | null;
+}
+
+export interface AudioAssetEntry {
+  file: string;
+  name: string;
+  scope: "scenario" | "rtp";
+  kind: "bgm" | "se" | "custom";
+  url: string;
+}
+
+export interface ScenarioAssetsCatalog {
+  scenarioPath: string;
+  pictures: PictureAssetEntry[];
+  textures: Record<string, { scenario: Record<string, string>; rtp: Record<string, string> }>;
+  audio: AudioAssetEntry[];
+  backgrounds: Array<{ file: string; name: string; url: string }>;
+}
+
 declare global {
   interface Window {
     HizardryMaze2D?: {

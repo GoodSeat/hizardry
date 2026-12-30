@@ -37,14 +37,18 @@ import Data.ScenarioEditor
   ( aesonToJValue
   , createMazeFloor
   , createScenarioFromTemplate
+  , deleteDbEntity
   , editorErrorToAeson
+  , evalFormulaPreview
   , getEditableMaze
   , getScenarioOverview
   , jValueToAeson
   , listEditHistory
+  , listScenarioAssets
   , patchMazeFloor
   , readScenarioJson
   , rollbackEdit
+  , upsertDbEntity
   , writeScenarioJson
   )
 import Data.ScenarioLoader (LoadedScenario(..), MazeFloorSummary(..), defaultScenarioPath, loadScenarioFromPath)
@@ -409,6 +413,40 @@ dispatchTool stRef name args = case name of
         res <- rollbackEdit scPath hid "ai"
         return $ either (toolOk . aesonToJValue . editorErrorToAeson) (toolOk . aesonToJValue) res
       _ -> return (toolErr "Missing required parameters: scenarioPath and historyId")
+
+  "upsert_db_entity" ->
+    case (jLookupStr "scenarioPath" args, jLookupStr "category" args, jLookup "entity" args) of
+      (Just scPath, Just cat, Just entJ) -> do
+        let mExpRev = jLookupStr "expectedRevision" args
+            mSum    = jLookupStr "summary" args
+        res <- upsertDbEntity scPath cat (jValueToAeson entJ) mExpRev "ai" mSum
+        return $ either (toolOk . aesonToJValue . editorErrorToAeson) (toolOk . aesonToJValue) res
+      _ -> return (toolErr "Missing required parameters: scenarioPath, category, and entity")
+
+  "delete_db_entity" ->
+    case (jLookupStr "scenarioPath" args, jLookupStr "category" args, jLookup "id" args) of
+      (Just scPath, Just cat, Just idJ) -> do
+        let mExpRev = jLookupStr "expectedRevision" args
+            mSum    = jLookupStr "summary" args
+        res <- deleteDbEntity scPath cat (jValueToAeson idJ) mExpRev "ai" mSum
+        return $ either (toolOk . aesonToJValue . editorErrorToAeson) (toolOk . aesonToJValue) res
+      _ -> return (toolErr "Missing required parameters: scenarioPath, category, and id")
+
+  "list_scenario_assets" ->
+    case jLookupStr "scenarioPath" args of
+      Nothing -> return (toolErr "Missing required parameter: scenarioPath")
+      Just scPath -> do
+        res <- listScenarioAssets scPath
+        return $ either (toolOk . aesonToJValue . editorErrorToAeson) (toolOk . aesonToJValue) res
+
+  "eval_formula" ->
+    case jLookupStr "expr" args of
+      Nothing -> return (toolErr "Missing required parameter: expr")
+      Just expr ->
+        let varsMap = case jLookup "vars" args of
+              Just (JObj kvs) -> Map.fromList [(k, n) | (k, v) <- kvs, Just n <- [jAsInt v]]
+              _               -> Map.empty
+        in return $ toolOk (aesonToJValue (evalFormulaPreview expr varsMap))
 
   "start_game" -> do
     st <- readIORef stRef

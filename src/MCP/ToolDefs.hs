@@ -137,6 +137,35 @@ toolDefinitions = JArr
       , prop "historyId"    "string" "History entry ID from list_edit_history."
       ]
       ["scenarioPath", "historyId"]
+  , toolDef HintDiskWrite "upsert_db_entity"
+      "Atomically insert or update a single database entity (enemy, item, spell, job, or race) by its 'id' without rewriting the whole file manually, with locking, optional expectedRevision conflict check, undoable history (actor='ai'), and instant validation."
+      [ prop "scenarioPath"     "string" "Scenario directory path."
+      , prop "category"         "string" "One of: 'enemies', 'items', 'spells', 'jobs', 'races'."
+      , "entity" .= JObj ["type" .= JStr "object", "description" .= JStr "Complete JSON object for the entity including its 'id' field."]
+      , prop "expectedRevision" "string" "Optional file ETag revision to prevent overwriting concurrent human edits."
+      , prop "summary"          "string" "Optional short summary recorded in edit history."
+      ]
+      ["scenarioPath", "category", "entity"]
+  , toolDef HintDiskWrite "delete_db_entity"
+      "Atomically delete a single database entity (enemy, item, spell, job, or race) by its 'id', with locking, optional expectedRevision conflict check, undoable history (actor='ai'), and instant validation."
+      [ prop "scenarioPath"     "string" "Scenario directory path."
+      , prop "category"         "string" "One of: 'enemies', 'items', 'spells', 'jobs', 'races'."
+      , "id" .= JObj ["description" .= JStr "Numeric ID (for enemies/items/spells) or string ID (for jobs/races)."]
+      , prop "expectedRevision" "string" "Optional file ETag revision to prevent overwriting concurrent human edits."
+      , prop "summary"          "string" "Optional short summary recorded in edit history."
+      ]
+      ["scenarioPath", "category", "id"]
+  , toolDef HintReadOnly "list_scenario_assets"
+      "List available PictureID images (scenario pictures/ + engine RTP res/pictures/), dungeon textures, audio (BGM/SE), and backgrounds for a scenario."
+      [ prop "scenarioPath" "string" "Scenario directory path."
+      ]
+      ["scenarioPath"]
+  , toolDef HintReadOnly "eval_formula"
+      "Parse and simulate a Hizardry dice/stat formula (e.g. '3d8+8', '(lv)d10', 'max(5, 80 - agi * 3)') returning min, avg, max, and referenced variables."
+      [ prop "expr" "string" "Formula expression string."
+      , "vars" .= JObj ["type" .= JStr "object", "description" .= JStr "Optional integer variable bindings (e.g. {\"lv\": 5, \"agi\": 14})."]
+      ]
+      ["expr"]
   , toolDef HintSessionMutate "start_game"
       "Start or restart a Hizardry game session in memory, hot-reloading the scenario pack from disk without restarting MCP."
       [ prop "scenarioPath" "string"  "Optional path to scenario dir or .hizpack (hot-reloads from disk!). Omit or pass '' / 'builtin' for default scenario (scenarios/echoes_of_the_endless)."

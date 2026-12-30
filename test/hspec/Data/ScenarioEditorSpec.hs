@@ -10,6 +10,7 @@ import qualified Data.Aeson.KeyMap as KM
 import qualified Data.ByteString.Char8 as BS8
 import Data.Foldable (toList)
 import Data.List (find)
+import qualified Data.Map.Strict as Map
 import qualified Data.Text as T
 import System.Directory (createDirectoryIfMissing, doesDirectoryExist, removeDirectoryRecursive)
 import Test.Hspec
@@ -164,5 +165,87 @@ spec = describe "ScenarioEditor shared sync core & EditorBridge" $ do
             Right st -> do
               files <- packListFiles st ""
               any (\f -> ".hizardry-editor" `isPrefixOfStr` f) files `shouldBe` False
+
+  it "upserts & deletes DB entities with ETag conflict protection, evaluates formulas, and lists/uploads assets" $
+    withTmpRoot $ do
+      eCreated <- createScenarioFromTemplate tmpRoot "test_db" (Just "TestDB") Nothing (Just "scenarios/mini_crypt")
+      case eCreated of
+        Left err -> expectationFailure ("createScenarioFromTemplate failed: " ++ show err)
+        Right _  -> return ()
+
+      let scDir = tmpRoot ++ "/test_db"
+
+      -- 1. Read enemies DB
+      eDb0 <- getDbCategory scDir "enemies"
+      rev0 <- case eDb0 of
+        Left err -> expectationFailure ("getDbCategory failed: " ++ show err) >> return ""
+        Right db0 -> do
+          lookupVal "count" db0 `shouldBe` Just (Aeson.toJSON (4 :: Int))
+          return (maybe "" id (lookupStr "revision" db0))
+
+      -- 2. Upsert a brand new enemy #50
+      let newEnemy = Aeson.object
+            [ "id" .= (50 :: Int)
+            , "name" .= Aeson.object ["en" .= ("Test Imp" :: String), "jp" .= ("テスト小鬼" :: String)]
+            , "nameUndetermined" .= Aeson.object ["en" .= ("IMP?" :: String), "jp" .= ("小鬼?" :: String)]
+            , "pic" .= (1001 :: Int)
+            , "picUndetermined" .= (2129 :: Int)
+            , "lv" .= (2 :: Int)
+            , "hpFormula" .= ("2d6+2" :: String)
+            , "ac" .= (8 :: Int)
+            , "exp" .= (180 :: Int)
+            , "numOfOccurrences" .= ("1d2" :: String)
+            , "actions" .= [Aeson.object ["kind" .= ("Fight" :: String), "count" .= (1 :: Int), "damage" .= ("1d4" :: String), "target" .= ("1d3" :: String)]]
+            , "dropGold" .= ("2d10" :: String)
+            , "attrLabels" .= (["demon"] :: [String])
+            ]
+      eUp <- upsertDbEntity scDir "enemies" newEnemy (Just rev0) "ai" Nothing
+      rev1 <- case eUp of
+        Left err -> expectationFailure ("upsertDbEntity failed: " ++ show err) >> return ""
+        Right r -> do
+          lookupVal "created" r `shouldBe` Just (Aeson.toJSON True)
+          return (maybe "" id (lookupStr "revision" r))
+
+      -- 3. Stale rev0 must conflict on deleteDbEntity
+      eDelConflict <- deleteDbEntity scDir "enemies" (Aeson.toJSON (50 :: Int)) (Just rev0) "human" Nothing
+      case eDelConflict of
+        Left ErrConflict{} -> return ()
+        other -> expectationFailure ("Expected ErrConflict on deleteDbEntity, got: " ++ show other)
+
+      -- 4. Delete with latest rev1 succeeds
+      eDel <- deleteDbEntity scDir "enemies" (Aeson.toJSON (50 :: Int)) (Just rev1) "human" Nothing
+      case eDel of
+        Left err -> expectationFailure ("deleteDbEntity failed: " ++ show err)
+        Right _  -> return ()
+
+      eDbAfter <- getDbCategory scDir "enemies"
+      case eDbAfter of
+        Left err -> expectationFailure ("getDbCategory after delete failed: " ++ show err)
+        Right dbA -> lookupVal "count" dbA `shouldBe` Just (Aeson.toJSON (4 :: Int))
+
+      -- 5. Formula preview evaluation
+      let fOk = evalFormulaPreview "3d6+2" Map.empty
+      lookupVal "valid" fOk `shouldBe` Just (Aeson.toJSON True)
+      let fVar = evalFormulaPreview "(lv)d8+vit" (Map.fromList [("lv", 3), ("vit", 10)])
+      lookupVal "valid" fVar `shouldBe` Just (Aeson.toJSON True)
+      let fBadSyntax = evalFormulaPreview "(3d6 + 2" Map.empty
+      lookupVal "valid" fBadSyntax `shouldBe` Just (Aeson.toJSON False)
+      let fDivZero = evalFormulaPreview "10 / 0" Map.empty
+      lookupVal "valid" fDivZero `shouldBe` Just (Aeson.toJSON False)
+
+      -- 6. Upload custom picture asset (1x1 transparent PNG base64) and verify it appears in listScenarioAssets
+      let tinyPngB64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+      eUpl <- uploadScenarioAsset scDir "picture" "9999.png" tinyPngB64 Nothing
+      case eUpl of
+        Left err -> expectationFailure ("uploadScenarioAsset failed: " ++ show err)
+        Right u  -> lookupStr "relPath" u `shouldBe` Just "pictures/9999.png"
+
+      eAssets <- listScenarioAssets scDir
+      case eAssets of
+        Left err -> expectationFailure ("listScenarioAssets failed: " ++ show err)
+        Right a -> case lookupVal "pictures" a of
+          Just (Aeson.Array arr) ->
+            any (\p -> lookupStr "slot" p == Just "9999") (toList arr) `shouldBe` True
+          _ -> expectationFailure "Expected pictures array in listScenarioAssets"
   where
     isPrefixOfStr pre s = take (length pre) s == pre
