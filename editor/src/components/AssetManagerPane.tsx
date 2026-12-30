@@ -1,10 +1,14 @@
 import React, { useMemo, useRef, useState } from "react";
 import { editorClient } from "../api/editorClient";
-import type { ScenarioAssetsCatalog } from "../types";
+import type { MazeHeaderInfo, ScenarioAssetsCatalog } from "../types";
+import type { DbReferenceBundle } from "./DatabaseEditorPane";
+import { AssetsManifestEditor, AudioManifestEditor } from "./ManifestEditors";
 
 interface AssetManagerPaneProps {
   scenarioPath: string;
   assets: ScenarioAssetsCatalog | null;
+  mazes?: MazeHeaderInfo[];
+  refs?: DbReferenceBundle;
   onRefresh: () => Promise<void>;
   onNotify: (kind: "info" | "warn" | "error", text: string) => void;
 }
@@ -31,10 +35,12 @@ async function fileToBase64(file: File): Promise<string> {
 export const AssetManagerPane: React.FC<AssetManagerPaneProps> = ({
   scenarioPath,
   assets,
+  mazes = [],
+  refs = { enemies: [], items: [], spells: [], jobs: [], races: [] },
   onRefresh,
   onNotify
 }) => {
-  const [tab, setTab] = useState<"pictures" | "textures" | "audio">("pictures");
+  const [tab, setTab] = useState<"pictures" | "textures" | "audio" | "assets_json" | "audio_json">("pictures");
   const [picFilter, setPicFilter] = useState<"all" | "scenario" | "enemy" | "undetermined" | "general">("all");
   const [picQuery, setPicQuery] = useState("");
   const [picSlotId, setPicSlotId] = useState("1900");
@@ -148,6 +154,20 @@ export const AssetManagerPane: React.FC<AssetManagerPaneProps> = ({
           </button>
           <button type="button" className={`seg-btn ${tab === "audio" ? "active" : ""}`} onClick={() => setTab("audio")}>
             BGM / SE ({assets?.audio.length ?? 0})
+          </button>
+          <button
+            type="button"
+            className={`seg-btn ${tab === "assets_json" ? "active" : ""}`}
+            onClick={() => setTab("assets_json")}
+          >
+            🎨 背景・テーマ (assets.json)
+          </button>
+          <button
+            type="button"
+            className={`seg-btn ${tab === "audio_json" ? "active" : ""}`}
+            onClick={() => setTab("audio_json")}
+          >
+            🎵 曲割当 (audio.json)
           </button>
         </div>
       </div>
@@ -360,6 +380,24 @@ export const AssetManagerPane: React.FC<AssetManagerPaneProps> = ({
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {tab === "assets_json" && (
+        <div className="asset-body">
+          <AssetsManifestEditor scenarioPath={scenarioPath} assets={assets} onNotify={onNotify} />
+        </div>
+      )}
+
+      {tab === "audio_json" && (
+        <div className="asset-body">
+          <AudioManifestEditor
+            scenarioPath={scenarioPath}
+            assets={assets}
+            mazes={mazes}
+            refs={refs}
+            onNotify={onNotify}
+          />
         </div>
       )}
     </div>

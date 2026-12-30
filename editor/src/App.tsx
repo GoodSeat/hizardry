@@ -1572,6 +1572,7 @@ export default function App() {
               data={dbCache[centerView.category]!}
               refs={dbRefs}
               pictures={assets?.pictures || []}
+              eventIds={(eventsData?.events || []).map((e) => e.id)}
               busy={busy}
               onDirtyChange={setFormDirty}
               onSelectId={setSelectedDbId}
@@ -1621,6 +1622,8 @@ export default function App() {
             <AssetManagerPane
               scenarioPath={activeScenarioPath}
               assets={assets}
+              mazes={overview?.mazes || []}
+              refs={dbRefs}
               onRefresh={() => refreshAssets(activeScenarioPath)}
               onNotify={pushToast}
             />

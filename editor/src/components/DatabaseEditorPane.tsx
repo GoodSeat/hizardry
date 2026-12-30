@@ -4,6 +4,16 @@ import type {
   DbCategoryData,
   PictureAssetEntry
 } from "../types";
+import {
+  AddStatusErrorListEditor,
+  ItemUseEffectEditor,
+  ResistErrorListEditor,
+  SIMPLE_STATUSES,
+  StatusErrorSelector,
+  VsEffectListEditor,
+  WeaponDetailEditor,
+  type AddStatusErrorEntry
+} from "./DbSubEditors";
 import { FormulaInput } from "./FormulaInput";
 import { PicturePickerModal } from "./PicturePickerModal";
 
@@ -21,6 +31,7 @@ interface DatabaseEditorPaneProps {
   data: DbCategoryData;
   refs: DbReferenceBundle;
   pictures: PictureAssetEntry[];
+  eventIds?: number[];
   busy: boolean;
   onDirtyChange: (dirty: boolean) => void;
   onSelectId?: (id: string) => void;
@@ -183,6 +194,7 @@ export const DatabaseEditorPane: React.FC<DatabaseEditorPaneProps> = ({
   data,
   refs,
   pictures,
+  eventIds = [],
   busy,
   onDirtyChange,
   onSelectId,
@@ -401,12 +413,15 @@ export const DatabaseEditorPane: React.FC<DatabaseEditorPaneProps> = ({
                 <ItemForm
                   draft={draft}
                   refs={refs}
+                  eventIds={eventIds}
                   picUrlById={picUrlById}
                   onChange={updateDraft}
                   onOpenPicker={() => setPickerTarget({ field: "picture", defaultFilter: "general" })}
                 />
               )}
-              {category === "spells" && <SpellForm draft={draft} onChange={updateDraft} />}
+              {category === "spells" && (
+                <SpellForm draft={draft} eventIds={eventIds} onChange={updateDraft} />
+              )}
               {category === "jobs" && <JobForm draft={draft} refs={refs} onChange={updateDraft} />}
               {category === "races" && <RaceForm draft={draft} onChange={updateDraft} />}
 
@@ -498,6 +513,15 @@ const EnemyForm: React.FC<{
   const actions = Array.isArray(draft.actions) ? (draft.actions as Record<string, unknown>[]) : [];
   const drops = Array.isArray(draft.dropItem) ? (draft.dropItem as Record<string, unknown>[]) : [];
   const attrs = Array.isArray(draft.attrLabels) ? (draft.attrLabels as string[]) : [];
+  const enemyParam = (draft.param && typeof draft.param === "object"
+    ? draft.param
+    : {}) as Record<string, number>;
+  const resistError = Array.isArray(draft.resistError)
+    ? (draft.resistError as Array<{ status: unknown; prob: string }>)
+    : [];
+  const vsEffects = Array.isArray(draft.vsEffectLabels)
+    ? (draft.vsEffectLabels as Array<{ label: string; formula: string }>)
+    : [];
   const picId = typeof draft.pic === "number" ? draft.pic : 0;
   const unidId = typeof draft.picUndetermined === "number" ? draft.picUndetermined : 0;
 
@@ -742,6 +766,71 @@ const EnemyForm: React.FC<{
             </div>
           </label>
         </div>
+        <div className="form-grid-3" style={{ marginTop: 10 }}>
+          <label className="form-field">
+            <span>前進確率 % (moveFrontProb)</span>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              className="text-input"
+              value={Number(draft.moveFrontProb ?? 0)}
+              onChange={(e) => onChange((c) => ({ ...c, moveFrontProb: Number(e.target.value) }))}
+            />
+          </label>
+          <label className="form-field">
+            <span>専用戦闘 BGM ID (enemyBGM, 任意)</span>
+            <input
+              className="text-input mono-input"
+              placeholder="空欄で既定BGM"
+              value={typeof draft.enemyBGM === "string" ? draft.enemyBGM : ""}
+              onChange={(e) =>
+                onChange((c) => {
+                  const next = { ...c };
+                  if (e.target.value.trim()) next.enemyBGM = e.target.value.trim();
+                  else delete next.enemyBGM;
+                  return next;
+                })
+              }
+            />
+          </label>
+          <div className="form-field">
+            <span>能力値 (param: 任意上書き)</span>
+            <div className="stat-grid-6">
+              {STAT_KEYS.map((sk) => (
+                <label key={sk} className="form-field">
+                  <span>{sk.toUpperCase()}</span>
+                  <input
+                    type="number"
+                    className="text-input"
+                    value={enemyParam[sk] ?? 10}
+                    onChange={(e) =>
+                      onChange((c) => ({
+                        ...c,
+                        param: { ...enemyParam, [sk]: Number(e.target.value) }
+                      }))
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Resistances & Element Modifiers */}
+      <div className="form-card">
+        <div className="panel-title">状態異常耐性・属性補正</div>
+        <div className="form-sections" style={{ gap: 10 }}>
+          <ResistErrorListEditor
+            entries={resistError}
+            onChange={(next) => onChange((c) => ({ ...c, resistError: next }))}
+          />
+          <VsEffectListEditor
+            entries={vsEffects}
+            onChange={(next) => onChange((c) => ({ ...c, vsEffectLabels: next }))}
+          />
+        </div>
       </div>
 
       {/* Actions Editor */}
@@ -779,118 +868,135 @@ const EnemyForm: React.FC<{
               const next = actions.map((a, i) => (i === idx ? base : a));
               onChange((c) => ({ ...c, actions: next }));
             };
+            const actAddStatuses = Array.isArray(act.addStatusErrors)
+              ? (act.addStatusErrors as AddStatusErrorEntry[])
+              : [];
             return (
-              <div key={idx} className="subrow">
-                <select className="select-input" value={kind} onChange={(e) => setKind(e.target.value)}>
-                  <option value="Fight">直接攻撃 (Fight)</option>
-                  <option value="Spelling">呪文 (Spelling)</option>
-                  <option value="Breath">ブレス (Breath)</option>
-                  <option value="CallBackup">仲間を呼ぶ (CallBackup)</option>
-                  <option value="Run">逃走 (Run)</option>
-                </select>
+              <div key={idx} className="subcard">
+                <div className="subrow" style={{ alignItems: "flex-start" }}>
+                  <select className="select-input" value={kind} onChange={(e) => setKind(e.target.value)}>
+                    <option value="Fight">直接攻撃 (Fight)</option>
+                    <option value="Spelling">呪文 (Spelling)</option>
+                    <option value="Breath">ブレス (Breath)</option>
+                    <option value="CallBackup">仲間を呼ぶ (CallBackup)</option>
+                    <option value="Run">逃走 (Run)</option>
+                  </select>
+
+                  {kind === "Fight" && (
+                    <>
+                      <label className="inline-field">
+                        <span>回数</span>
+                        <input
+                          type="number"
+                          min={1}
+                          className="num-input"
+                          value={Number(act.count ?? 1)}
+                          onChange={(e) => updateAct({ count: Number(e.target.value) })}
+                        />
+                      </label>
+                      <div style={{ flex: 1 }}>
+                        <FormulaInput
+                          compact
+                          scope="actor_vs_target"
+                          value={String(act.damage ?? "1d6")}
+                          placeholder="ダメージ式"
+                          onChange={(v) => updateAct({ damage: v })}
+                        />
+                      </div>
+                      <input
+                        className="text-input"
+                        style={{ width: 76 }}
+                        title="ターゲット列式 (例: 1d3)"
+                        value={String(act.target ?? "1d3")}
+                        onChange={(e) => updateAct({ target: e.target.value })}
+                      />
+                    </>
+                  )}
+
+                  {kind === "Spelling" && (
+                    <select
+                      className="select-input"
+                      style={{ flex: 1 }}
+                      value={String(act.spellId ?? "")}
+                      onChange={(e) => updateAct({ spellId: e.target.value })}
+                    >
+                      {refs.spells.map((sp) => (
+                        <option key={sp.id} value={String(sp.id)}>
+                          #{sp.id} {sp.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  {kind === "Breath" && (
+                    <>
+                      <div style={{ flex: 1 }}>
+                        <FormulaInput
+                          compact
+                          scope="actor_vs_target"
+                          value={String(act.damage ?? "2d6")}
+                          onChange={(v) => updateAct({ damage: v })}
+                        />
+                      </div>
+                      <input
+                        className="text-input"
+                        style={{ width: 110 }}
+                        title="ブレス属性ラベル (カンマ区切り、例: fire)"
+                        placeholder="属性 (fire)"
+                        value={
+                          Array.isArray(act.labels)
+                            ? (act.labels as string[]).join(", ")
+                            : typeof act.attr === "string"
+                              ? act.attr
+                              : "fire"
+                        }
+                        onChange={(e) => {
+                          const labels = e.target.value
+                            .split(",")
+                            .map((s) => s.trim())
+                            .filter(Boolean);
+                          const next = actions.map((a, i) => {
+                            if (i !== idx) return a;
+                            const copy: Record<string, unknown> = { ...a, labels };
+                            delete copy.attr;
+                            return copy;
+                          });
+                          onChange((c) => ({ ...c, actions: next }));
+                        }}
+                      />
+                    </>
+                  )}
+
+                  {kind === "CallBackup" && (
+                    <div style={{ flex: 1 }}>
+                      <FormulaInput
+                        compact
+                        scope="actor_vs_target"
+                        placeholder="成功確率式 (例: 50)"
+                        value={String(act.prob ?? "50")}
+                        onChange={(v) => updateAct({ prob: v })}
+                      />
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    onClick={() => onChange((c) => ({ ...c, actions: actions.filter((_, i) => i !== idx) }))}
+                  >
+                    ✕
+                  </button>
+                </div>
 
                 {kind === "Fight" && (
-                  <>
-                    <label className="inline-field">
-                      <span>回数</span>
-                      <input
-                        type="number"
-                        min={1}
-                        className="num-input"
-                        value={Number(act.count ?? 1)}
-                        onChange={(e) => updateAct({ count: Number(e.target.value) })}
-                      />
-                    </label>
-                    <div style={{ flex: 1 }}>
-                      <FormulaInput
-                        compact
-                        scope="actor_vs_target"
-                        value={String(act.damage ?? "1d6")}
-                        placeholder="ダメージ式"
-                        onChange={(v) => updateAct({ damage: v })}
-                      />
-                    </div>
-                    <input
-                      className="text-input"
-                      style={{ width: 76 }}
-                      title="ターゲット列式 (例: 1d3)"
-                      value={String(act.target ?? "1d3")}
-                      onChange={(e) => updateAct({ target: e.target.value })}
+                  <div style={{ marginTop: 6 }}>
+                    <AddStatusErrorListEditor
+                      title="攻撃時の追加状態異常"
+                      entries={actAddStatuses}
+                      onChange={(next) => updateAct({ addStatusErrors: next })}
                     />
-                  </>
+                  </div>
                 )}
-
-                {kind === "Spelling" && (
-                  <select
-                    className="select-input"
-                    style={{ flex: 1 }}
-                    value={String(act.spellId ?? "")}
-                    onChange={(e) => updateAct({ spellId: e.target.value })}
-                  >
-                    {refs.spells.map((sp) => (
-                      <option key={sp.id} value={String(sp.id)}>
-                        #{sp.id} {sp.label}
-                      </option>
-                    ))}
-                  </select>
-                )}
-
-                {kind === "Breath" && (
-                  <>
-                    <div style={{ flex: 1 }}>
-                      <FormulaInput
-                        compact
-                        scope="actor_vs_target"
-                        value={String(act.damage ?? "2d6")}
-                        onChange={(v) => updateAct({ damage: v })}
-                      />
-                    </div>
-                    <input
-                      className="text-input"
-                      style={{ width: 110 }}
-                      title="ブレス属性ラベル (カンマ区切り、例: fire)"
-                      placeholder="属性 (fire)"
-                      value={
-                        Array.isArray(act.labels)
-                          ? (act.labels as string[]).join(", ")
-                          : typeof act.attr === "string"
-                            ? act.attr
-                            : "fire"
-                      }
-                      onChange={(e) => {
-                        const labels = e.target.value
-                          .split(",")
-                          .map((s) => s.trim())
-                          .filter(Boolean);
-                        const next = actions.map((a, i) => {
-                          if (i !== idx) return a;
-                          const copy: Record<string, unknown> = { ...a, labels };
-                          delete copy.attr;
-                          return copy;
-                        });
-                        onChange((c) => ({ ...c, actions: next }));
-                      }}
-                    />
-                  </>
-                )}
-
-                {kind === "CallBackup" && (
-                  <input
-                    className="text-input"
-                    style={{ flex: 1 }}
-                    placeholder="成功確率式 (例: 50)"
-                    value={String(act.prob ?? "50")}
-                    onChange={(e) => updateAct({ prob: e.target.value })}
-                  />
-                )}
-
-                <button
-                  type="button"
-                  className="mini-btn"
-                  onClick={() => onChange((c) => ({ ...c, actions: actions.filter((_, i) => i !== idx) }))}
-                >
-                  ✕
-                </button>
               </div>
             );
           })}
@@ -966,10 +1072,11 @@ const EnemyForm: React.FC<{
 const ItemForm: React.FC<{
   draft: Record<string, unknown>;
   refs: DbReferenceBundle;
+  eventIds: number[];
   picUrlById: Map<number, string>;
   onChange: (fn: (c: Record<string, unknown>) => Record<string, unknown>) => void;
   onOpenPicker: () => void;
-}> = ({ draft, refs, picUrlById, onChange, onOpenPicker }) => {
+}> = ({ draft, refs, eventIds, picUrlById, onChange, onOpenPicker }) => {
   const isEquip = draft.itemType === "Equip";
   const equip = (draft.equip && typeof draft.equip === "object"
     ? draft.equip
@@ -978,7 +1085,31 @@ const ItemForm: React.FC<{
     draft.usingEffect && typeof draft.usingEffect === "object"
       ? (draft.usingEffect as Record<string, unknown>)
       : null;
-  const attrs = Array.isArray(draft.attributes) ? (draft.attributes as string[]) : [];
+  const spEffect =
+    draft.spEffect && typeof draft.spEffect === "object"
+      ? (draft.spEffect as Record<string, unknown>)
+      : null;
+  const rawAttrs = Array.isArray(draft.attributes) ? (draft.attributes as unknown[]) : [];
+  const hasAttrFlag = (flag: string) =>
+    rawAttrs.some((a) => a === flag || (a && typeof a === "object" && (a as Record<string, unknown>).kind === flag));
+  const healAttr = rawAttrs.find(
+    (a) => a && typeof a === "object" && (a as Record<string, unknown>).kind === "Heal"
+  ) as { kind: "Heal"; amount: number; onlyWhenEquip?: boolean } | undefined;
+
+  const setAttrFlag = (flag: string, on: boolean) => {
+    const filtered = rawAttrs.filter(
+      (a) => !(a === flag || (a && typeof a === "object" && (a as Record<string, unknown>).kind === flag))
+    );
+    onChange((c) => ({ ...c, attributes: on ? [...filtered, flag] : filtered }));
+  };
+
+  const setHealAttr = (next: { kind: "Heal"; amount: number; onlyWhenEquip: boolean } | null) => {
+    const filtered = rawAttrs.filter(
+      (a) => !(a && typeof a === "object" && (a as Record<string, unknown>).kind === "Heal")
+    );
+    onChange((c) => ({ ...c, attributes: next ? [...filtered, next] : filtered }));
+  };
+
   const picId = typeof draft.picture === "number" ? draft.picture : null;
 
   const toggleJobList = (field: "enableToEquip" | "enableToUse", jobId: string) => {
@@ -988,6 +1119,15 @@ const ItemForm: React.FC<{
     const next = list.includes(jobId) ? list.filter((x) => x !== jobId) : [...list, jobId];
     onChange((c) => ({ ...c, [field]: next.length === allIds.length ? "All" : next }));
   };
+
+  const equipSlot = String(equip.slot ?? "Weapon");
+  const eqResistLabels = Array.isArray(equip.resistLabels) ? (equip.resistLabels as string[]) : [];
+  const eqResistError = Array.isArray(equip.resistError)
+    ? (equip.resistError as Array<{ status: unknown; prob: string }>)
+    : [];
+  const eqVsEffects = Array.isArray(equip.vsEffectLabels)
+    ? (equip.vsEffectLabels as Array<{ label: string; formula: string }>)
+    : [];
 
   return (
     <div className="form-sections">
@@ -1096,24 +1236,60 @@ const ItemForm: React.FC<{
           </label>
 
           <div className="form-field">
-            <span>属性フラグ</span>
+            <span>属性フラグ (attributes)</span>
             <div className="flag-chips">
               {ITEM_ATTRS.map((a) => (
                 <label key={a} className="chk-label">
                   <input
                     type="checkbox"
-                    checked={attrs.includes(a)}
-                    onChange={(e) =>
-                      onChange((c) => ({
-                        ...c,
-                        attributes: e.target.checked ? [...attrs, a] : attrs.filter((x) => x !== a)
-                      }))
-                    }
+                    checked={hasAttrFlag(a)}
+                    onChange={(e) => setAttrFlag(a, e.target.checked)}
                   />
-                  <span>{a}</span>
+                  <span>{a === "Cursed" ? "呪い (Cursed)" : "破棄不可 (CantDrop)"}</span>
                 </label>
               ))}
+              <label className="chk-label">
+                <input
+                  type="checkbox"
+                  checked={Boolean(healAttr)}
+                  onChange={(e) =>
+                    setHealAttr(e.target.checked ? { kind: "Heal", amount: 1, onlyWhenEquip: true } : null)
+                  }
+                />
+                <span>自動回復 (Heal)</span>
+              </label>
             </div>
+            {healAttr && (
+              <div className="inline-field" style={{ marginTop: 4 }}>
+                <span>回復量</span>
+                <input
+                  type="number"
+                  className="num-input"
+                  value={Number(healAttr.amount ?? 1)}
+                  onChange={(e) =>
+                    setHealAttr({
+                      kind: "Heal",
+                      amount: Number(e.target.value),
+                      onlyWhenEquip: healAttr.onlyWhenEquip !== false
+                    })
+                  }
+                />
+                <label className="chk-label">
+                  <input
+                    type="checkbox"
+                    checked={healAttr.onlyWhenEquip !== false}
+                    onChange={(e) =>
+                      setHealAttr({
+                        kind: "Heal",
+                        amount: Number(healAttr.amount ?? 1),
+                        onlyWhenEquip: e.target.checked
+                      })
+                    }
+                  />
+                  <span>装備時のみ</span>
+                </label>
+              </div>
+            )}
           </div>
 
           <div className="form-field">
@@ -1138,17 +1314,46 @@ const ItemForm: React.FC<{
             </div>
           </div>
         </div>
+
+        <div className="form-field" style={{ marginTop: 10 }}>
+          <span>使用可能職業 (enableToUse)</span>
+          <div className="flag-chips">
+            <button
+              type="button"
+              className={`chip-btn ${draft.enableToUse === "All" || !draft.enableToUse ? "chip-on" : ""}`}
+              onClick={() => onChange((c) => ({ ...c, enableToUse: "All" }))}
+            >
+              全職業 (All)
+            </button>
+            {refs.jobs.map((j) => {
+              const enabled =
+                draft.enableToUse === "All" ||
+                !draft.enableToUse ||
+                (Array.isArray(draft.enableToUse) && (draft.enableToUse as string[]).includes(j.id));
+              return (
+                <button
+                  key={j.id}
+                  type="button"
+                  className={`chip-btn ${enabled ? "chip-on" : ""}`}
+                  onClick={() => toggleJobList("enableToUse", j.id)}
+                >
+                  {j.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {isEquip && (
         <div className="form-card">
           <div className="panel-title">装備パラメータ</div>
-          <div className="form-grid-3">
+          <div className="form-grid-4">
             <label className="form-field">
               <span>装備部位 (slot)</span>
               <select
                 className="select-input"
-                value={String(equip.slot ?? "Weapon")}
+                value={equipSlot}
                 onChange={(e) => onChange((c) => ({ ...c, equip: { ...equip, slot: e.target.value } }))}
               >
                 {EQUIP_SLOTS.map((s) => (
@@ -1159,37 +1364,101 @@ const ItemForm: React.FC<{
               </select>
             </label>
             <div className="form-field">
-              <span>攻撃ダメージ式 (damage)</span>
+              <span>AC 補正 (ac, 例: -2)</span>
               <FormulaInput
-                scope="actor_vs_target"
-                value={String(equip.damage ?? "")}
-                placeholder="武器の場合: 1d8+1"
+                compact
+                scope="character_base"
+                value={String(equip.ac ?? "")}
+                placeholder="0"
                 onChange={(v) =>
                   onChange((c) => {
                     const next = { ...equip };
-                    if (v.trim()) next.damage = v;
-                    else delete next.damage;
-                    return { ...c, equip: next };
-                  })
-                }
-              />
-            </div>
-            <label className="form-field">
-              <span>AC 補正 (例: -2)</span>
-              <input
-                className="text-input mono-input"
-                value={String(equip.ac ?? "")}
-                placeholder="-2"
-                onChange={(e) =>
-                  onChange((c) => {
-                    const next = { ...equip };
-                    if (e.target.value.trim()) next.ac = e.target.value;
+                    if (v.trim()) next.ac = v;
                     else delete next.ac;
                     return { ...c, equip: next };
                   })
                 }
               />
-            </label>
+            </div>
+            <div className="form-field">
+              <span>命中補正 (st)</span>
+              <FormulaInput
+                compact
+                scope="actor_vs_target"
+                value={String(equip.st ?? "")}
+                placeholder="0"
+                onChange={(v) =>
+                  onChange((c) => {
+                    const next = { ...equip };
+                    if (v.trim()) next.st = v;
+                    else delete next.st;
+                    return { ...c, equip: next };
+                  })
+                }
+              />
+            </div>
+            <div className="form-field">
+              <span>追加攻撃回数 (at)</span>
+              <FormulaInput
+                compact
+                scope="actor_vs_target"
+                value={String(equip.at ?? "")}
+                placeholder="0"
+                onChange={(v) =>
+                  onChange((c) => {
+                    const next = { ...equip };
+                    if (v.trim()) next.at = v;
+                    else delete next.at;
+                    return { ...c, equip: next };
+                  })
+                }
+              />
+            </div>
+          </div>
+
+          {equipSlot === "Weapon" && (
+            <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
+              <div className="panel-title" style={{ marginBottom: 6 }}>
+                武器詳細設定
+              </div>
+              <WeaponDetailEditor
+                value={equip}
+                onChange={(nextEq) => onChange((c) => ({ ...c, equip: nextEq }))}
+              />
+            </div>
+          )}
+
+          <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
+            <div className="form-sections" style={{ gap: 8 }}>
+              <label className="form-field">
+                <span>防御種族耐性 (resistLabels, 該当種族からの被ダメ半減)</span>
+                <input
+                  className="text-input mono-input"
+                  placeholder="undead, demon, dragon"
+                  value={eqResistLabels.join(", ")}
+                  onChange={(e) =>
+                    onChange((c) => ({
+                      ...c,
+                      equip: {
+                        ...equip,
+                        resistLabels: e.target.value
+                          .split(",")
+                          .map((s) => s.trim())
+                          .filter(Boolean)
+                      }
+                    }))
+                  }
+                />
+              </label>
+              <ResistErrorListEditor
+                entries={eqResistError}
+                onChange={(next) => onChange((c) => ({ ...c, equip: { ...equip, resistError: next } }))}
+              />
+              <VsEffectListEditor
+                entries={eqVsEffects}
+                onChange={(next) => onChange((c) => ({ ...c, equip: { ...equip, vsEffectLabels: next } }))}
+              />
+            </div>
           </div>
 
           <div className="form-field" style={{ marginTop: 10 }}>
@@ -1223,91 +1492,35 @@ const ItemForm: React.FC<{
         </div>
       )}
 
-      <div className="form-card">
-        <div className="panel-header-row">
-          <div className="panel-title">使用効果 (usingEffect)</div>
-          <label className="chk-label">
-            <input
-              type="checkbox"
-              checked={Boolean(usingEffect)}
-              onChange={(e) =>
-                onChange((c) => {
-                  const next = { ...c };
-                  if (e.target.checked) {
-                    next.usingEffect = {
-                      kind: "EqSpell",
-                      spellId: refs.spells[0]?.id ?? 112,
-                      breakProb: 100,
-                      whenBroken: "Lost"
-                    };
-                  } else {
-                    delete next.usingEffect;
-                  }
-                  return next;
-                })
-              }
-            />
-            <span>使用効果あり</span>
-          </label>
-        </div>
+      <ItemUseEffectEditor
+        title="使用効果 (usingEffect)"
+        value={usingEffect}
+        refs={refs}
+        eventIds={eventIds}
+        onChange={(next) =>
+          onChange((c) => {
+            const copy = { ...c };
+            if (next) copy.usingEffect = next;
+            else delete copy.usingEffect;
+            return copy;
+          })
+        }
+      />
 
-        {usingEffect && (
-          <div className="form-grid-3">
-            <label className="form-field">
-              <span>発動呪文 (spellId)</span>
-              <select
-                className="select-input"
-                value={Number(usingEffect.spellId ?? 0)}
-                onChange={(e) =>
-                  onChange((c) => ({
-                    ...c,
-                    usingEffect: { ...usingEffect, kind: "EqSpell", spellId: Number(e.target.value) }
-                  }))
-                }
-              >
-                {refs.spells.map((sp) => (
-                  <option key={sp.id} value={sp.id}>
-                    #{sp.id} {sp.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field">
-              <span>破損確率 % (breakProb)</span>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                className="text-input"
-                value={Number(usingEffect.breakProb ?? 100)}
-                onChange={(e) =>
-                  onChange((c) => ({
-                    ...c,
-                    usingEffect: { ...usingEffect, breakProb: Number(e.target.value) }
-                  }))
-                }
-              />
-            </label>
-            <label className="form-field">
-              <span>破損時 (whenBroken)</span>
-              <select
-                className="select-input"
-                value={String(usingEffect.whenBroken ?? "Lost")}
-                onChange={(e) =>
-                  onChange((c) => ({
-                    ...c,
-                    usingEffect: { ...usingEffect, whenBroken: e.target.value }
-                  }))
-                }
-              >
-                <option value="Lost">消滅 (Lost)</option>
-                <option value="Broken">壊れたアイテム化 (Broken)</option>
-                <option value="Keep">そのまま (Keep)</option>
-              </select>
-            </label>
-          </div>
-        )}
-      </div>
+      <ItemUseEffectEditor
+        title="SP 開放効果 (spEffect: アイテムの力を解き放つ)"
+        value={spEffect}
+        refs={refs}
+        eventIds={eventIds}
+        onChange={(next) =>
+          onChange((c) => {
+            const copy = { ...c };
+            if (next) copy.spEffect = next;
+            else delete copy.spEffect;
+            return copy;
+          })
+        }
+      />
     </div>
   );
 };
@@ -1316,13 +1529,84 @@ const ItemForm: React.FC<{
 
 const SpellForm: React.FC<{
   draft: Record<string, unknown>;
+  eventIds: number[];
   onChange: (fn: (c: Record<string, unknown>) => Record<string, unknown>) => void;
-}> = ({ draft, onChange }) => {
+}> = ({ draft, eventIds, onChange }) => {
   const enableIn = Array.isArray(draft.enableIn) ? (draft.enableIn as string[]) : [];
   const attrs = Array.isArray(draft.attrLabels) ? (draft.attrLabels as string[]) : [];
   const effect = (draft.effect && typeof draft.effect === "object"
     ? draft.effect
     : { kind: "Damage", formula: "1d8" }) as Record<string, unknown>;
+  const effKind = String(effect.kind ?? "Damage");
+
+  const setEffect = (nextEff: Record<string, unknown>) =>
+    onChange((c) => ({ ...c, effect: nextEff }));
+
+  const switchEffectKind = (k: string) => {
+    switch (k) {
+      case "Damage":
+        setEffect({ kind: "Damage", formula: "2d6" });
+        break;
+      case "Cure":
+        setEffect({ kind: "Cure", formula: "1d8", cureStatuses: [] });
+        break;
+      case "Resurrection":
+        setEffect({ kind: "Resurrection", formula: "1", targets: [{ status: "Dead", prob: "50+pie*2" }] });
+        break;
+      case "ChangeParam":
+        setEffect({
+          kind: "ChangeParam",
+          adParam: { str: "0", iq: "0", pie: "0", vit: "0", agi: "0", luk: "0", ac: "-2", name: "" },
+          term: "OnlyInBattle",
+          message: { en: "'s armor hardened!", jp: " の防御力が上がった！" }
+        });
+        break;
+      case "AddStatusError":
+        setEffect({
+          kind: "AddStatusError",
+          entries: [{ status: "Sleep", prob: "60", message: { en: " fell asleep!", jp: " は眠ってしまった！" } }]
+        });
+        break;
+      case "AddLight":
+        setEffect({ kind: "AddLight", time: 30, super: false });
+        break;
+      case "CheckLocation":
+        setEffect({ kind: "CheckLocation", mode: "ViewMap" });
+        break;
+      case "MoveLocation":
+        setEffect({ kind: "MoveLocation", mode: "ViewMap" });
+        break;
+      case "IdentifyTrap":
+        setEffect({ kind: "IdentifyTrap", formula: "95" });
+        break;
+      case "Event":
+        setEffect({ kind: "Event", eventId: eventIds[0] ?? 1 });
+        break;
+      default:
+        setEffect({ kind: k });
+    }
+  };
+
+  const cureStatuses = Array.isArray(effect.cureStatuses) ? (effect.cureStatuses as unknown[]) : [];
+  const resTargets = Array.isArray(effect.targets)
+    ? (effect.targets as Array<{ status: unknown; prob: string }>)
+    : [];
+  const adParam = (effect.adParam && typeof effect.adParam === "object"
+    ? effect.adParam
+    : {}) as Record<string, string>;
+  const termKind =
+    typeof effect.term === "string"
+      ? effect.term
+      : effect.term && typeof effect.term === "object"
+        ? String((effect.term as Record<string, unknown>).kind ?? "OnlyInBattle")
+        : "OnlyInBattle";
+  const termTurns =
+    effect.term && typeof effect.term === "object"
+      ? Number((effect.term as Record<string, unknown>).turns ?? 3)
+      : 3;
+  const seEntries = Array.isArray(effect.entries)
+    ? (effect.entries as Array<{ status: unknown; prob: string; message?: unknown }>)
+    : [];
 
   return (
     <div className="form-sections">
@@ -1458,8 +1742,8 @@ const SpellForm: React.FC<{
             <span>効果種別 (effect.kind)</span>
             <select
               className="select-input"
-              value={String(effect.kind ?? "Damage")}
-              onChange={(e) => onChange((c) => ({ ...c, effect: { ...effect, kind: e.target.value } }))}
+              value={effKind}
+              onChange={(e) => switchEffectKind(e.target.value)}
             >
               {SPELL_EFFECT_KINDS.map((k) => (
                 <option key={k} value={k}>
@@ -1469,17 +1753,358 @@ const SpellForm: React.FC<{
             </select>
           </label>
 
-          {(effect.kind === "Damage" || effect.kind === "Cure" || typeof effect.formula === "string") && (
+          {effKind === "Damage" && (
             <div className="form-field">
-              <span>効果計算式 (effect.formula)</span>
+              <span>ダメージ式 (formula)</span>
               <FormulaInput
                 scope="actor_vs_target"
                 value={String(effect.formula ?? "1d8")}
-                onChange={(v) => onChange((c) => ({ ...c, effect: { ...effect, formula: v } }))}
+                onChange={(v) => setEffect({ ...effect, formula: v })}
               />
             </div>
           )}
+
+          {effKind === "Cure" && (
+            <div className="form-field">
+              <span>HP 回復式 (formula, 0で状態異常治療のみ)</span>
+              <FormulaInput
+                scope="actor_vs_target"
+                value={String(effect.formula ?? "0")}
+                onChange={(v) => setEffect({ ...effect, formula: v })}
+              />
+            </div>
+          )}
+
+          {effKind === "IdentifyTrap" && (
+            <div className="form-field">
+              <span>罠看破成功率 % (formula)</span>
+              <FormulaInput
+                scope="character"
+                value={String(effect.formula ?? "95")}
+                onChange={(v) => setEffect({ ...effect, formula: v })}
+              />
+            </div>
+          )}
+
+          {(effKind === "CheckLocation" || effKind === "MoveLocation") && (
+            <label className="form-field">
+              <span>モード (mode)</span>
+              <select
+                className="select-input"
+                value={String(effect.mode ?? "ViewMap")}
+                onChange={(e) => setEffect({ ...effect, mode: e.target.value })}
+              >
+                <option value="ViewMap">マップ表示 (ViewMap)</option>
+                <option value="OnlyCoord">座標のみ (OnlyCoord)</option>
+              </select>
+            </label>
+          )}
+
+          {effKind === "Event" && (
+            <label className="form-field">
+              <span>呼び出すイベント ID (eventId)</span>
+              <input
+                type="number"
+                className="text-input"
+                list="spell-event-ids"
+                value={Number(effect.eventId ?? 1)}
+                onChange={(e) => setEffect({ ...effect, eventId: Number(e.target.value) })}
+              />
+              <datalist id="spell-event-ids">
+                {eventIds.map((id) => (
+                  <option key={id} value={id} />
+                ))}
+              </datalist>
+            </label>
+          )}
         </div>
+
+        {effKind === "Cure" && (
+          <div className="form-field" style={{ marginTop: 10 }}>
+            <span>治療する状態異常 (cureStatuses)</span>
+            <div className="flag-chips">
+              {[...SIMPLE_STATUSES, "Poison", "Fear"].map((st) => {
+                const has = cureStatuses.some(
+                  (x) => x === st || (x && typeof x === "object" && (x as Record<string, unknown>).kind === st)
+                );
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    className={`chip-btn ${has ? "chip-on" : ""}`}
+                    onClick={() => {
+                      const next = has
+                        ? cureStatuses.filter(
+                            (x) => !(x === st || (x && typeof x === "object" && (x as Record<string, unknown>).kind === st))
+                          )
+                        : [...cureStatuses, st === "Poison" ? { kind: "Poison", level: 1 } : st === "Fear" ? { kind: "Fear", turns: 1 } : st];
+                      setEffect({ ...effect, cureStatuses: next });
+                    }}
+                  >
+                    {st}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {effKind === "AddLight" && (
+          <div className="form-grid-2" style={{ marginTop: 10 }}>
+            <label className="form-field">
+              <span>持続歩数 (time)</span>
+              <input
+                type="number"
+                min={1}
+                className="text-input"
+                value={Number(effect.time ?? 30)}
+                onChange={(e) => setEffect({ ...effect, time: Number(e.target.value) })}
+              />
+            </label>
+            <div className="form-field" style={{ justifyContent: "center" }}>
+              <label className="chk-label">
+                <input
+                  type="checkbox"
+                  checked={Boolean(effect.super)}
+                  onChange={(e) => setEffect({ ...effect, super: e.target.checked })}
+                />
+                <span>上位灯り (super: ロミルワ相当・隠し扉透視＆長距離)</span>
+              </label>
+            </div>
+          </div>
+        )}
+
+        {effKind === "Resurrection" && (
+          <div className="form-sections" style={{ marginTop: 10, gap: 8 }}>
+            <div className="form-field">
+              <span>蘇生後の HP 式 (formula, 例: 1 または o.maxhp)</span>
+              <FormulaInput
+                scope="actor_vs_target"
+                value={String(effect.formula ?? "1")}
+                onChange={(v) => setEffect({ ...effect, formula: v })}
+              />
+            </div>
+            <div className="form-field">
+              <div className="panel-header-row">
+                <span>蘇生対象と成功率 ({resTargets.length})</span>
+                <button
+                  type="button"
+                  className="mini-btn"
+                  onClick={() =>
+                    setEffect({ ...effect, targets: [...resTargets, { status: "Dead", prob: "50+pie*2" }] })
+                  }
+                >
+                  + 対象追加
+                </button>
+              </div>
+              <div className="sublist">
+                {resTargets.map((t, i) => (
+                  <div key={i} className="subrow" style={{ alignItems: "flex-start" }}>
+                    <StatusErrorSelector
+                      value={t.status}
+                      onChange={(st) =>
+                        setEffect({
+                          ...effect,
+                          targets: resTargets.map((x, j) => (j === i ? { ...x, status: st } : x))
+                        })
+                      }
+                    />
+                    <div style={{ flex: 1 }}>
+                      <FormulaInput
+                        compact
+                        scope="actor_vs_target"
+                        value={String(t.prob ?? "50")}
+                        onChange={(v) =>
+                          setEffect({
+                            ...effect,
+                            targets: resTargets.map((x, j) => (j === i ? { ...x, prob: v } : x))
+                          })
+                        }
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className="mini-btn"
+                      onClick={() => setEffect({ ...effect, targets: resTargets.filter((_, j) => j !== i) })}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {effKind === "ChangeParam" && (
+          <div className="form-sections" style={{ marginTop: 10, gap: 8 }}>
+            <div className="form-grid-3">
+              <label className="form-field">
+                <span>持続期間 (term)</span>
+                <select
+                  className="select-input"
+                  value={termKind}
+                  onChange={(e) => {
+                    const tk = e.target.value;
+                    setEffect({
+                      ...effect,
+                      term: tk === "TillPastTime" ? { kind: "TillPastTime", turns: termTurns } : tk
+                    });
+                  }}
+                >
+                  <option value="OnlyInBattle">戦闘中のみ (OnlyInBattle)</option>
+                  <option value="OnlyInMaze">迷宮内継続 (OnlyInMaze)</option>
+                  <option value="TillPastTime">指定ターン (TillPastTime)</option>
+                </select>
+              </label>
+              {termKind === "TillPastTime" && (
+                <label className="form-field">
+                  <span>持続ターン数</span>
+                  <input
+                    type="number"
+                    min={1}
+                    className="text-input"
+                    value={termTurns}
+                    onChange={(e) =>
+                      setEffect({
+                        ...effect,
+                        term: { kind: "TillPastTime", turns: Math.max(1, Number(e.target.value)) }
+                      })
+                    }
+                  />
+                </label>
+              )}
+              <label className="form-field">
+                <span>バフ識別名 (adParam.name, 任意)</span>
+                <input
+                  className="text-input"
+                  value={String(adParam.name ?? "")}
+                  onChange={(e) => setEffect({ ...effect, adParam: { ...adParam, name: e.target.value } })}
+                />
+              </label>
+            </div>
+            <div className="form-grid-2">
+              <label className="form-field">
+                <span>発動メッセージ (日本語)</span>
+                <input
+                  className="text-input"
+                  value={getLang(effect.message, "jp")}
+                  onChange={(e) => setEffect({ ...effect, message: setLang(effect.message, "jp", e.target.value) })}
+                />
+              </label>
+              <label className="form-field">
+                <span>Message (English)</span>
+                <input
+                  className="text-input"
+                  value={getLang(effect.message, "en")}
+                  onChange={(e) => setEffect({ ...effect, message: setLang(effect.message, "en", e.target.value) })}
+                />
+              </label>
+            </div>
+            <div className="form-grid-4">
+              {(["ac", "str", "iq", "pie", "vit", "agi", "luk"] as const).map((k) => (
+                <div key={k} className="form-field">
+                  <span>{k.toUpperCase()} 増減式</span>
+                  <FormulaInput
+                    compact
+                    scope="actor_vs_target"
+                    value={String(adParam[k] ?? "0")}
+                    onChange={(v) => setEffect({ ...effect, adParam: { ...adParam, [k]: v || "0" } })}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {effKind === "AddStatusError" && (
+          <div className="form-field" style={{ marginTop: 10 }}>
+            <div className="panel-header-row">
+              <span>付与する状態異常 ({seEntries.length})</span>
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={() =>
+                  setEffect({
+                    ...effect,
+                    entries: [
+                      ...seEntries,
+                      { status: "Sleep", prob: "60", message: { en: " fell asleep!", jp: " は眠った！" } }
+                    ]
+                  })
+                }
+              >
+                + 状態異常追加
+              </button>
+            </div>
+            <div className="sublist">
+              {seEntries.map((ent, i) => (
+                <div key={i} className="subcard">
+                  <div className="subrow" style={{ alignItems: "flex-start" }}>
+                    <StatusErrorSelector
+                      value={ent.status}
+                      onChange={(st) =>
+                        setEffect({
+                          ...effect,
+                          entries: seEntries.map((x, j) => (j === i ? { ...x, status: st } : x))
+                        })
+                      }
+                    />
+                    <div style={{ flex: 1 }}>
+                      <FormulaInput
+                        compact
+                        scope="actor_vs_target"
+                        value={String(ent.prob ?? "60")}
+                        placeholder="成功率% 式"
+                        onChange={(v) =>
+                          setEffect({
+                            ...effect,
+                            entries: seEntries.map((x, j) => (j === i ? { ...x, prob: v } : x))
+                          })
+                        }
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className="mini-btn"
+                      onClick={() => setEffect({ ...effect, entries: seEntries.filter((_, j) => j !== i) })}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <div className="form-grid-2" style={{ marginTop: 6 }}>
+                    <input
+                      className="text-input"
+                      placeholder="日本語メッセージ"
+                      value={getLang(ent.message, "jp")}
+                      onChange={(e) =>
+                        setEffect({
+                          ...effect,
+                          entries: seEntries.map((x, j) =>
+                            j === i ? { ...x, message: setLang(x.message, "jp", e.target.value) } : x
+                          )
+                        })
+                      }
+                    />
+                    <input
+                      className="text-input"
+                      placeholder="English message"
+                      value={getLang(ent.message, "en")}
+                      onChange={(e) =>
+                        setEffect({
+                          ...effect,
+                          entries: seEntries.map((x, j) =>
+                            j === i ? { ...x, message: setLang(x.message, "en", e.target.value) } : x
+                          )
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1487,11 +2112,14 @@ const SpellForm: React.FC<{
 
 /* ==================== Job Form ==================== */
 
+const SIMPLE_BATTLE_CMDS = ["Fight", "Spell", "Hide", "Ambush", "Run", "Parry", "UseItem"] as const;
+
 const JobForm: React.FC<{
   draft: Record<string, unknown>;
   refs: DbReferenceBundle;
   onChange: (fn: (c: Record<string, unknown>) => Record<string, unknown>) => void;
 }> = ({ draft, refs, onChange }) => {
+  const [showBaseWeapon, setShowBaseWeapon] = useState(false);
   const aligns = Array.isArray(draft.alignments) ? (draft.alignments as string[]) : [];
   const needParam = (draft.needParam && typeof draft.needParam === "object"
     ? draft.needParam
@@ -1500,6 +2128,27 @@ const JobForm: React.FC<{
   const learning = Array.isArray(draft.learningSpells)
     ? (draft.learningSpells as Array<{ formula: string; spells: number[] }>)
     : [];
+  const battleCommands = Array.isArray(draft.battleCommands) ? (draft.battleCommands as unknown[]) : [];
+  const mpMage = Array.from({ length: 7 }, (_, i) =>
+    Array.isArray(draft.mpMage) ? String((draft.mpMage as unknown[])[i] ?? "0") : "0"
+  );
+  const mpPriest = Array.from({ length: 7 }, (_, i) =>
+    Array.isArray(draft.mpPriest) ? String((draft.mpPriest as unknown[])[i] ?? "0") : "0"
+  );
+  const baseWeapon = (draft.baseWeapon && typeof draft.baseWeapon === "object"
+    ? draft.baseWeapon
+    : { damage: "1d2", targetF: ["L1", "L2"], targetB: [] }) as Record<string, unknown>;
+
+  const hasSimpleCmd = (cmd: string) => battleCommands.includes(cmd);
+  const toggleSimpleCmd = (cmd: string) => {
+    const next = hasSimpleCmd(cmd)
+      ? battleCommands.filter((c) => c !== cmd)
+      : [...battleCommands, cmd];
+    onChange((c) => ({ ...c, battleCommands: next }));
+  };
+  const specialCmds = battleCommands
+    .map((c, idx) => ({ c, idx }))
+    .filter(({ c }) => typeof c === "object" && c !== null);
 
   return (
     <div className="form-sections">
@@ -1577,10 +2226,117 @@ const JobForm: React.FC<{
             ))}
           </div>
         </div>
+
+        <div className="form-field" style={{ marginTop: 10 }}>
+          <div className="panel-header-row">
+            <span>戦闘コマンド (battleCommands)</span>
+            <div className="inline-field">
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={() =>
+                  onChange((c) => ({
+                    ...c,
+                    battleCommands: [...battleCommands, { kind: "Dispel", formula: "50+5*lv-10*o.lv" }]
+                  }))
+                }
+              >
+                + Dispel追加
+              </button>
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={() =>
+                  onChange((c) => ({
+                    ...c,
+                    battleCommands: [
+                      ...battleCommands,
+                      { kind: "EnableWhen", cmd: "Spell", when: "lv>=4" }
+                    ]
+                  }))
+                }
+              >
+                + 条件付コマンド追加
+              </button>
+            </div>
+          </div>
+          <div className="flag-chips">
+            {SIMPLE_BATTLE_CMDS.map((cmd) => (
+              <label key={cmd} className="chk-label">
+                <input type="checkbox" checked={hasSimpleCmd(cmd)} onChange={() => toggleSimpleCmd(cmd)} />
+                <span>{cmd}</span>
+              </label>
+            ))}
+          </div>
+          {specialCmds.length > 0 && (
+            <div className="sublist" style={{ marginTop: 6 }}>
+              {specialCmds.map(({ c: obj, idx }) => {
+                const o = obj as Record<string, unknown>;
+                const k = String(o.kind ?? "Dispel");
+                const updateAt = (nextObj: Record<string, unknown>) =>
+                  onChange((cur) => ({
+                    ...cur,
+                    battleCommands: battleCommands.map((x, i) => (i === idx ? nextObj : x))
+                  }));
+                return (
+                  <div key={idx} className="subrow" style={{ alignItems: "flex-start" }}>
+                    <span className="db-id-tag">{k}</span>
+                    {k === "Dispel" || k === "Dispell" ? (
+                      <div style={{ flex: 1 }}>
+                        <FormulaInput
+                          compact
+                          scope="actor_vs_target"
+                          value={String(o.formula ?? "50+5*lv-10*o.lv")}
+                          placeholder="ディスペル成功率式"
+                          onChange={(v) => updateAt({ kind: "Dispel", formula: v })}
+                        />
+                      </div>
+                    ) : (
+                      <>
+                        <select
+                          className="select-input"
+                          value={typeof o.cmd === "string" ? o.cmd : "Spell"}
+                          onChange={(e) => updateAt({ ...o, cmd: e.target.value })}
+                        >
+                          {SIMPLE_BATTLE_CMDS.map((sc) => (
+                            <option key={sc} value={sc}>
+                              {sc}
+                            </option>
+                          ))}
+                        </select>
+                        <div style={{ flex: 1 }}>
+                          <FormulaInput
+                            compact
+                            scope="character"
+                            value={String(o.when ?? "lv>=4")}
+                            placeholder="有効条件式 (例: lv>=4)"
+                            onChange={(v) => updateAt({ ...o, when: v })}
+                          />
+                        </div>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      className="mini-btn"
+                      onClick={() =>
+                        onChange((cur) => ({
+                          ...cur,
+                          battleCommands: battleCommands.filter((_, i) => i !== idx)
+                        }))
+                      }
+                    >
+                      ✕
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="form-card">
-        <div className="panel-title">成長・戦闘計算式</div>
+        <div className="panel-title">成長・戦闘・罠・鑑定計算式</div>
         <div className="form-grid-2">
           <div className="form-field">
             <span>HP 成長式 (hpFormula)</span>
@@ -1614,6 +2370,38 @@ const JobForm: React.FC<{
               onChange={(v) => onChange((c) => ({ ...c, baseAC: v }))}
             />
           </div>
+          <div className="form-field">
+            <span>罠調査能力式 (inspectTrapAbility)</span>
+            <FormulaInput
+              scope="character"
+              value={String(draft.inspectTrapAbility ?? "agi")}
+              onChange={(v) => onChange((c) => ({ ...c, inspectTrapAbility: v }))}
+            />
+          </div>
+          <div className="form-field">
+            <span>罠解除能力式 (disarmTrapAbility)</span>
+            <FormulaInput
+              scope="character"
+              value={String(draft.disarmTrapAbility ?? "agi")}
+              onChange={(v) => onChange((c) => ({ ...c, disarmTrapAbility: v }))}
+            />
+          </div>
+          <div className="form-field">
+            <span>アイテム鑑定成功率 % (identifyItemChance, 空欄=不可)</span>
+            <FormulaInput
+              scope="actor_vs_target"
+              value={typeof draft.identifyItemChance === "string" ? draft.identifyItemChance : ""}
+              placeholder="ビショップ例: min(95, 10 + 5*lv + iq - 5*itemLv)"
+              onChange={(v) =>
+                onChange((c) => {
+                  const next = { ...c };
+                  if (v.trim()) next.identifyItemChance = v;
+                  else delete next.identifyItemChance;
+                  return next;
+                })
+              }
+            />
+          </div>
         </div>
 
         <label className="form-field" style={{ marginTop: 10 }}>
@@ -1630,6 +2418,75 @@ const JobForm: React.FC<{
             }}
           />
         </label>
+      </div>
+
+      <div className="form-card">
+        <div className="panel-title">MP 成長式 (mpMage / mpPriest 各 Lv1〜7)</div>
+        <div className="form-grid-2">
+          <div className="form-field">
+            <span>魔術師呪文 MP 式 (mpMage)</span>
+            <div className="sublist">
+              {mpMage.map((expr, i) => (
+                <div key={i} className="subrow" style={{ alignItems: "flex-start" }}>
+                  <span className="db-id-tag">Lv{i + 1}</span>
+                  <div style={{ flex: 1 }}>
+                    <FormulaInput
+                      compact
+                      scope="character_mp"
+                      value={expr}
+                      onChange={(v) =>
+                        onChange((c) => ({
+                          ...c,
+                          mpMage: mpMage.map((x, j) => (j === i ? v || "0" : x))
+                        }))
+                      }
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="form-field">
+            <span>僧侶呪文 MP 式 (mpPriest)</span>
+            <div className="sublist">
+              {mpPriest.map((expr, i) => (
+                <div key={i} className="subrow" style={{ alignItems: "flex-start" }}>
+                  <span className="db-id-tag">Lv{i + 1}</span>
+                  <div style={{ flex: 1 }}>
+                    <FormulaInput
+                      compact
+                      scope="character_mp"
+                      value={expr}
+                      onChange={(v) =>
+                        onChange((c) => ({
+                          ...c,
+                          mpPriest: mpPriest.map((x, j) => (j === i ? v || "0" : x))
+                        }))
+                      }
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="form-card">
+        <div className="panel-header-row">
+          <div className="panel-title">素手攻撃設定 (baseWeapon)</div>
+          <button type="button" className="mini-btn" onClick={() => setShowBaseWeapon((v) => !v)}>
+            {showBaseWeapon ? "▾ 閉じる" : "▸ 素手武器を編集（忍者・モンク等）"}
+          </button>
+        </div>
+        {showBaseWeapon && (
+          <div style={{ marginTop: 8 }}>
+            <WeaponDetailEditor
+              value={baseWeapon}
+              onChange={(nextW) => onChange((c) => ({ ...c, baseWeapon: nextW }))}
+            />
+          </div>
+        )}
       </div>
 
       <div className="form-card">
