@@ -360,11 +360,15 @@ readConsoleKey = do
 
 -- ==========================================================================
 
+resolvedInputMode :: Scenario -> World -> InputMode
+resolvedInputMode s w =
+  resolveInputMode (scenarioCapabilities (scenarioOption s))
+                   [DirectKey, CursorMenu]
+                   (preferredInput (worldOption w))
+
 activeMenuOptions :: Scenario -> Event -> World -> [MenuOption]
 activeMenuOptions s e w =
-  let caps = scenarioCapabilities (scenarioOption s)
-      mode = resolveInputMode caps [DirectKey, CursorMenu] (preferredInput (worldOption w))
-  in if mode /= CursorMenu then []
+  if resolvedInputMode s w /= CursorMenu then []
      else case eventDisplay e of
             Just d
               | not (needPhrase d)
@@ -398,11 +402,12 @@ getKey refresh s lastFrameRef redrawWithCursor itype = do
         mFrame <- readIORef lastFrameRef
         case mFrame of
           Just (ev, w) ->
-            let opts = activeMenuOptions s ev w
+            let opts     = activeMenuOptions s ev w
+                isDirect = resolvedInputMode s w == DirectKey
             in if null opts
-                 then readRawSingle
+                 then readRawSingle isDirect
                  else cursorLoop ev w opts (initialCursorIndex opts)
-          Nothing -> readRawSingle
+          Nothing -> readRawSingle False
     getKey' SequenceKey = do
         hSetBuffering stdin LineBuffering
         showCursor
@@ -417,18 +422,19 @@ getKey refresh s lastFrameRef redrawWithCursor itype = do
             Right c
               | c == '\r' || c == '\n' -> do
                   mFrame <- readIORef lastFrameRef
-                  case mFrame >>= \(ev, w) -> case activeMenuOptions s ev w of
-                                                []   -> Nothing
-                                                opts -> Just (optKey (opts !! initialCursorIndex opts)) of
-                    Just k  -> return (Key k)
-                    Nothing -> return (Key [c])
+                  case mFrame of
+                    Just (ev, w) ->
+                      case activeMenuOptions s ev w of
+                        opts@(_:_) -> return (Key (optKey (opts !! initialCursorIndex opts)))
+                        []         -> return (Key (if resolvedInputMode s w == DirectKey then " " else "\n"))
+                    Nothing -> return (Key "\n")
               | otherwise -> return (Key [c])
 
-    readRawSingle = do
+    readRawSingle isDirect = do
         ck <- readConsoleKey
         case ck of
           KeyEsc    -> refresh >> return (Key "\ESC")
-          KeyEnter  -> return (Key "\n")
+          KeyEnter  -> return (Key (if isDirect then " " else "\n"))
           KeyUp     -> return (Key "w")
           KeyDown   -> return (Key "s")
           KeyLeft   -> return (Key "a")

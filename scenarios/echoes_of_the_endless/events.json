@@ -5480,8 +5480,8 @@
             "jp": "ベルナール"
           },
           "prompt": {
-            "en": "Speak to Bernard (blank or ESC to return):",
-            "jp": "ベルナールに話しかける（空欄・ESCで戻る）："
+            "en": "Speak to Bernard (Enter empty to return):",
+            "jp": "ベルナールに話しかける（空入力で戻る）："
           },
           "pic": 1184,
           "persona": {
@@ -6972,8 +6972,8 @@
             "jp": "ガレス"
           },
           "prompt": {
-            "en": "Speak to Gareth (blank or ESC to return):",
-            "jp": "ガレスに話しかける（空欄・ESCで戻る）："
+            "en": "Speak to Gareth (Enter empty to return):",
+            "jp": "ガレスに話しかける（空入力で戻る）："
           },
           "pic": 1306,
           "persona": {
@@ -9028,8 +9028,8 @@
             "jp": "フィーネ"
           },
           "prompt": {
-            "en": "Speak to Fine (blank or ESC to return):",
-            "jp": "フィーネに話しかける（空欄・ESCで戻る）："
+            "en": "Speak to Fine (Enter empty to return):",
+            "jp": "フィーネに話しかける（空入力で戻る）："
           },
           "pic": 1289,
           "persona": {
@@ -10753,8 +10753,8 @@
             "jp": "モルド"
           },
           "prompt": {
-            "en": "Speak to Mordo (blank or ESC to return):",
-            "jp": "モルドに話しかける（空欄・ESCで戻る）："
+            "en": "Speak to Mordo (Enter empty to return):",
+            "jp": "モルドに話しかける（空入力で戻る）："
           },
           "pic": 1251,
           "persona": {
@@ -12063,8 +12063,8 @@
             "jp": "リリィ"
           },
           "prompt": {
-            "en": "Speak to Lily (blank or ESC to return):",
-            "jp": "リリィに話しかける（空欄・ESCで戻る）："
+            "en": "Speak to Lily (Enter empty to return):",
+            "jp": "リリィに話しかける（空入力で戻る）："
           },
           "pic": 1120,
           "persona": {
@@ -13624,8 +13624,8 @@
             "jp": "ピッコロ"
           },
           "prompt": {
-            "en": "Speak to Piccolo (blank or ESC to return):",
-            "jp": "ピッコロに話しかける（空欄・ESCで戻る）："
+            "en": "Speak to Piccolo (Enter empty to return):",
+            "jp": "ピッコロに話しかける（空入力で戻る）："
           },
           "pic": 1029,
           "persona": {
@@ -15021,8 +15021,8 @@
             "jp": "老僧オルガ"
           },
           "prompt": {
-            "en": "Speak to Elder Olga (blank or ESC to return):",
-            "jp": "老僧オルガに話しかける（空欄・ESCで戻る）："
+            "en": "Speak to Elder Olga (Enter empty to return):",
+            "jp": "老僧オルガに話しかける（空入力で戻る）："
           },
           "pic": 1180,
           "persona": {
@@ -16450,8 +16450,8 @@
             "jp": "ヴァル"
           },
           "prompt": {
-            "en": "Speak to Sir Val (blank or ESC to return):",
-            "jp": "ヴァルに話しかける（空欄・ESCで戻る）："
+            "en": "Speak to Sir Val (Enter empty to return):",
+            "jp": "ヴァルに話しかける（空入力で戻る）："
           },
           "pic": 1326,
           "persona": {
@@ -18042,8 +18042,8 @@
             "jp": "ニクス"
           },
           "prompt": {
-            "en": "Speak to Nix (blank or ESC to return):",
-            "jp": "ニクスに話しかける（空欄・ESCで戻る）："
+            "en": "Speak to Nix (Enter empty to return):",
+            "jp": "ニクスに話しかける（空入力で戻る）："
           },
           "pic": 1206,
           "persona": {
@@ -19572,8 +19572,8 @@
             "jp": "セレスティア"
           },
           "prompt": {
-            "en": "Speak to Celestia (blank or ESC to return):",
-            "jp": "セレスティアに話しかける（空欄・ESCで戻る）："
+            "en": "Speak to Celestia (Enter empty to return):",
+            "jp": "セレスティアに話しかける（空入力で戻る）："
           },
           "pic": 1181,
           "persona": {
