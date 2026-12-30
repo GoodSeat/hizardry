@@ -89,7 +89,7 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
     (jLookup "resolved" f0 >>= jLookupStr "activeUI")    `shouldBe` Just "gui2d"
     (jLookup "resolved" f0 >>= jLookupStr "activeInput") `shouldBe` Just "cursor_menu"
     (jLookup "visual" f0   >>= jLookupStr "backgroundPath") `shouldBe` Just "res/backgrounds/inCastle.jpg"
-    (jLookup "audio" f0 >>= jLookup "bgm" >>= jLookupStr "path") `shouldBe` Just "res/inCastle.mp3"
+    (jLookup "audio" f0 >>= jLookup "bgm" >>= jLookupStr "path") `shouldBe` Just "res/bgm/inCastle.mp3"
 
     -- Form 3-member party (g -> a -> 1 -> 1 -> 1 -> l) and enter B1F Maze (e -> m -> l)
     let keys = ["g", "a", "1", "1", "1", "l", "e", "m", "l"]

@@ -129,7 +129,7 @@ scenarios/<シナリオ名>/
 ```json
 {
   "bgmDefaults": {
-    "castle": { "file": "res/inCastle.mp3", "loop": true, "fadeMs": 300 }
+    "castle": { "file": "res/bgm/inCastle.mp3", "loop": true, "fadeMs": 300 }
   },
   "bgmMazeFloors": {
     "1": { "file": "audio/b2f_theme.ogg", "loop": true, "fadeMs": 500 }
@@ -138,10 +138,10 @@ scenarios/<シナリオ名>/
     "201": { "file": "audio/boss_warden.ogg", "loop": true, "fadeMs": 150 }
   },
   "bgmEvents": {
-    "chime": { "file": "res/fanfare1.mp3", "loop": false, "fadeMs": 0 }
+    "chime": { "file": "res/se/fanfare1.wav", "loop": false, "fadeMs": 0 }
   },
   "se": {
-    "walk": "res/walk.mp3"
+    "walk": "res/se/walk.wav"
   }
 }
 ```

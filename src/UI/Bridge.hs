@@ -924,11 +924,15 @@ resolveConventionAudio :: Maybe PackStore -> Maybe FilePath -> FilePath -> IO Fi
 resolveConventionAudio mStore mScPath fp = do
   let norm = normalizeRelPath fp
       hasExt = any (`isSuffixOf` map toLower norm) audioExts
-      bareKey = if "res/" `isPrefixOf` norm then drop 4 norm else norm
+      bareKey
+        | "res/bgm/" `isPrefixOf` norm = drop 8 norm
+        | "res/se/"  `isPrefixOf` norm = drop 7 norm
+        | "res/"     `isPrefixOf` norm = drop 4 norm
+        | otherwise                    = norm
   if hasExt
     then resolveAssetUrl mStore mScPath norm
     else do
-      -- Convention lookup: scenarios/<name>/audio/<key>.(ogg|mp3|wav) -> res/<key>.(ogg|mp3|wav)
+      -- Convention lookup: scenarios/<name>/audio/<key>.(ogg|mp3|wav) -> res/(bgm|se)/<key>.(ogg|mp3|wav)
       fromPack <- case mStore of
         Nothing -> return Nothing
         Just store -> do
@@ -942,7 +946,11 @@ resolveConventionAudio mStore mScPath fp = do
       case fromPack of
         Just url -> return url
         Nothing -> do
-          fromRtp <- findFirstExisting [ "res/" ++ bareKey ++ ext | ext <- audioExts ]
+          let rtpCands = [ dir ++ bareKey ++ ext
+                         | dir <- ["res/bgm/", "res/se/", "res/"]
+                         , ext <- audioExts
+                         ]
+          fromRtp <- findFirstExisting rtpCands
           return (fromMaybe (norm ++ ".mp3") fromRtp)
 
 resolveBridgeTitleBgm :: Maybe PackStore -> Maybe FilePath -> AudioManifest -> IO FilePath

@@ -44,7 +44,7 @@ hasAudioExt :: FilePath -> Bool
 hasAudioExt p = any (`isSuffixOf` map toLower p) audioExts
 
 -- | Resolve an audio file path on disk, probing common extensions (.ogg/.mp3/.wav)
---   when a logical ID without extension (e.g. "res/getItem") is supplied.
+--   and RTP subdirectories (res/bgm/, res/se/) when a logical ID without extension is supplied.
 resolveAudioPath :: FilePath -> IO (Maybe FilePath)
 resolveAudioPath "" = return Nothing
 resolveAudioPath p = do
@@ -55,7 +55,12 @@ resolveAudioPath p = do
     then return Nothing
     else findExisting $
            [norm ++ ext | ext <- audioExts]
-           ++ (if '/' `elem` norm then [] else ["res/" ++ norm ++ ext | ext <- audioExts])
+           ++ (if '/' `elem` norm
+                 then []
+                 else [ dir ++ norm ++ ext
+                      | dir <- ["res/bgm/", "res/se/", "res/"]
+                      , ext <- audioExts
+                      ])
   where
     findExisting []     = return Nothing
     findExisting (c:cs) = do
@@ -136,7 +141,7 @@ extractToCache store cacheRef realRel = do
 -- | Resolve the Title Screen BGM file for CUI:
 --   1. Explicit scenario manifest override (bgmDefaults["title"] / bgmEvents["title"])
 --   2. Convention file in scenario PackStore: audio/title.(ogg|mp3|wav)
---   3. Engine RTP default (res/openingTitle.mp3)
+--   3. Engine RTP default (res/bgm/openingTitle.mp3)
 resolveTitleAudioFile :: Maybe PackStore
                       -> Maybe FilePath       -- ^ explicit scenario title override
                       -> FilePath             -- ^ RTP default path

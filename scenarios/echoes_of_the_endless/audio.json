@@ -11,12 +11,12 @@
   "bgmMazeFloors": {
     "5": {
       "fadeMs": 500,
-      "file": "res/inMaze2.mp3",
+      "file": "res/bgm/inMaze2.mp3",
       "loop": true
     },
     "6": {
       "fadeMs": 500,
-      "file": "res/inMaze2.mp3",
+      "file": "res/bgm/inMaze2.mp3",
       "loop": true
     }
   },

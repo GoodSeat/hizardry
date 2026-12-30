@@ -156,48 +156,48 @@ data AudioManifest = AudioManifest
 defaultAudioManifest :: AudioManifest
 defaultAudioManifest = AudioManifest
   { audBgmDefaults = Map.fromList
-      [ ("title",        BgmSpec "res/openingTitle.mp3"    True  300)
-      , ("castle",       BgmSpec "res/inCastle.mp3"        True  300)
-      , ("tavern",       BgmSpec "res/inTavern.mp3"        True  300)
-      , ("inn",          BgmSpec "res/inAdventuresInn.mp3" True  300)
-      , ("shop",         BgmSpec "res/inPost.mp3"          True  300)
-      , ("temple",       BgmSpec "res/inTemple.mp3"        True  300)
-      , ("edge_of_town", BgmSpec "res/inEdgeOfTown.mp3"    True  300)
-      , ("training",     BgmSpec "res/inEdgeOfTown.mp3"    True  300)
-      , ("maze",         BgmSpec "res/inMaze1.mp3"         True  400)
-      , ("battle",       BgmSpec "res/inBattle1.mp3"       True  150)
-      , ("camp",         BgmSpec "res/inCamp.mp3"          True  200)
-      , ("encounter",    BgmSpec "res/encounter.mp3"       False 0)
-      , ("win_battle",   BgmSpec "res/fanfare1.mp3"        False 0)
-      , ("level_up",     BgmSpec "res/lvup.mp3"            False 0)
-      , ("annihilation", BgmSpec "res/annihilation.mp3"    True  200)
+      [ ("title",        BgmSpec "res/bgm/openingTitle.mp3"    True  300)
+      , ("castle",       BgmSpec "res/bgm/inCastle.mp3"        True  300)
+      , ("tavern",       BgmSpec "res/bgm/inTavern.mp3"        True  300)
+      , ("inn",          BgmSpec "res/bgm/inAdventuresInn.mp3" True  300)
+      , ("shop",         BgmSpec "res/bgm/inPost.mp3"          True  300)
+      , ("temple",       BgmSpec "res/bgm/inTemple.mp3"        True  300)
+      , ("edge_of_town", BgmSpec "res/bgm/inEdgeOfTown.mp3"    True  300)
+      , ("training",     BgmSpec "res/bgm/inEdgeOfTown.mp3"    True  300)
+      , ("maze",         BgmSpec "res/bgm/inMaze1.mp3"         True  400)
+      , ("battle",       BgmSpec "res/bgm/inBattle1.mp3"       True  150)
+      , ("camp",         BgmSpec "res/bgm/inCamp.mp3"          True  200)
+      , ("encounter",    BgmSpec "res/se/encounter.wav"        False 0)
+      , ("win_battle",   BgmSpec "res/se/fanfare1.wav"         False 0)
+      , ("level_up",     BgmSpec "res/se/lvup.wav"             False 0)
+      , ("annihilation", BgmSpec "res/bgm/annihilation.mp3"    True  200)
       ]
   , audBgmMazeFloors = Map.empty
   , audBgmBattleBoss = Map.empty
   , audBgmEvents     = Map.fromList
-      [ ("title",        BgmSpec "res/openingTitle.mp3"    True  300)
-      , ("openingTitle", BgmSpec "res/openingTitle.mp3"    True  300)
-      , ("event_calm",   BgmSpec "res/eventCalm.mp3"       True  300)
-      , ("eventCalm",    BgmSpec "res/eventCalm.mp3"       True  300)
-      , ("getItem",      BgmSpec "res/getItem.mp3"         False 0)
-      , ("fanfare1",     BgmSpec "res/fanfare1.mp3"        False 0)
-      , ("fanfare2",     BgmSpec "res/fanfare2.mp3"        False 0)
-      , ("inMaze1",      BgmSpec "res/inMaze1.mp3"         True  400)
-      , ("inMaze2",      BgmSpec "res/inMaze2.mp3"         True  400)
-      , ("inBattle1",    BgmSpec "res/inBattle1.mp3"       True  150)
+      [ ("title",        BgmSpec "res/bgm/openingTitle.mp3"    True  300)
+      , ("openingTitle", BgmSpec "res/bgm/openingTitle.mp3"    True  300)
+      , ("event_calm",   BgmSpec "res/bgm/eventCalm.mp3"       True  300)
+      , ("eventCalm",    BgmSpec "res/bgm/eventCalm.mp3"       True  300)
+      , ("getItem",      BgmSpec "res/se/getItem.wav"          False 0)
+      , ("fanfare1",     BgmSpec "res/se/fanfare1.wav"         False 0)
+      , ("fanfare2",     BgmSpec "res/se/fanfare2.wav"         False 0)
+      , ("inMaze1",      BgmSpec "res/bgm/inMaze1.mp3"         True  400)
+      , ("inMaze2",      BgmSpec "res/bgm/inMaze2.mp3"         True  400)
+      , ("inBattle1",    BgmSpec "res/bgm/inBattle1.mp3"       True  150)
       ]
   , audSeMap = Map.fromList
-      [ ("walk",        "res/walk.mp3")
-      , ("turn",        "res/walk.mp3")
-      , ("hit_wall",    "res/hit1.mp3")
-      , ("kick_door",   "res/kickDoor.mp3")
-      , ("spelled",     "res/spell1.mp3")
-      , ("spell2",      "res/spell2.mp3")
-      , ("getItem",     "res/getItem.mp3")
-      , ("fight_hit_p", "res/hit1.mp3")
-      , ("fight_hit_e", "res/hit2.mp3")
-      , ("spell_hit_p", "res/hit1.mp3")
-      , ("spell_hit_e", "res/hit2.mp3")
+      [ ("walk",        "res/se/walk.wav")
+      , ("turn",        "res/se/walk.wav")
+      , ("hit_wall",    "res/se/hit1.wav")
+      , ("kick_door",   "res/se/kickDoor.wav")
+      , ("spelled",     "res/se/spell1.wav")
+      , ("spell2",      "res/se/spell2.wav")
+      , ("getItem",     "res/se/getItem.wav")
+      , ("fight_hit_p", "res/se/hit1.wav")
+      , ("fight_hit_e", "res/se/hit2.wav")
+      , ("spell_hit_p", "res/se/hit1.wav")
+      , ("spell_hit_e", "res/se/hit2.wav")
       ]
   }
 
@@ -212,7 +212,7 @@ resolveTitleBgm :: AudioManifest -> AudioManifest -> FilePath
 resolveTitleBgm scM rtpM =
   case lookupScenarioTitleBgm scM of
     Just fp -> fp
-    Nothing -> maybe "res/openingTitle.mp3" bgmFile (Map.lookup "title" (audBgmDefaults rtpM))
+    Nothing -> maybe "res/bgm/openingTitle.mp3" bgmFile (Map.lookup "title" (audBgmDefaults rtpM))
 
 -- | Resolve BGM using Scenario AudioManifest with Engine RTP fallback.
 --   Supports both logical EventBGM IDs (e.g. "chime") and legacy filenames (e.g. "foo.mp3").
@@ -268,7 +268,7 @@ resolveAudioBgm scM rtpM _ np typ =
            <|> Map.lookup key (audBgmEvents rtpM)
            <|> Map.lookup key (audBgmDefaults rtpM) of
         Just sp -> bgmFile sp
-        Nothing -> if "/" `isInfixOf` key then key else "res/" ++ key
+        Nothing -> if "/" `isInfixOf` key then key else "res/bgm/" ++ key
 
 -- | Resolve SE using Scenario AudioManifest with Engine RTP fallback.
 resolveAudioSe :: AudioManifest -> AudioManifest -> SETypeToFilePath
@@ -285,7 +285,7 @@ resolveAudioSe scM rtpM se = case se of
   SpellHitToE     -> lookupSe "spell_hit_e"
   EventSE key     -> case lookupSe key of
                        Just fp -> Just fp
-                       Nothing -> Just (if "/" `isInfixOf` key then key else "res/" ++ key)
+                       Nothing -> Just (if "/" `isInfixOf` key then key else "res/se/" ++ key)
   where
     lookupSe k =
       case Map.lookup k (audSeMap scM) of
