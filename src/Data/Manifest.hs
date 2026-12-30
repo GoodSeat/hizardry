@@ -170,13 +170,24 @@ defaultAudioManifest = AudioManifest
       ]
   , audBgmMazeFloors = Map.empty
   , audBgmBattleBoss = Map.empty
-  , audBgmEvents     = Map.empty
+  , audBgmEvents     = Map.fromList
+      [ ("getItem",       BgmSpec "res/getItem.mp3"       False 0)
+      , ("fanfare1",      BgmSpec "res/fanfare1.mp3"      False 0)
+      , ("fanfare2",      BgmSpec "res/fanfare2.mp3"      False 0)
+      , ("themeOfSoleil", BgmSpec "res/themeOfSoleil.mp3" True  300)
+      , ("openingTitle",  BgmSpec "res/openingTitle.mp3"  True  300)
+      , ("inMaze1",       BgmSpec "res/inMaze1.mp3"       True  400)
+      , ("inMaze2",       BgmSpec "res/inMaze2.mp3"       True  400)
+      , ("inBattle1",     BgmSpec "res/inBattle1.mp3"     True  150)
+      ]
   , audSeMap = Map.fromList
       [ ("walk",        "res/walk.mp3")
       , ("turn",        "res/walk.mp3")
       , ("hit_wall",    "res/hit1.mp3")
       , ("kick_door",   "res/kickDoor.mp3")
       , ("spelled",     "res/spell1.mp3")
+      , ("spell2",      "res/spell2.mp3")
+      , ("getItem",     "res/getItem.mp3")
       , ("fight_hit_p", "res/hit1.mp3")
       , ("fight_hit_e", "res/hit2.mp3")
       , ("spell_hit_p", "res/hit1.mp3")

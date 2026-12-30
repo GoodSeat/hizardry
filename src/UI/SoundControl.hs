@@ -2,14 +2,16 @@ module UI.SoundControl (
       initSound
     , quitSound
     , playSound
+    , resolveAudioPath
     , SETypeToFilePath
     , BGMTypeToFilePath
 ) where
     
 import PreludeL
 import Control.Monad (when)
+import Data.Char (toLower)
 import Data.IORef (IORef, readIORef, writeIORef)
-import Data.List (isPrefixOf)
+import Data.List (isPrefixOf, isSuffixOf)
 import System.Directory (doesFileExist)
 
 import Engine.GameAuto
@@ -26,6 +28,25 @@ type BGMTypeToFilePath = (Place, FilePath)                -- ^ previous step con
 initSound = initAudio
 quitSound = quitAudio
 
+audioExts :: [String]
+audioExts = [".ogg", ".mp3", ".wav"]
+
+-- | Resolve an audio file path on disk, probing common extensions (.ogg/.mp3/.wav)
+--   when a logical ID without extension (e.g. "res/getItem") is supplied.
+resolveAudioPath :: FilePath -> IO (Maybe FilePath)
+resolveAudioPath "" = return Nothing
+resolveAudioPath p = do
+  ex <- doesFileExist p
+  if ex then return (Just p)
+  else if any (`isSuffixOf` map toLower p) audioExts
+    then return Nothing
+    else findExisting [p ++ ext | ext <- audioExts]
+  where
+    findExisting []     = return Nothing
+    findExisting (c:cs) = do
+      ok <- doesFileExist c
+      if ok then return (Just c) else findExisting cs
+
 playSound :: IORef (Place, FilePath)
           -> SETypeToFilePath
           -> BGMTypeToFilePath
@@ -38,8 +59,8 @@ playSE :: Display -> SETypeToFilePath -> IO ()
 playSE d st = case st (typeSE d) of
   Nothing   -> return ()
   Just path -> do
-    existSE <- doesFileExist path
-    when existSE $ playSoundEffect path
+    mPath <- resolveAudioPath path
+    maybe (return ()) playSoundEffect mPath
 
 playBGM' :: IORef (Place, FilePath) -> BGMType -> World -> BGMTypeToFilePath -> IO ()
 playBGM' cp typeB w bt
@@ -50,19 +71,27 @@ playBGM' cp typeB w bt
     let blockingAmbient = blockTag `isPrefixOf` opath
     let bgm = bt (op, if blockingAmbient then drop (length blockTag) opath else opath) np typeB
     case bgm of
-      Nothing           -> writeIORef cp (np, "")
-      Just (Left path)  -> do
-        existBGM <- doesFileExist path
-        if existBGM then playMusicOnce path else stopBGM
-        writeIORef cp (np, "")
-      Just (Right path) ->  do
-        existBGM <- doesFileExist path
-        when existBGM $ do
-          case typeB of
-            EventBGM _ -> (if opath == "" then playBGMIfNoMusic else playBGM) path
-                          >> writeIORef cp (np, blockTag ++ path) -- force eternal loop for event bgm until bgm stop.
-            _          -> when (not blockingAmbient && opath /= path) $ (if opath == "" then playBGMIfNoMusic else playBGM) path
-                          >> writeIORef cp (np, path)
+      Nothing -> writeIORef cp (np, "")
+      Just (Left "") -> stopBGM >> writeIORef cp (np, "")
+      Just (Left path) -> do
+        mPath <- resolveAudioPath path
+        case mPath of
+          Just p  -> playMusicOnce p >> writeIORef cp (np, "")
+          Nothing -> return ()
+      Just (Right "") -> return ()
+      Just (Right path) -> do
+        mPath <- resolveAudioPath path
+        case mPath of
+          Nothing -> return ()
+          Just p  -> case typeB of
+            EventBGM _ ->
+              when (opath /= blockTag ++ p) $
+                (if opath == "" then playBGMIfNoMusic else playBGM) p
+                >> writeIORef cp (np, blockTag ++ p) -- force eternal loop for event bgm until bgm stop.
+            _ ->
+              when (not blockingAmbient && opath /= p) $
+                (if opath == "" then playBGMIfNoMusic else playBGM) p
+                >> writeIORef cp (np, p)
 
 blockTag :: String
 blockTag = "/BLOCK/"

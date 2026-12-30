@@ -9,6 +9,7 @@ import Data.Maze (Position(..), Direction(..))
 import Data.PlayEvent
 import Data.World
 import Data.Manifest
+import UI.SoundControl (resolveAudioPath)
 import Engine.GameAuto
 import UI.CuiRender (highlightCursorInText)
 
@@ -130,9 +131,21 @@ spec = describe "Phase 2 Modular Core (Capabilities, MenuOptions, Manifests)" $ 
       -- Logical event BGM ID
       resolveAudioBgm scAudio defaultAudioManifest prev InCastle (EventBGMOnce "bell_chime")
         `shouldBe` Just (Left "audio/chime.ogg")
+      -- Built-in RTP event BGM IDs resolve with extensions for CUI playback
+      resolveAudioBgm scAudio defaultAudioManifest prev InCastle (EventBGMOnce "getItem")
+        `shouldBe` Just (Left "res/getItem.mp3")
+      resolveAudioBgm scAudio defaultAudioManifest prev InCastle (EventBGM "themeOfSoleil")
+        `shouldBe` Just (Right "res/themeOfSoleil.mp3")
       -- Custom SE override vs RTP fallback
       resolveAudioSe scAudio defaultAudioManifest Walk `shouldBe` Just "audio/step_custom.wav"
       resolveAudioSe scAudio defaultAudioManifest KickDoor `shouldBe` Just "res/kickDoor.mp3"
+
+    it "resolves bare audio paths to existing RTP files in CUI SoundControl" $ do
+      resolveAudioPath "res/getItem" `shouldReturn` Just "res/getItem.mp3"
+      resolveAudioPath "res/themeOfSoleil" `shouldReturn` Just "res/themeOfSoleil.mp3"
+      resolveAudioPath "res/getItem.mp3" `shouldReturn` Just "res/getItem.mp3"
+      resolveAudioPath "" `shouldReturn` Nothing
+      resolveAudioPath "res/nonexistent_track_xyz" `shouldReturn` Nothing
 
     it "resolves visual assets and dungeon themes with RTP fallback" $ do
       let rtpM = emptyAssetManifest
