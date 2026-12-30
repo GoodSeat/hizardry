@@ -19,31 +19,56 @@ export interface EventEditorContext {
 const EVENT_KINDS: Array<{ kind: string; label: string; group: string }> = [
   { kind: "Events", label: "連続実行 (Events)", group: "制御" },
   { kind: "Switch", label: "条件分岐 (Switch)", group: "制御" },
-  { kind: "Select", label: "選択肢 (Select)", group: "会話" },
-  { kind: "Ask", label: "キーワード質問 (Ask)", group: "会話" },
-  { kind: "AiTalk", label: "🤖 AI-NPC会話 (AiTalk)", group: "会話" },
+  { kind: "Reference", label: "別イベント呼出 (Reference)", group: "制御" },
+  { kind: "Escape", label: "探索へ戻る (Escape ※キャンセル推奨)", group: "制御" },
+  { kind: "End", label: "イベント終了 (End)", group: "制御" },
+
   { kind: "Message", label: "メッセージ (Message)", group: "会話" },
   { kind: "MessageTime", label: "時間待ちメッセージ (MessageTime)", group: "会話" },
   { kind: "FlashMessage", label: "フラッシュ表示 (FlashMessage)", group: "会話" },
+  { kind: "FlashMessageTime", label: "時間待ちフラッシュ (FlashMessageTime)", group: "会話" },
+  { kind: "Select", label: "選択肢 (Select)", group: "会話" },
+  { kind: "Ask", label: "テキスト質問 (Ask)", group: "会話" },
+  { kind: "SelectC", label: "コマンド欄付き選択 (SelectC)", group: "会話" },
+  { kind: "AskC", label: "コマンド欄付き質問 (AskC)", group: "会話" },
+  { kind: "SelectItem", label: "アイテム提示選択 (SelectItem)", group: "会話" },
+  { kind: "SelectRandom", label: "ランダム選択肢 (SelectRandom)", group: "会話" },
+  { kind: "AiTalk", label: "🤖 AI-NPC会話 (AiTalk)", group: "会話" },
+  { kind: "AiReact", label: "🤖 AI単発リアクション (AiReact)", group: "会話" },
+  { kind: "MessageT", label: "対象名差し込みメッセージ (MessageT)", group: "会話" },
+  { kind: "MessageTimeT", label: "対象名+時間待ちメッセージ (MessageTimeT)", group: "会話" },
+  { kind: "SelectT", label: "対象名差し込み選択 (SelectT)", group: "会話" },
+  { kind: "AskT", label: "対象名差し込み質問 (AskT)", group: "会話" },
+
   { kind: "ChangeEventFlag", label: "フラグ変更 (ChangeEventFlag)", group: "状態" },
   { kind: "GetItem", label: "アイテム入手 (GetItem)", group: "状態" },
   { kind: "LostItem", label: "アイテム消費 (LostItem)", group: "状態" },
+  { kind: "StripItems", label: "所持品没収 (StripItems)", group: "状態" },
   { kind: "GetGold", label: "ゴールド入手 (GetGold)", group: "状態" },
   { kind: "LostGold", label: "ゴールド消費 (LostGold)", group: "状態" },
+  { kind: "SetGold", label: "ゴールド設定 (SetGold)", group: "状態" },
   { kind: "ChangeHP", label: "HP 増減 (ChangeHP)", group: "状態" },
+  { kind: "ChangeMP", label: "MP 増減 (ChangeMP)", group: "状態" },
+  { kind: "ChangeLevel", label: "レベル増減 (ChangeLevel)", group: "状態" },
+  { kind: "ChangeJob", label: "転職 (ChangeJob)", group: "状態" },
+  { kind: "LearningSpell", label: "呪文習得 (LearningSpell)", group: "状態" },
+  { kind: "ForgetSpell", label: "呪文忘却 (ForgetSpell)", group: "状態" },
   { kind: "GiveTitle", label: "称号付与 (GiveTitle)", group: "状態" },
   { kind: "RemoveTitle", label: "称号削除 (RemoveTitle)", group: "状態" },
+  { kind: "ChangeLeader", label: "先頭メンバー変更 (ChangeLeader)", group: "状態" },
+
   { kind: "StartBattle", label: "強制戦闘 (StartBattle)", group: "戦闘・移動" },
+  { kind: "DismissEnemies", label: "戦闘終了・敵撤退 (DismissEnemies)", group: "戦闘・移動" },
   { kind: "MoveTo", label: "座標ワープ (MoveTo)", group: "戦闘・移動" },
   { kind: "StairsToUpper", label: "上り階段移動 (StairsToUpper)", group: "戦闘・移動" },
   { kind: "StairsToLower", label: "下り階段移動 (StairsToLower)", group: "戦闘・移動" },
   { kind: "ReturnCastle", label: "城へ帰還 (ReturnCastle)", group: "戦闘・移動" },
+  { kind: "LocateInMaze", label: "迷宮内キャラ探索 (LocateInMaze)", group: "戦闘・移動" },
+
   { kind: "PlayBGM", label: "BGM 再生 (PlayBGM)", group: "演出" },
   { kind: "PlaySoundEffect", label: "効果音 (PlaySoundEffect)", group: "演出" },
   { kind: "AsSpell", label: "呪文発動 (AsSpell)", group: "演出" },
-  { kind: "Reference", label: "別イベント呼出 (Reference)", group: "制御" },
-  { kind: "Escape", label: "探索へ戻る (Escape ※キャンセル推奨)", group: "制御" },
-  { kind: "End", label: "イベント終了 (End)", group: "制御" }
+  { kind: "ApplySpellEffect", label: "直接呪文効果適用 (ApplySpellEffect)", group: "演出" }
 ];
 
 export function defaultEventNode(kind: string, ctx?: EventEditorContext): Record<string, unknown> {
@@ -51,9 +76,15 @@ export function defaultEventNode(kind: string, ctx?: EventEditorContext): Record
     case "Events":
       return { kind: "Events", steps: [defaultEventNode("Message")] };
     case "Message":
-    case "MessageTime":
     case "FlashMessage":
       return { kind, text: { en: "Message text.", jp: "メッセージを入力してください。" } };
+    case "MessageTime":
+    case "FlashMessageTime":
+      return { kind, text: { en: "Message text.", jp: "メッセージを入力してください。" }, ms: 1500 };
+    case "MessageT":
+      return { kind, targetIndex: 0, text: { en: "{name} notices something.", jp: "{name} は何かに気づいた。" } };
+    case "MessageTimeT":
+      return { kind, targetIndex: 0, text: { en: "{name} waits...", jp: "{name} は待っている…" }, ms: 1500 };
     case "Select":
       return {
         kind: "Select",
@@ -67,8 +98,51 @@ export function defaultEventNode(kind: string, ctx?: EventEditorContext): Record
       return {
         kind: "Ask",
         text: { en: "Speak the keyword:", jp: "合言葉を唱えよ：" },
-        answers: [{ keywords: ["dawn", "夜明け"], event: defaultEventNode("Message") }],
-        otherwise: { kind: "Escape" }
+        branches: [
+          { match: "dawn", event: defaultEventNode("Message") },
+          { match: "", event: { kind: "Escape" } }
+        ]
+      };
+    case "SelectC":
+    case "AskC":
+      return {
+        kind,
+        text: { en: "Message text.", jp: "説明テキスト。" },
+        cmd: { en: "^Y)Yes  ^N)No", jp: "^Y)はい  ^N)いいえ" },
+        branches: [
+          { match: "y", event: defaultEventNode("Message") },
+          { match: "n\n\u001b", event: { kind: "Escape" } }
+        ]
+      };
+    case "SelectT":
+    case "AskT":
+      return {
+        kind,
+        targetIndex: 0,
+        text: { en: "{name}, choose:", jp: "{name}、選択せよ：" },
+        branches: [
+          { match: "y", event: defaultEventNode("Message") },
+          { match: "n\n\u001b", event: { kind: "Escape" } }
+        ]
+      };
+    case "SelectItem":
+      return {
+        kind: "SelectItem",
+        text: { en: "Present an item:", jp: "アイテムを提示してください：" },
+        branches: [
+          { itemId: String(ctx?.refs.items[0]?.id ?? 1), event: defaultEventNode("Message") },
+          { event: { kind: "Escape" } }
+        ]
+      };
+    case "SelectRandom":
+      return {
+        kind: "SelectRandom",
+        count: 2,
+        text: { en: "Choose one:", jp: "いずれかを選んでください：" },
+        choices: [
+          { label: { en: "Option A", jp: "選択肢A" }, event: defaultEventNode("Message") },
+          { label: { en: "Option B", jp: "選択肢B" }, event: { kind: "Escape" } }
+        ]
       };
     case "Switch":
       return {
@@ -84,17 +158,32 @@ export function defaultEventNode(kind: string, ctx?: EventEditorContext): Record
     case "ChangeEventFlag":
       return { kind: "ChangeEventFlag", index: 1, value: "1" };
     case "GetItem":
-      return { kind: "GetItem", target: "All", itemId: String(ctx?.refs.items[0]?.id ?? 1), identified: true };
+      return { kind: "GetItem", target: "Leader", itemId: String(ctx?.refs.items[0]?.id ?? 1), identified: true };
     case "LostItem":
-      return { kind: "LostItem", target: "All", itemId: String(ctx?.refs.items[0]?.id ?? 1) };
+      return { kind: "LostItem", target: "Leader", itemId: String(ctx?.refs.items[0]?.id ?? 1) };
+    case "StripItems":
+      return { kind: "StripItems", target: "All", includeDead: false };
     case "GetGold":
     case "LostGold":
-      return { kind, amount: "100" };
+    case "SetGold":
+      return { kind, target: "Leader", amount: "100" };
     case "ChangeHP":
       return { kind: "ChangeHP", target: "All", amount: "-1d6" };
+    case "ChangeMP":
+      return { kind: "ChangeMP", target: "All", spellKind: "M", levels: [1, 2, 3, 4, 5, 6, 7], amount: "1" };
+    case "ChangeLevel":
+      return { kind: "ChangeLevel", target: "Leader", delta: "1" };
+    case "ChangeJob":
+      return { kind: "ChangeJob", target: "Leader", jobId: ctx?.refs.jobs[0]?.id ?? "Fighter" };
+    case "LearningSpell":
+      return { kind: "LearningSpell", target: "Leader", spellId: String(ctx?.refs.spells[0]?.id ?? 11) };
+    case "ForgetSpell":
+      return { kind: "ForgetSpell", target: "Leader", spellId: ctx?.refs.spells[0]?.id ?? 11 };
     case "GiveTitle":
     case "RemoveTitle":
-      return { kind, title: "Champion" };
+      return { kind, target: "All", title: { en: "Champion", jp: "英雄" } };
+    case "ChangeLeader":
+      return { kind: "ChangeLeader", pos: "F1" };
     case "StartBattle":
       return {
         kind: "StartBattle",
@@ -102,18 +191,39 @@ export function defaultEventNode(kind: string, ctx?: EventEditorContext): Record
         onWin: defaultEventNode("Message"),
         onRun: { kind: "Escape" }
       };
+    case "DismissEnemies":
+      return { kind: "DismissEnemies", withRewards: false };
     case "MoveTo":
     case "StairsToUpper":
     case "StairsToLower":
       return { kind, coord: [0, 0, 0] };
+    case "LocateInMaze":
+      return {
+        kind: "LocateInMaze",
+        noTargetMsg: { en: "No lost adventurers in the maze.", jp: "迷宮内に探索対象はいません。" },
+        promptMsg: { en: "Search for whom?", jp: "誰の現在位置を調べますか？" }
+      };
     case "PlayBGM":
       return { kind: "PlayBGM", id: "chime", loop: false };
     case "PlaySoundEffect":
       return { kind: "PlaySoundEffect", id: "fanfare1" };
     case "AsSpell":
       return { kind: "AsSpell", spellId: ctx?.refs.spells[0]?.id ?? 112 };
+    case "ApplySpellEffect":
+      return {
+        kind: "ApplySpellEffect",
+        target: "AllyAll",
+        effect: { kind: "Cure", formula: "2d8", cureStatuses: [] }
+      };
     case "Reference":
       return { kind: "Reference", eventId: ctx?.eventIds[0] ?? 1 };
+    case "AiReact":
+      return {
+        kind: "AiReact",
+        profileEventId: ctx?.eventIds[0] ?? 1,
+        situation: { en: "The adventurer shows {item}.", jp: "冒険者が {item} を差し出した。" },
+        fallback: defaultEventNode("Message")
+      };
     case "AiTalk":
       return {
         kind: "AiTalk",
@@ -194,18 +304,28 @@ export const ConditionEditor: React.FC<{
       ? FLAG_FORMULA_RE.exec(obj.formula.trim())
       : null;
 
+  const knownModes = [
+    "Otherwise",
+    "PartyHasItem",
+    "PartyHasTitle",
+    "PartyExistAlignment",
+    "PartyNotExistAlignment",
+    "PartyPositionIs",
+    "LeaderKnowSpell",
+    "AnyOneKnowSpell",
+    "LeaderIsJobOf",
+    "AnyOneIsJobOf",
+    "FormulaCheckParty",
+    "FormulaCheckLeader",
+    "And",
+    "Or"
+  ];
   const uiMode = isOtherwise
     ? "Otherwise"
     : flagMatch
     ? "SimpleFlag"
-    : kind === "PartyHasItem"
-    ? "PartyHasItem"
-    : kind === "PartyHasTitle"
-    ? "PartyHasTitle"
-    : kind === "FormulaCheckParty"
-    ? "FormulaCheckParty"
-    : kind === "FormulaCheckLeader"
-    ? "FormulaCheckLeader"
+    : knownModes.includes(kind)
+    ? kind
     : "RawJson";
 
   const switchMode = (nextMode: string) => {
@@ -213,11 +333,24 @@ export const ConditionEditor: React.FC<{
     else if (nextMode === "SimpleFlag") onChange({ kind: "FormulaCheckParty", formula: "(evf.1 >= 1) * 100" });
     else if (nextMode === "PartyHasItem")
       onChange({ kind: "PartyHasItem", itemId: ctx.refs.items[0]?.id ?? 1, identified: false });
-    else if (nextMode === "PartyHasTitle") onChange({ kind: "PartyHasTitle", title: "Champion" });
+    else if (nextMode === "PartyHasTitle") onChange({ kind: "PartyHasTitle", title: { en: "Champion", jp: "英雄" } });
+    else if (nextMode === "PartyExistAlignment" || nextMode === "PartyNotExistAlignment")
+      onChange({ kind: nextMode, alignments: ["G"] });
+    else if (nextMode === "PartyPositionIs")
+      onChange({ kind: "PartyPositionIs", positions: [{ x: 0, y: 0, z: 0, direction: "N" }] });
+    else if (nextMode === "LeaderKnowSpell" || nextMode === "AnyOneKnowSpell")
+      onChange({ kind: nextMode, spellId: ctx.refs.spells[0]?.id ?? 11 });
+    else if (nextMode === "LeaderIsJobOf" || nextMode === "AnyOneIsJobOf")
+      onChange({ kind: nextMode, jobs: ctx.refs.jobs[0] ? [ctx.refs.jobs[0].id] : ["Fighter"] });
     else if (nextMode === "FormulaCheckParty")
       onChange({ kind: "FormulaCheckParty", formula: "(evf.1 >= 1) * 100" });
     else if (nextMode === "FormulaCheckLeader")
       onChange({ kind: "FormulaCheckLeader", formula: "(lv >= 5) * 100" });
+    else if (nextMode === "And" || nextMode === "Or")
+      onChange({
+        kind: nextMode,
+        conditions: [{ kind: "FormulaCheckParty", formula: "(evf.1 >= 1) * 100" }]
+      });
   };
 
   return (
@@ -226,10 +359,19 @@ export const ConditionEditor: React.FC<{
         <option value="SimpleFlag">フラグ条件 (evf.N 比較)</option>
         <option value="PartyHasItem">アイテム所持 (PartyHasItem)</option>
         <option value="PartyHasTitle">称号所持 (PartyHasTitle)</option>
+        <option value="PartyExistAlignment">指定性格が存在 (PartyExistAlignment)</option>
+        <option value="PartyNotExistAlignment">指定性格が存在しない (PartyNotExistAlignment)</option>
+        <option value="LeaderKnowSpell">先頭が呪文習得 (LeaderKnowSpell)</option>
+        <option value="AnyOneKnowSpell">誰かが呪文習得 (AnyOneKnowSpell)</option>
+        <option value="LeaderIsJobOf">先頭が指定職業 (LeaderIsJobOf)</option>
+        <option value="AnyOneIsJobOf">誰かが指定職業 (AnyOneIsJobOf)</option>
+        <option value="PartyPositionIs">位置・向き一致 (PartyPositionIs)</option>
         <option value="FormulaCheckParty">確率/自由式・パーティ (FormulaCheckParty)</option>
         <option value="FormulaCheckLeader">確率/自由式・先頭 (FormulaCheckLeader)</option>
+        <option value="And">すべて満たす (And)</option>
+        <option value="Or">いずれかを満たす (Or)</option>
         <option value="Otherwise">その他 / デフォルト (Otherwise)</option>
-        {uiMode === "RawJson" && <option value="RawJson">複合条件 ({kind})</option>}
+        {uiMode === "RawJson" && <option value="RawJson">その他 ({kind})</option>}
       </select>
 
       {uiMode === "SimpleFlag" && flagMatch && (
@@ -305,12 +447,217 @@ export const ConditionEditor: React.FC<{
       )}
 
       {uiMode === "PartyHasTitle" && obj && (
-        <input
-          className="text-input"
-          value={String(obj.title ?? "")}
-          placeholder="称号文字列"
-          onChange={(e) => onChange({ ...obj, title: e.target.value })}
-        />
+        <div className="inline-field">
+          <input
+            className="text-input"
+            value={typeof obj.title === "string" ? obj.title : getLang(obj.title, "jp")}
+            placeholder="称号 (日本語)"
+            onChange={(e) =>
+              onChange({
+                ...obj,
+                title:
+                  typeof obj.title === "object" && obj.title !== null
+                    ? setLang(obj.title, "jp", e.target.value)
+                    : e.target.value
+              })
+            }
+          />
+        </div>
+      )}
+
+      {(uiMode === "PartyExistAlignment" || uiMode === "PartyNotExistAlignment") && obj && (
+        <div className="flag-chips">
+          {(["G", "N", "E"] as const).map((al) => {
+            const list = Array.isArray(obj.alignments) ? (obj.alignments as string[]) : [];
+            const has = list.includes(al);
+            return (
+              <label key={al} className="chk-label">
+                <input
+                  type="checkbox"
+                  checked={has}
+                  onChange={(e) =>
+                    onChange({
+                      ...obj,
+                      alignments: e.target.checked ? [...list, al] : list.filter((x) => x !== al)
+                    })
+                  }
+                />
+                <span>{al === "G" ? "善(G)" : al === "N" ? "中立(N)" : "悪(E)"}</span>
+              </label>
+            );
+          })}
+        </div>
+      )}
+
+      {(uiMode === "LeaderKnowSpell" || uiMode === "AnyOneKnowSpell") && obj && (
+        <select
+          className="select-input"
+          value={Number(obj.spellId ?? 0)}
+          onChange={(e) => onChange({ ...obj, spellId: Number(e.target.value) })}
+        >
+          {ctx.refs.spells.map((sp) => (
+            <option key={sp.id} value={sp.id}>
+              #{sp.id} {sp.label}
+            </option>
+          ))}
+        </select>
+      )}
+
+      {(uiMode === "LeaderIsJobOf" || uiMode === "AnyOneIsJobOf") && obj && (
+        <div className="flag-chips">
+          {ctx.refs.jobs.map((j) => {
+            const list = Array.isArray(obj.jobs) ? (obj.jobs as string[]) : [];
+            const has = list.includes(j.id);
+            return (
+              <button
+                key={j.id}
+                type="button"
+                className={`chip-btn ${has ? "chip-on" : ""}`}
+                onClick={() =>
+                  onChange({
+                    ...obj,
+                    jobs: has ? list.filter((x) => x !== j.id) : [...list, j.id]
+                  })
+                }
+              >
+                {j.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {uiMode === "PartyPositionIs" && obj && (
+        <div className="sublist" style={{ width: "100%" }}>
+          {(Array.isArray(obj.positions) ? (obj.positions as Array<Record<string, unknown>>) : []).map((pos, idx) => (
+            <div key={idx} className="inline-field">
+              <span>X</span>
+              <input
+                type="number"
+                className="num-input"
+                value={Number(pos.x ?? 0)}
+                onChange={(e) => {
+                  const arr = [...(obj.positions as Array<Record<string, unknown>>)];
+                  arr[idx] = { ...pos, x: Number(e.target.value) };
+                  onChange({ ...obj, positions: arr });
+                }}
+              />
+              <span>Y</span>
+              <input
+                type="number"
+                className="num-input"
+                value={Number(pos.y ?? 0)}
+                onChange={(e) => {
+                  const arr = [...(obj.positions as Array<Record<string, unknown>>)];
+                  arr[idx] = { ...pos, y: Number(e.target.value) };
+                  onChange({ ...obj, positions: arr });
+                }}
+              />
+              <span>Z</span>
+              <input
+                type="number"
+                className="num-input"
+                value={Number(pos.z ?? 0)}
+                onChange={(e) => {
+                  const arr = [...(obj.positions as Array<Record<string, unknown>>)];
+                  arr[idx] = { ...pos, z: Number(e.target.value) };
+                  onChange({ ...obj, positions: arr });
+                }}
+              />
+              <select
+                className="select-input"
+                value={String(pos.direction ?? "N")}
+                onChange={(e) => {
+                  const arr = [...(obj.positions as Array<Record<string, unknown>>)];
+                  arr[idx] = { ...pos, direction: e.target.value };
+                  onChange({ ...obj, positions: arr });
+                }}
+              >
+                <option value="N">N</option>
+                <option value="E">E</option>
+                <option value="S">S</option>
+                <option value="W">W</option>
+              </select>
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={() =>
+                  onChange({
+                    ...obj,
+                    positions: (obj.positions as unknown[]).filter((_, i) => i !== idx)
+                  })
+                }
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="mini-btn"
+            style={{ alignSelf: "flex-start" }}
+            onClick={() =>
+              onChange({
+                ...obj,
+                positions: [
+                  ...(Array.isArray(obj.positions) ? obj.positions : []),
+                  { x: 0, y: 0, z: 0, direction: "N" }
+                ]
+              })
+            }
+          >
+            + 座標追加
+          </button>
+        </div>
+      )}
+
+      {(uiMode === "And" || uiMode === "Or") && obj && (
+        <div className="sublist" style={{ width: "100%", marginTop: 4 }}>
+          {(Array.isArray(obj.conditions) ? (obj.conditions as unknown[]) : []).map((sub, idx) => (
+            <div key={idx} className="subrow" style={{ alignItems: "flex-start" }}>
+              <div style={{ flex: 1 }}>
+                <ConditionEditor
+                  value={sub}
+                  ctx={ctx}
+                  onChange={(nextSub) =>
+                    onChange({
+                      ...obj,
+                      conditions: (obj.conditions as unknown[]).map((x, i) => (i === idx ? nextSub : x))
+                    })
+                  }
+                />
+              </div>
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={() =>
+                  onChange({
+                    ...obj,
+                    conditions: (obj.conditions as unknown[]).filter((_, i) => i !== idx)
+                  })
+                }
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="mini-btn"
+            style={{ alignSelf: "flex-start" }}
+            onClick={() =>
+              onChange({
+                ...obj,
+                conditions: [
+                  ...(Array.isArray(obj.conditions) ? obj.conditions : []),
+                  { kind: "FormulaCheckParty", formula: "(evf.1 >= 1) * 100" }
+                ]
+              })
+            }
+          >
+            + サブ条件を追加
+          </button>
+        </div>
       )}
 
       {(uiMode === "FormulaCheckParty" || uiMode === "FormulaCheckLeader") && obj && (
@@ -476,10 +823,33 @@ const EventNodeFields: React.FC<{
   depth: number;
   onChange: (next: Record<string, unknown>) => void;
 }> = ({ node, kind, ctx, depth, onChange }) => {
-  if (kind === "Message" || kind === "MessageTime" || kind === "FlashMessage") {
+  if (
+    kind === "Message" ||
+    kind === "MessageTime" ||
+    kind === "FlashMessage" ||
+    kind === "FlashMessageTime" ||
+    kind === "MessageT" ||
+    kind === "MessageTimeT"
+  ) {
     const picNum = typeof node.pic === "number" ? node.pic : null;
+    const hasPic = kind !== "FlashMessage" && kind !== "FlashMessageTime";
+    const hasMs = kind === "MessageTime" || kind === "FlashMessageTime" || kind === "MessageTimeT";
+    const hasTargetIdx = kind === "MessageT" || kind === "MessageTimeT";
     return (
       <div className="ev-fields">
+        {hasTargetIdx && (
+          <div className="inline-field" style={{ marginBottom: 6 }}>
+            <span>対象パーティ番号 (targetIndex, 0=先頭):</span>
+            <input
+              type="number"
+              min={0}
+              max={5}
+              className="num-input"
+              value={Number(node.targetIndex ?? 0)}
+              onChange={(e) => onChange({ ...node, targetIndex: Number(e.target.value) })}
+            />
+          </div>
+        )}
         <div className="form-grid-2">
           <label className="form-field">
             <span>テキスト (日本語)</span>
@@ -500,40 +870,46 @@ const EventNodeFields: React.FC<{
             />
           </label>
         </div>
-        <div className="inline-field" style={{ marginTop: 6 }}>
-          <span>立ち絵 PictureID (任意):</span>
-          <input
-            type="number"
-            className="num-input"
-            style={{ width: 78 }}
-            value={picNum ?? ""}
-            placeholder="なし"
-            onChange={(e) => {
-              const next = { ...node };
-              if (e.target.value === "") delete next.pic;
-              else next.pic = Number(e.target.value);
-              onChange(next);
-            }}
-          />
-          <button
-            type="button"
-            className="mini-btn"
-            onClick={() => ctx.onPickPicture(picNum, (id) => onChange({ ...node, pic: id }))}
-          >
-            画像を選ぶ
-          </button>
-          {kind === "MessageTime" && (
-            <>
-              <span>待機 ms:</span>
-              <input
-                type="number"
-                className="num-input"
-                value={Number(node.ms ?? 1500)}
-                onChange={(e) => onChange({ ...node, ms: Number(e.target.value) })}
-              />
-            </>
-          )}
-        </div>
+        {(hasPic || hasMs) && (
+          <div className="inline-field" style={{ marginTop: 6 }}>
+            {hasPic && (
+              <>
+                <span>立ち絵 PictureID (任意):</span>
+                <input
+                  type="number"
+                  className="num-input"
+                  style={{ width: 78 }}
+                  value={picNum ?? ""}
+                  placeholder="なし"
+                  onChange={(e) => {
+                    const next = { ...node };
+                    if (e.target.value === "") delete next.pic;
+                    else next.pic = Number(e.target.value);
+                    onChange(next);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="mini-btn"
+                  onClick={() => ctx.onPickPicture(picNum, (id) => onChange({ ...node, pic: id }))}
+                >
+                  画像を選ぶ
+                </button>
+              </>
+            )}
+            {hasMs && (
+              <>
+                <span>待機 ms:</span>
+                <input
+                  type="number"
+                  className="num-input"
+                  value={Number(node.ms ?? 1500)}
+                  onChange={(e) => onChange({ ...node, ms: Number(e.target.value) })}
+                />
+              </>
+            )}
+          </div>
+        )}
       </div>
     );
   }
@@ -571,12 +947,36 @@ const EventNodeFields: React.FC<{
     );
   }
 
-  if (kind === "Select") {
+  if (
+    kind === "Select" ||
+    kind === "Ask" ||
+    kind === "SelectC" ||
+    kind === "AskC" ||
+    kind === "SelectT" ||
+    kind === "AskT"
+  ) {
     const branches = Array.isArray(node.branches)
       ? (node.branches as Array<{ match: string; event: Record<string, unknown> }>)
       : [];
+    const picNum = typeof node.pic === "number" ? node.pic : null;
+    const hasCmd = kind === "SelectC" || kind === "AskC";
+    const hasTargetIdx = kind === "SelectT" || kind === "AskT";
+    const isAsk = kind === "Ask" || kind === "AskC" || kind === "AskT";
     return (
       <div className="ev-fields">
+        {hasTargetIdx && (
+          <div className="inline-field" style={{ marginBottom: 6 }}>
+            <span>対象パーティ番号 (targetIndex):</span>
+            <input
+              type="number"
+              min={0}
+              max={5}
+              className="num-input"
+              value={Number(node.targetIndex ?? 0)}
+              onChange={(e) => onChange({ ...node, targetIndex: Number(e.target.value) })}
+            />
+          </div>
+        )}
         <div className="form-grid-2">
           <label className="form-field">
             <span>質問テキスト (日本語 / ^Y)はい ^N)いいえ 等)</span>
@@ -598,16 +998,61 @@ const EventNodeFields: React.FC<{
           </label>
         </div>
 
+        {hasCmd && (
+          <div className="form-grid-2" style={{ marginTop: 6 }}>
+            <label className="form-field">
+              <span>コマンド欄テキスト (日本語)</span>
+              <input
+                className="text-input"
+                value={getLang(node.cmd, "jp")}
+                onChange={(e) => onChange({ ...node, cmd: setLang(node.cmd, "jp", e.target.value) })}
+              />
+            </label>
+            <label className="form-field">
+              <span>Command Box (English)</span>
+              <input
+                className="text-input"
+                value={getLang(node.cmd, "en")}
+                onChange={(e) => onChange({ ...node, cmd: setLang(node.cmd, "en", e.target.value) })}
+              />
+            </label>
+          </div>
+        )}
+
+        <div className="inline-field" style={{ marginTop: 6 }}>
+          <span>立ち絵 PictureID (任意):</span>
+          <input
+            type="number"
+            className="num-input"
+            style={{ width: 78 }}
+            value={picNum ?? ""}
+            placeholder="なし"
+            onChange={(e) => {
+              const next = { ...node };
+              if (e.target.value === "") delete next.pic;
+              else next.pic = Number(e.target.value);
+              onChange(next);
+            }}
+          />
+          <button
+            type="button"
+            className="mini-btn"
+            onClick={() => ctx.onPickPicture(picNum, (id) => onChange({ ...node, pic: id }))}
+          >
+            画像を選ぶ
+          </button>
+        </div>
+
         <div className="ev-children" style={{ marginTop: 8 }}>
           {branches.map((br, idx) => (
             <div key={idx} className="ev-branch-card">
               <div className="ev-branch-head">
                 <label className="inline-field">
-                  <span>入力キー (match):</span>
+                  <span>{isAsk ? "一致文字列 (match, 空=その他):" : "入力キー (match):"}</span>
                   <input
                     className="text-input mono-input"
-                    style={{ width: 110 }}
-                    value={br.match.replace(/\n/g, "\\n").replace(/\u001b/g, "\\e")}
+                    style={{ width: 130 }}
+                    value={String(br.match ?? "").replace(/\n/g, "\\n").replace(/\u001b/g, "\\e")}
                     onChange={(e) => {
                       const decoded = e.target.value.replace(/\\n/g, "\n").replace(/\\e/g, "\u001b");
                       onChange({
@@ -644,11 +1089,240 @@ const EventNodeFields: React.FC<{
             onClick={() =>
               onChange({
                 ...node,
-                branches: [...branches, { match: "a", event: defaultEventNode("Message") }]
+                branches: [...branches, { match: isAsk ? "" : "a", event: defaultEventNode("Message") }]
               })
             }
           >
             + 選択肢分岐を追加
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (kind === "SelectItem") {
+    const branches = Array.isArray(node.branches)
+      ? (node.branches as Array<{ itemId?: string; event: Record<string, unknown> }>)
+      : [];
+    const picNum = typeof node.pic === "number" ? node.pic : null;
+    return (
+      <div className="ev-fields">
+        <div className="form-grid-2">
+          <label className="form-field">
+            <span>提示プロンプト (日本語)</span>
+            <textarea
+              className="text-input"
+              rows={2}
+              value={getLang(node.text, "jp")}
+              onChange={(e) => onChange({ ...node, text: setLang(node.text, "jp", e.target.value) })}
+            />
+          </label>
+          <label className="form-field">
+            <span>Prompt (English)</span>
+            <textarea
+              className="text-input"
+              rows={2}
+              value={getLang(node.text, "en")}
+              onChange={(e) => onChange({ ...node, text: setLang(node.text, "en", e.target.value) })}
+            />
+          </label>
+        </div>
+        <div className="inline-field" style={{ marginTop: 6 }}>
+          <span>立ち絵 PictureID (任意):</span>
+          <input
+            type="number"
+            className="num-input"
+            style={{ width: 78 }}
+            value={picNum ?? ""}
+            placeholder="なし"
+            onChange={(e) => {
+              const next = { ...node };
+              if (e.target.value === "") delete next.pic;
+              else next.pic = Number(e.target.value);
+              onChange(next);
+            }}
+          />
+          <button
+            type="button"
+            className="mini-btn"
+            onClick={() => ctx.onPickPicture(picNum, (id) => onChange({ ...node, pic: id }))}
+          >
+            画像を選ぶ
+          </button>
+        </div>
+        <div className="ev-children" style={{ marginTop: 8 }}>
+          {branches.map((br, idx) => (
+            <div key={idx} className="ev-branch-card">
+              <div className="ev-branch-head">
+                <label className="inline-field">
+                  <span>対象アイテム (空欄=その他のアイテム):</span>
+                  <select
+                    className="select-input"
+                    value={br.itemId ?? ""}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      onChange({
+                        ...node,
+                        branches: branches.map((b, i) => {
+                          if (i !== idx) return b;
+                          const next = { ...b };
+                          if (val) next.itemId = val;
+                          else delete next.itemId;
+                          return next;
+                        })
+                      });
+                    }}
+                  >
+                    <option value="">（その他のアイテム / デフォルト）</option>
+                    {ctx.refs.items.map((it) => (
+                      <option key={it.id} value={String(it.id)}>
+                        #{it.id} {it.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="mini-btn"
+                  onClick={() => onChange({ ...node, branches: branches.filter((_, i) => i !== idx) })}
+                >
+                  削除
+                </button>
+              </div>
+              <EventNodeEditor
+                node={br.event || { kind: "Escape" }}
+                ctx={ctx}
+                depth={depth + 1}
+                onChange={(u) =>
+                  onChange({
+                    ...node,
+                    branches: branches.map((b, i) => (i === idx ? { ...b, event: u } : b))
+                  })
+                }
+              />
+            </div>
+          ))}
+          <button
+            type="button"
+            className="mini-btn"
+            onClick={() =>
+              onChange({
+                ...node,
+                branches: [
+                  ...branches,
+                  { itemId: String(ctx.refs.items[0]?.id ?? 1), event: defaultEventNode("Message") }
+                ]
+              })
+            }
+          >
+            + アイテム分岐を追加
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (kind === "SelectRandom") {
+    const choices = Array.isArray(node.choices)
+      ? (node.choices as Array<{ label: unknown; event: Record<string, unknown> }>)
+      : [];
+    return (
+      <div className="ev-fields">
+        <div className="inline-field" style={{ marginBottom: 6 }}>
+          <span>抽選表示数 (count):</span>
+          <input
+            type="number"
+            min={1}
+            className="num-input"
+            value={Number(node.count ?? 2)}
+            onChange={(e) => onChange({ ...node, count: Math.max(1, Number(e.target.value)) })}
+          />
+        </div>
+        <div className="form-grid-2">
+          <label className="form-field">
+            <span>プロンプト (日本語)</span>
+            <textarea
+              className="text-input"
+              rows={2}
+              value={getLang(node.text, "jp")}
+              onChange={(e) => onChange({ ...node, text: setLang(node.text, "jp", e.target.value) })}
+            />
+          </label>
+          <label className="form-field">
+            <span>Prompt (English)</span>
+            <textarea
+              className="text-input"
+              rows={2}
+              value={getLang(node.text, "en")}
+              onChange={(e) => onChange({ ...node, text: setLang(node.text, "en", e.target.value) })}
+            />
+          </label>
+        </div>
+        <div className="ev-children" style={{ marginTop: 8 }}>
+          {choices.map((ch, idx) => (
+            <div key={idx} className="ev-branch-card">
+              <div className="ev-branch-head">
+                <input
+                  className="text-input"
+                  placeholder="選択肢ラベル (日本語)"
+                  value={getLang(ch.label, "jp")}
+                  onChange={(e) =>
+                    onChange({
+                      ...node,
+                      choices: choices.map((c, i) =>
+                        i === idx ? { ...c, label: setLang(c.label, "jp", e.target.value) } : c
+                      )
+                    })
+                  }
+                />
+                <input
+                  className="text-input"
+                  placeholder="Label (English)"
+                  value={getLang(ch.label, "en")}
+                  onChange={(e) =>
+                    onChange({
+                      ...node,
+                      choices: choices.map((c, i) =>
+                        i === idx ? { ...c, label: setLang(c.label, "en", e.target.value) } : c
+                      )
+                    })
+                  }
+                />
+                <button
+                  type="button"
+                  className="mini-btn"
+                  onClick={() => onChange({ ...node, choices: choices.filter((_, i) => i !== idx) })}
+                >
+                  削除
+                </button>
+              </div>
+              <EventNodeEditor
+                node={ch.event || { kind: "Escape" }}
+                ctx={ctx}
+                depth={depth + 1}
+                onChange={(u) =>
+                  onChange({
+                    ...node,
+                    choices: choices.map((c, i) => (i === idx ? { ...c, event: u } : c))
+                  })
+                }
+              />
+            </div>
+          ))}
+          <button
+            type="button"
+            className="mini-btn"
+            onClick={() =>
+              onChange({
+                ...node,
+                choices: [
+                  ...choices,
+                  { label: { en: "Choice", jp: "選択肢" }, event: defaultEventNode("Message") }
+                ]
+              })
+            }
+          >
+            + 候補を追加
           </button>
         </div>
       </div>
@@ -775,30 +1449,492 @@ const EventNodeFields: React.FC<{
     );
   }
 
-  if (kind === "GetGold" || kind === "LostGold" || kind === "ChangeHP") {
+  if (kind === "GetGold" || kind === "LostGold" || kind === "SetGold" || kind === "ChangeHP") {
+    const onResult = Array.isArray(node.onResult) ? (node.onResult as Record<string, unknown>[]) : [];
     return (
-      <div className="form-field">
-        <span>量 (式可):</span>
-        <FormulaInput
-          compact
-          scope="character"
-          value={String(node.amount ?? "100")}
-          onChange={(v) => onChange({ ...node, amount: v })}
-        />
+      <div className="ev-fields">
+        <div className="inline-field" style={{ marginBottom: 6 }}>
+          <span>対象:</span>
+          <select
+            className="select-input"
+            value={String(node.target ?? (kind === "ChangeHP" ? "All" : "Leader"))}
+            onChange={(e) => onChange({ ...node, target: e.target.value })}
+          >
+            <option value="Leader">先頭 (Leader)</option>
+            <option value="All">パーティ全体 (All)</option>
+          </select>
+        </div>
+        <div className="form-field">
+          <span>量 (式可):</span>
+          <FormulaInput
+            compact
+            scope="character"
+            value={String(node.amount ?? "100")}
+            onChange={(v) => onChange({ ...node, amount: v })}
+          />
+        </div>
+        {kind === "LostGold" && (
+          <div className="ev-children" style={{ marginTop: 8 }}>
+            {onResult.map((sub, i) => (
+              <EventNodeEditor
+                key={i}
+                node={sub}
+                ctx={ctx}
+                depth={depth + 1}
+                label={i === 0 ? "成功時 (onResult[0])" : "不足/失敗時 (onResult[1])"}
+                onChange={(u) =>
+                  onChange({ ...node, onResult: onResult.map((x, j) => (j === i ? u : x)) })
+                }
+                onDeleteSelf={() => onChange({ ...node, onResult: onResult.filter((_, j) => j !== i) })}
+              />
+            ))}
+            {onResult.length < 2 && (
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={() =>
+                  onChange({ ...node, onResult: [...onResult, defaultEventNode("Message")] })
+                }
+              >
+                + 結果分岐(onResult)を追加
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (kind === "StripItems") {
+    return (
+      <div className="inline-field">
+        <span>対象:</span>
+        <select
+          className="select-input"
+          value={String(node.target ?? "All")}
+          onChange={(e) => onChange({ ...node, target: e.target.value })}
+        >
+          <option value="All">パーティ全体 (All)</option>
+          <option value="Leader">先頭 (Leader)</option>
+        </select>
+        <label className="chk-label">
+          <input
+            type="checkbox"
+            checked={Boolean(node.includeDead)}
+            onChange={(e) => onChange({ ...node, includeDead: e.target.checked })}
+          />
+          <span>戦闘不能者からも没収 (includeDead)</span>
+        </label>
+      </div>
+    );
+  }
+
+  if (kind === "ChangeMP") {
+    const lvs = Array.isArray(node.levels) ? (node.levels as number[]) : [1, 2, 3, 4, 5, 6, 7];
+    return (
+      <div className="ev-fields">
+        <div className="inline-field" style={{ flexWrap: "wrap", marginBottom: 6 }}>
+          <span>対象:</span>
+          <select
+            className="select-input"
+            value={String(node.target ?? "All")}
+            onChange={(e) => onChange({ ...node, target: e.target.value })}
+          >
+            <option value="All">パーティ全体 (All)</option>
+            <option value="Leader">先頭 (Leader)</option>
+          </select>
+          <span>系統:</span>
+          <select
+            className="select-input"
+            value={String(node.spellKind ?? "M")}
+            onChange={(e) => onChange({ ...node, spellKind: e.target.value })}
+          >
+            <option value="M">魔術師 (M)</option>
+            <option value="P">僧侶 (P)</option>
+          </select>
+          <span>対象呪文LV:</span>
+          {[1, 2, 3, 4, 5, 6, 7].map((lv) => {
+            const has = lvs.includes(lv);
+            return (
+              <button
+                key={lv}
+                type="button"
+                className={`chip-btn ${has ? "chip-on" : ""}`}
+                onClick={() =>
+                  onChange({
+                    ...node,
+                    levels: has ? lvs.filter((x) => x !== lv) : [...lvs, lv].sort((a, b) => a - b)
+                  })
+                }
+              >
+                Lv{lv}
+              </button>
+            );
+          })}
+        </div>
+        <div className="form-field">
+          <span>増減量 (amount):</span>
+          <FormulaInput
+            compact
+            scope="character"
+            value={String(node.amount ?? "1")}
+            onChange={(v) => onChange({ ...node, amount: v })}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (kind === "ChangeLevel") {
+    return (
+      <div className="ev-fields">
+        <div className="inline-field" style={{ marginBottom: 6 }}>
+          <span>対象:</span>
+          <select
+            className="select-input"
+            value={String(node.target ?? "Leader")}
+            onChange={(e) => onChange({ ...node, target: e.target.value })}
+          >
+            <option value="Leader">先頭 (Leader)</option>
+            <option value="All">パーティ全体 (All)</option>
+          </select>
+        </div>
+        <div className="form-field">
+          <span>レベル増減量 (delta):</span>
+          <FormulaInput
+            compact
+            scope="character"
+            value={String(node.delta ?? "1")}
+            onChange={(v) => onChange({ ...node, delta: v })}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (kind === "ChangeJob") {
+    return (
+      <div className="inline-field">
+        <span>対象:</span>
+        <select
+          className="select-input"
+          value={String(node.target ?? "Leader")}
+          onChange={(e) => onChange({ ...node, target: e.target.value })}
+        >
+          <option value="Leader">先頭 (Leader)</option>
+          <option value="All">パーティ全体 (All)</option>
+        </select>
+        <span>転職先職業:</span>
+        <select
+          className="select-input"
+          value={String(node.jobId ?? "")}
+          onChange={(e) => onChange({ ...node, jobId: e.target.value })}
+        >
+          {ctx.refs.jobs.map((j) => (
+            <option key={j.id} value={j.id}>
+              {j.id} ({j.label})
+            </option>
+          ))}
+        </select>
+      </div>
+    );
+  }
+
+  if (kind === "LearningSpell" || kind === "ForgetSpell") {
+    return (
+      <div className="inline-field">
+        <span>対象:</span>
+        <select
+          className="select-input"
+          value={String(node.target ?? "Leader")}
+          onChange={(e) => onChange({ ...node, target: e.target.value })}
+        >
+          <option value="Leader">先頭 (Leader)</option>
+          <option value="All">パーティ全体 (All)</option>
+        </select>
+        <span>呪文:</span>
+        <select
+          className="select-input"
+          value={String(node.spellId ?? "")}
+          onChange={(e) =>
+            onChange({
+              ...node,
+              spellId: kind === "LearningSpell" ? e.target.value : Number(e.target.value)
+            })
+          }
+        >
+          {ctx.refs.spells.map((sp) => (
+            <option key={sp.id} value={String(sp.id)}>
+              #{sp.id} {sp.label}
+            </option>
+          ))}
+        </select>
       </div>
     );
   }
 
   if (kind === "GiveTitle" || kind === "RemoveTitle") {
+    const jpVal = typeof node.title === "string" ? node.title : getLang(node.title, "jp");
+    const enVal = typeof node.title === "string" ? node.title : getLang(node.title, "en");
     return (
-      <label className="inline-field">
-        <span>称号:</span>
+      <div className="ev-fields">
+        <div className="inline-field" style={{ marginBottom: 6 }}>
+          <span>対象:</span>
+          <select
+            className="select-input"
+            value={String(node.target ?? "All")}
+            onChange={(e) => onChange({ ...node, target: e.target.value })}
+          >
+            <option value="All">パーティ全体 (All)</option>
+            <option value="Leader">先頭 (Leader)</option>
+          </select>
+        </div>
+        <div className="form-grid-2">
+          <label className="form-field">
+            <span>称号 (日本語)</span>
+            <input
+              className="text-input"
+              value={jpVal}
+              onChange={(e) => onChange({ ...node, title: { en: enVal || e.target.value, jp: e.target.value } })}
+            />
+          </label>
+          <label className="form-field">
+            <span>Title (English)</span>
+            <input
+              className="text-input"
+              value={enVal}
+              onChange={(e) => onChange({ ...node, title: { jp: jpVal || e.target.value, en: e.target.value } })}
+            />
+          </label>
+        </div>
+      </div>
+    );
+  }
+
+  if (kind === "ChangeLeader") {
+    return (
+      <div className="inline-field">
+        <span>先頭にする隊列位置 (pos):</span>
+        <select
+          className="select-input"
+          value={String(node.pos ?? "F1")}
+          onChange={(e) => onChange({ ...node, pos: e.target.value })}
+        >
+          {(["F1", "F2", "F3", "B4", "B5", "B6"] as const).map((p) => (
+            <option key={p} value={p}>
+              {p}
+            </option>
+          ))}
+        </select>
+      </div>
+    );
+  }
+
+  if (kind === "DismissEnemies") {
+    return (
+      <label className="chk-label">
         <input
-          className="text-input"
-          value={String(node.title ?? "")}
-          onChange={(e) => onChange({ ...node, title: e.target.value })}
+          type="checkbox"
+          checked={Boolean(node.withRewards)}
+          onChange={(e) => onChange({ ...node, withRewards: e.target.checked })}
         />
+        <span>経験値・ドロップ報酬を付与して撤退させる (withRewards)</span>
       </label>
+    );
+  }
+
+  if (kind === "LocateInMaze") {
+    return (
+      <div className="ev-fields">
+        <div className="form-grid-2">
+          <label className="form-field">
+            <span>対象不在メッセージ (日本語)</span>
+            <input
+              className="text-input"
+              value={getLang(node.noTargetMsg, "jp")}
+              onChange={(e) =>
+                onChange({ ...node, noTargetMsg: setLang(node.noTargetMsg, "jp", e.target.value) })
+              }
+            />
+          </label>
+          <label className="form-field">
+            <span>No Target Message (English)</span>
+            <input
+              className="text-input"
+              value={getLang(node.noTargetMsg, "en")}
+              onChange={(e) =>
+                onChange({ ...node, noTargetMsg: setLang(node.noTargetMsg, "en", e.target.value) })
+              }
+            />
+          </label>
+          <label className="form-field">
+            <span>選択プロンプト (日本語)</span>
+            <input
+              className="text-input"
+              value={getLang(node.promptMsg, "jp")}
+              onChange={(e) =>
+                onChange({ ...node, promptMsg: setLang(node.promptMsg, "jp", e.target.value) })
+              }
+            />
+          </label>
+          <label className="form-field">
+            <span>Prompt (English)</span>
+            <input
+              className="text-input"
+              value={getLang(node.promptMsg, "en")}
+              onChange={(e) =>
+                onChange({ ...node, promptMsg: setLang(node.promptMsg, "en", e.target.value) })
+              }
+            />
+          </label>
+        </div>
+      </div>
+    );
+  }
+
+  if (kind === "ApplySpellEffect") {
+    const eff = (node.effect && typeof node.effect === "object"
+      ? node.effect
+      : { kind: "Cure", formula: "2d8" }) as Record<string, unknown>;
+    const effKind = String(eff.kind ?? "Cure");
+    return (
+      <div className="ev-fields">
+        <div className="form-grid-3">
+          <label className="form-field">
+            <span>対象 (target)</span>
+            <select
+              className="select-input"
+              value={String(node.target ?? "AllyAll")}
+              onChange={(e) => onChange({ ...node, target: e.target.value })}
+            >
+              {[
+                "AllyOwn",
+                "AllySingle",
+                "AllyGroup",
+                "AllyAll",
+                "Party",
+                "OpponentSingle",
+                "OpponentGroup",
+                "OpponentAll"
+              ].map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="form-field">
+            <span>効果種別 (effect.kind)</span>
+            <select
+              className="select-input"
+              value={effKind}
+              onChange={(e) => {
+                const k = e.target.value;
+                const nextEff: Record<string, unknown> =
+                  k === "AddLight"
+                    ? { kind: "AddLight", time: 30, super: false }
+                    : k === "CheckLocation" || k === "MoveLocation"
+                      ? { kind: k, mode: "ViewMap" }
+                      : { kind: k, formula: "2d8" };
+                onChange({ ...node, effect: nextEff });
+              }}
+            >
+              {["Cure", "Damage", "AddLight", "CheckLocation", "MoveLocation", "IdentifyTrap"].map((k) => (
+                <option key={k} value={k}>
+                  {k}
+                </option>
+              ))}
+            </select>
+          </label>
+          {(effKind === "Cure" || effKind === "Damage" || effKind === "IdentifyTrap") && (
+            <div className="form-field">
+              <span>計算式 (effect.formula)</span>
+              <FormulaInput
+                compact
+                scope={effKind === "IdentifyTrap" ? "character" : "actor_vs_target"}
+                value={String(eff.formula ?? "2d8")}
+                onChange={(v) => onChange({ ...node, effect: { ...eff, formula: v } })}
+              />
+            </div>
+          )}
+          {effKind === "AddLight" && (
+            <label className="form-field">
+              <span>歩数 (time) / 上位(super)</span>
+              <div className="inline-field">
+                <input
+                  type="number"
+                  min={1}
+                  className="num-input"
+                  value={Number(eff.time ?? 30)}
+                  onChange={(e) => onChange({ ...node, effect: { ...eff, time: Number(e.target.value) } })}
+                />
+                <label className="chk-label">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(eff.super)}
+                    onChange={(e) => onChange({ ...node, effect: { ...eff, super: e.target.checked } })}
+                  />
+                  <span>super</span>
+                </label>
+              </div>
+            </label>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (kind === "AiReact") {
+    return (
+      <div className="ev-fields">
+        <div className="inline-field" style={{ marginBottom: 6 }}>
+          <span>参照する AI-NPC (AiTalk) イベント ID:</span>
+          <select
+            className="select-input"
+            value={Number(node.profileEventId ?? ctx.eventIds[0] ?? 1)}
+            onChange={(e) => onChange({ ...node, profileEventId: Number(e.target.value) })}
+          >
+            {ctx.eventIds.map((eid) => (
+              <option key={eid} value={eid}>
+                Event #{eid}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="form-grid-2">
+          <label className="form-field">
+            <span>状況プロンプト (日本語 / {"{item}"} 使用可)</span>
+            <textarea
+              className="text-input"
+              rows={2}
+              value={getLang(node.situation, "jp")}
+              onChange={(e) =>
+                onChange({ ...node, situation: setLang(node.situation, "jp", e.target.value) })
+              }
+            />
+          </label>
+          <label className="form-field">
+            <span>Situation (English / {"{item}"} supported)</span>
+            <textarea
+              className="text-input"
+              rows={2}
+              value={getLang(node.situation, "en")}
+              onChange={(e) =>
+                onChange({ ...node, situation: setLang(node.situation, "en", e.target.value) })
+              }
+            />
+          </label>
+        </div>
+        <div className="ev-children" style={{ marginTop: 8 }}>
+          <EventNodeEditor
+            node={(node.fallback as Record<string, unknown>) || defaultEventNode("Message")}
+            ctx={ctx}
+            depth={depth + 1}
+            label="AIオフ時のフォールバック (fallback)"
+            onChange={(u) => onChange({ ...node, fallback: u })}
+          />
+        </div>
+      </div>
     );
   }
 
