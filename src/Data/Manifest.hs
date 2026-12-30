@@ -14,9 +14,12 @@ module Data.Manifest
   , emptyDungeonTheme
   , resolveAudioBgm
   , resolveAudioSe
+  , lookupScenarioTitleBgm
+  , resolveTitleBgm
   ) where
 
 import PreludeL
+import Control.Applicative ((<|>))
 import Data.List (isInfixOf)
 import qualified Data.Map as Map
 
@@ -153,7 +156,8 @@ data AudioManifest = AudioManifest
 defaultAudioManifest :: AudioManifest
 defaultAudioManifest = AudioManifest
   { audBgmDefaults = Map.fromList
-      [ ("castle",       BgmSpec "res/inCastle.mp3"        True  300)
+      [ ("title",        BgmSpec "res/openingTitle.mp3"    True  300)
+      , ("castle",       BgmSpec "res/inCastle.mp3"        True  300)
       , ("tavern",       BgmSpec "res/inTavern.mp3"        True  300)
       , ("inn",          BgmSpec "res/inAdventuresInn.mp3" True  300)
       , ("shop",         BgmSpec "res/inPost.mp3"          True  300)
@@ -171,14 +175,16 @@ defaultAudioManifest = AudioManifest
   , audBgmMazeFloors = Map.empty
   , audBgmBattleBoss = Map.empty
   , audBgmEvents     = Map.fromList
-      [ ("getItem",       BgmSpec "res/getItem.mp3"       False 0)
-      , ("fanfare1",      BgmSpec "res/fanfare1.mp3"      False 0)
-      , ("fanfare2",      BgmSpec "res/fanfare2.mp3"      False 0)
-      , ("themeOfSoleil", BgmSpec "res/themeOfSoleil.mp3" True  300)
-      , ("openingTitle",  BgmSpec "res/openingTitle.mp3"  True  300)
-      , ("inMaze1",       BgmSpec "res/inMaze1.mp3"       True  400)
-      , ("inMaze2",       BgmSpec "res/inMaze2.mp3"       True  400)
-      , ("inBattle1",     BgmSpec "res/inBattle1.mp3"     True  150)
+      [ ("title",        BgmSpec "res/openingTitle.mp3"    True  300)
+      , ("openingTitle", BgmSpec "res/openingTitle.mp3"    True  300)
+      , ("event_calm",   BgmSpec "res/eventCalm.mp3"       True  300)
+      , ("eventCalm",    BgmSpec "res/eventCalm.mp3"       True  300)
+      , ("getItem",      BgmSpec "res/getItem.mp3"         False 0)
+      , ("fanfare1",     BgmSpec "res/fanfare1.mp3"        False 0)
+      , ("fanfare2",     BgmSpec "res/fanfare2.mp3"        False 0)
+      , ("inMaze1",      BgmSpec "res/inMaze1.mp3"         True  400)
+      , ("inMaze2",      BgmSpec "res/inMaze2.mp3"         True  400)
+      , ("inBattle1",    BgmSpec "res/inBattle1.mp3"       True  150)
       ]
   , audSeMap = Map.fromList
       [ ("walk",        "res/walk.mp3")
@@ -194,6 +200,19 @@ defaultAudioManifest = AudioManifest
       , ("spell_hit_e", "res/hit2.mp3")
       ]
   }
+
+-- | Explicit scenario-defined title BGM override (if any).
+lookupScenarioTitleBgm :: AudioManifest -> Maybe FilePath
+lookupScenarioTitleBgm scM =
+  bgmFile <$> (Map.lookup "title" (audBgmDefaults scM)
+               <|> Map.lookup "title" (audBgmEvents scM))
+
+-- | Resolve title BGM path from scenario manifest with Engine RTP fallback.
+resolveTitleBgm :: AudioManifest -> AudioManifest -> FilePath
+resolveTitleBgm scM rtpM =
+  case lookupScenarioTitleBgm scM of
+    Just fp -> fp
+    Nothing -> maybe "res/openingTitle.mp3" bgmFile (Map.lookup "title" (audBgmDefaults rtpM))
 
 -- | Resolve BGM using Scenario AudioManifest with Engine RTP fallback.
 --   Supports both logical EventBGM IDs (e.g. "chime") and legacy filenames (e.g. "foo.mp3").
@@ -244,11 +263,12 @@ resolveAudioBgm scM rtpM _ np typ =
                         Just sp -> Just sp
                         Nothing -> lookupDefault "battle"
     resolveEventPath _ key =
-      case Map.lookup key (audBgmEvents scM) of
+      case Map.lookup key (audBgmEvents scM)
+           <|> Map.lookup key (audBgmDefaults scM)
+           <|> Map.lookup key (audBgmEvents rtpM)
+           <|> Map.lookup key (audBgmDefaults rtpM) of
         Just sp -> bgmFile sp
-        Nothing -> case Map.lookup key (audBgmEvents rtpM) of
-                     Just sp -> bgmFile sp
-                     Nothing -> if "/" `isInfixOf` key then key else "res/" ++ key
+        Nothing -> if "/" `isInfixOf` key then key else "res/" ++ key
 
 -- | Resolve SE using Scenario AudioManifest with Engine RTP fallback.
 resolveAudioSe :: AudioManifest -> AudioManifest -> SETypeToFilePath

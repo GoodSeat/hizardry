@@ -41,7 +41,7 @@ import Data.SaveSlot
   , saveSlotData
   , updateBackUpList
   )
-import Data.Manifest (defaultAudioManifest, resolveAudioBgm, resolveAudioSe)
+import Data.Manifest (defaultAudioManifest, lookupScenarioTitleBgm, resolveAudioBgm, resolveAudioSe, resolveTitleBgm)
 import Data.ScenarioPack (defaultPackKey, packDirectoryToHizpack)
 import Data.ScenarioLoader (LoadedScenario(..), defaultScenarioPath, loadScenarioFromPath, resolveScenarioPic)
 import Data.PlayEvent
@@ -191,13 +191,16 @@ runApp args =
           , resolveScenarioPic (loadedPictureAAs ls) BuiltinPictures.pic
           , resolveAudioSe  (loadedAudioManifest ls) defaultAudioManifest
           , resolveAudioBgm (loadedAudioManifest ls) defaultAudioManifest
+          , loadedAudioManifest ls
+          , loadedPackStore ls
           )
 
     titleLoop packKey currentVersion scPath = do
       eBundle <- loadScenarioBundle packKey scPath
       case eBundle of
         Left err -> putStrLn ("Failed to load scenario '" ++ scPath ++ "': " ++ err) >> exitFailure
-        Right (s, iw, picFn, seFn, bgmFn) -> do
+        Right (s, iw, picFn, seFn, bgmFn, scAudio, packStore) -> do
+          audioResolver <- makeAudioResolver (Just packStore)
           seed0 <- randomIO
           let w0 = initWorld iw seed0 True
           st <- inspectSaveStatus backupDirectory currentVersion s
@@ -206,7 +209,12 @@ runApp args =
               (wOrg, seedOrg) = maybe (w0, seed0) id (ssSlot0 st)
               resumeInputs    = maybe [] id (ssResumeInputs st)
 
-          when (switchBGM $ worldOption wOrg) $ playBGM "res/openingTitle.mp3"
+          when (switchBGM $ worldOption wOrg) $ do
+            mTitleBgm <- resolveTitleAudioFile (Just packStore)
+                           (lookupScenarioTitleBgm scAudio)
+                           (resolveTitleBgm scAudio defaultAudioManifest)
+                           audioResolver
+            maybe (return ()) playBGM mTitleBgm
           action <- title (scenarioName s) canLoad canResume
           case action of
             TitleQuit -> stopBGM
@@ -240,7 +248,7 @@ runApp args =
                   displayWith  = cuiRenderWithCursor renderMethod picFn s
                   display' e wCur = do
                     writeIORef lastFrameRef (Just (e, wCur))
-                    playSound cacheSound seFn bgmFn e wCur
+                    playSoundWithResolver audioResolver cacheSound seFn bgmFn e wCur
                     setCursorPosition 0 0
                     let mInitCur = initialCursorOpt s e wCur
                     displayWith mInitCur e wCur

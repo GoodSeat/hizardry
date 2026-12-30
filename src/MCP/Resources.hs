@@ -192,6 +192,8 @@ eventsAndTrapsGuideText = unlines $
   , "  - `StartBattle` (`enemyId` formula, optional `onWin`, optional `onRun`), `DismissEnemies` (`withRewards`: bool)"
   , "  - `AsSpell` (`spellId` int), `ApplySpellEffect` (`target`, `effect`), `LocateInMaze` (`noTargetMsg`, `promptMsg`)"
   , "  - `PlaySoundEffect` (`id`), `PlayBGM` (`id`, optional `loop`: bool)"
+  , "  - Built-in Engine RTP event BGM IDs: `\"title\"`, `\"event_calm\"` (`res/eventCalm.mp3`), `\"getItem\"`, `\"fanfare1\"`, `\"fanfare2\"`, `\"inMaze1\"`, `\"inMaze2\"`, `\"inBattle1\"`, plus `\"Ambient\"` (restore floor/place BGM) and `\"TurnOff\"`."
+  , "  - Scenarios only need to specify overrides in `audio.json` (e.g. `bgmDefaults.title` -> `\"audio/title.mp3\"`, `bgmMazeFloors`, `bgmBattleBoss`, `bgmEvents`); unlisted tracks automatically inherit from Engine RTP. Dropping `audio/title.(ogg|mp3|wav)` into the scenario also overrides the title BGM by convention."
   , ""
   , "## 3. `Condition` Kinds (`Switch.cases[].when`)"
   , "- `\"Otherwise\"` (or `{\"kind\":\"Otherwise\"}`)"

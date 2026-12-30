@@ -9,7 +9,8 @@ import Data.Maze (Position(..), Direction(..))
 import Data.PlayEvent
 import Data.World
 import Data.Manifest
-import UI.SoundControl (resolveAudioPath)
+import Data.ScenarioPack (openDirectoryStore)
+import UI.SoundControl (makeAudioResolver, resolveAudioPath, resolveTitleAudioFile)
 import Engine.GameAuto
 import UI.CuiRender (highlightCursorInText)
 
@@ -134,18 +135,39 @@ spec = describe "Phase 2 Modular Core (Capabilities, MenuOptions, Manifests)" $ 
       -- Built-in RTP event BGM IDs resolve with extensions for CUI playback
       resolveAudioBgm scAudio defaultAudioManifest prev InCastle (EventBGMOnce "getItem")
         `shouldBe` Just (Left "res/getItem.mp3")
-      resolveAudioBgm scAudio defaultAudioManifest prev InCastle (EventBGM "themeOfSoleil")
-        `shouldBe` Just (Right "res/themeOfSoleil.mp3")
+      resolveAudioBgm scAudio defaultAudioManifest prev InCastle (EventBGM "event_calm")
+        `shouldBe` Just (Right "res/eventCalm.mp3")
+      resolveAudioBgm scAudio defaultAudioManifest prev InCastle (EventBGM "title")
+        `shouldBe` Just (Right "res/openingTitle.mp3")
+      resolveTitleBgm scAudio defaultAudioManifest
+        `shouldBe` "res/openingTitle.mp3"
+      -- Scenario title override applies to both title screen and PlayBGM "title"
+      let scWithTitle = scAudio { audBgmDefaults = Map.fromList [("title", BgmSpec "audio/title.mp3" True 300)] }
+      resolveTitleBgm scWithTitle defaultAudioManifest
+        `shouldBe` "audio/title.mp3"
+      resolveAudioBgm scWithTitle defaultAudioManifest prev InCastle (EventBGM "title")
+        `shouldBe` Just (Right "audio/title.mp3")
       -- Custom SE override vs RTP fallback
       resolveAudioSe scAudio defaultAudioManifest Walk `shouldBe` Just "audio/step_custom.wav"
       resolveAudioSe scAudio defaultAudioManifest KickDoor `shouldBe` Just "res/kickDoor.mp3"
 
-    it "resolves bare audio paths to existing RTP files in CUI SoundControl" $ do
+    it "resolves bare audio paths and scenario-local title BGM in CUI SoundControl" $ do
       resolveAudioPath "res/getItem" `shouldReturn` Just "res/getItem.mp3"
-      resolveAudioPath "res/themeOfSoleil" `shouldReturn` Just "res/themeOfSoleil.mp3"
+      resolveAudioPath "res/eventCalm" `shouldReturn` Just "res/eventCalm.mp3"
       resolveAudioPath "res/getItem.mp3" `shouldReturn` Just "res/getItem.mp3"
       resolveAudioPath "" `shouldReturn` Nothing
       resolveAudioPath "res/nonexistent_track_xyz" `shouldReturn` Nothing
+      eStore <- openDirectoryStore "scenarios/echoes_of_the_endless"
+      case eStore of
+        Left err -> expectationFailure err
+        Right store -> do
+          resolver <- makeAudioResolver (Just store)
+          resolver "audio/title.mp3" `shouldReturn` Just "scenarios/echoes_of_the_endless/audio/title.mp3"
+          resolveTitleAudioFile (Just store) (Just "audio/title.mp3") "res/openingTitle.mp3" resolver
+            `shouldReturn` Just "scenarios/echoes_of_the_endless/audio/title.mp3"
+          resolveTitleAudioFile (Just store) Nothing "res/openingTitle.mp3" resolver
+            `shouldReturn` Just "scenarios/echoes_of_the_endless/audio/title.mp3"
+          resolver "res/eventCalm.mp3" `shouldReturn` Just "res/eventCalm.mp3"
 
     it "resolves visual assets and dungeon themes with RTP fallback" $ do
       let rtpM = emptyAssetManifest

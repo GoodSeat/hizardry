@@ -54,10 +54,12 @@ import Data.Manifest
   , defaultAssetManifest
   , defaultAudioManifest
   , emptyDungeonTheme
+  , lookupScenarioTitleBgm
   , resolveAudioBgm
   , resolveAudioSe
   , resolveDungeonTheme
   , resolveDungeonThemeName
+  , resolveTitleBgm
   , resolveVisualAsset
   )
 import Data.Maze
@@ -230,13 +232,14 @@ checkBridgeSaves cfg = do
       caps   = scenarioCapabilities (scenarioOption s)
       appVer = parseVersionBranch (bcServerVer cfg)
   st <- inspectSaveStatus (bcSaveDir cfg) appVer s
+  titleBgm <- resolveBridgeTitleBgm (bsdPackStore bsd) (bcScenarioPath cfg) (bsdAudioManifest bsd)
   return $ JObj
     [ "scenarioName"    .= JStr (scenarioName s)
     , "scenarioVersion" .= JArr (map jIntVal (scenarioVersion s))
     , "canLoad"         .= JBool (ssCanLoad st)
     , "canResume"       .= JBool (ssCanResume st)
     , "backupSlots"     .= JArr (map JStr (ssBackupSlots st))
-    , "titleBgmPath"    .= JStr "res/openingTitle.mp3"
+    , "titleBgmPath"    .= JStr titleBgm
     , "capabilities"    .= JObj
         [ "supportedUIModes"    .= JArr (map (JStr . uiModeTag) (supportedUIModes caps))
         , "defaultUIMode"       .= JStr (uiModeTag (defaultUIMode caps))
@@ -933,6 +936,25 @@ resolveConventionAudio mStore mScPath fp = do
         Nothing -> do
           fromRtp <- findFirstExisting [ "res/" ++ bareKey ++ ext | ext <- audioExts ]
           return (fromMaybe (norm ++ ".mp3") fromRtp)
+
+resolveBridgeTitleBgm :: Maybe PackStore -> Maybe FilePath -> AudioManifest -> IO FilePath
+resolveBridgeTitleBgm mStore mScPath audM =
+  case lookupScenarioTitleBgm audM of
+    Just fp -> resolveConventionAudio mStore mScPath fp
+    Nothing -> do
+      fromPack <- case mStore of
+        Nothing -> return Nothing
+        Just store -> do
+          listed <- packListFiles store "audio/"
+          let lowerMap = Map.fromList [(map toLower f, f) | f <- listed]
+              cands = [ "audio/title" ++ ext | ext <- audioExts ]
+              hit = find (`Map.member` lowerMap) cands
+          return $ case hit >>= (`Map.lookup` lowerMap) of
+            Just realRel -> Just (packRelToUrl store mScPath realRel)
+            Nothing      -> Nothing
+      case fromPack of
+        Just url -> return url
+        Nothing  -> return (resolveTitleBgm audM defaultAudioManifest)
 
 resolveAudioFrame :: Maybe PackStore -> Maybe FilePath -> AudioManifest -> Place -> Event -> IO (JValue, JValue)
 resolveAudioFrame mStore mScPath audM pl ev = do
