@@ -49,7 +49,6 @@ import Data.PlayEvent
 import Control.CUI
 import Control.Sound (playBGM, stopBGM)
 import UI.Bridge (BridgeConfig(..), BridgeScenarioData(..), runUiBridge)
-import UI.EditorBridge (runEditorBridge)
 import UI.CuiRender (cuiRenderWithCursor, renderWithCache)
 import UI.SoundControl
 
@@ -138,9 +137,8 @@ main = do
           putStrLn ("endConversation: " ++ show (aipEndConversation resp))
           putStrLn ("fallback: " ++ show (aipFallback resp))
           exitSuccess
-    _ | "--ui-bridge" `elem` args     -> runBridgeMode args
-      | "--editor-bridge" `elem` args -> runEditorBridge
-      | otherwise                     -> runApp args
+    _ | "--ui-bridge" `elem` args -> runBridgeMode args
+      | otherwise                 -> runApp args
 
 runBridgeMode :: [String] -> IO ()
 runBridgeMode args = do

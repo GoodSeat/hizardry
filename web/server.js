@@ -40,11 +40,11 @@ const DEFAULT_KEY = parseArg("--key", null);
 // Locate hizardry-exe binary
 // ============================================================================
 
-function findHizardryExe() {
-  const explicit = parseArg("--exe", process.env.HIZARDRY_EXE || null);
+function findBinary(baseName, cliFlag, envKey) {
+  const explicit = parseArg(cliFlag, process.env[envKey] || null);
   if (explicit && fs.existsSync(explicit)) return explicit;
 
-  const exeName = process.platform === "win32" ? "hizardry-exe.exe" : "hizardry-exe";
+  const exeName = process.platform === "win32" ? `${baseName}.exe` : baseName;
   const localBin = path.join(ROOT_DIR, "bin", exeName);
   if (fs.existsSync(localBin)) return localBin;
 
@@ -70,21 +70,21 @@ function findHizardryExe() {
     candidates.sort((a, b) => b.mtime - a.mtime);
     if (candidates.length > 0) return candidates[0].path;
   }
-  return exeName;
+  return null;
 }
 
-function prepareRunnableExe(srcExe) {
-  if (process.platform !== "win32" || !fs.existsSync(srcExe)) return srcExe;
+function prepareRunnableExe(srcExe, prefix = "hizardry-gui-") {
+  if (process.platform !== "win32" || !srcExe || !fs.existsSync(srcExe)) return srcExe;
   try {
     const shadowDir = path.join(ROOT_DIR, ".hizardry-live", "bin");
     fs.mkdirSync(shadowDir, { recursive: true });
     // Best-effort cleanup of old unused shadow executables
     for (const f of fs.readdirSync(shadowDir)) {
-      if (f.startsWith("hizardry-gui-") && f.endsWith(".exe")) {
+      if (f.startsWith(prefix) && f.endsWith(".exe")) {
         try { fs.unlinkSync(path.join(shadowDir, f)); } catch {}
       }
     }
-    const dst = path.join(shadowDir, `hizardry-gui-${process.pid}-${Date.now()}.exe`);
+    const dst = path.join(shadowDir, `${prefix}${process.pid}-${Date.now()}.exe`);
     fs.copyFileSync(srcExe, dst);
     return dst;
   } catch {
@@ -92,7 +92,9 @@ function prepareRunnableExe(srcExe) {
   }
 }
 
-const HIZARDRY_EXE = findHizardryExe();
+const HIZARDRY_EXE = findBinary("hizardry-exe", "--exe", "HIZARDRY_EXE")
+  || (process.platform === "win32" ? "hizardry-exe.exe" : "hizardry-exe");
+const HIZARDRY_EDITOR_EXE = findBinary("hizardry-editor", "--editor-exe", "HIZARDRY_EDITOR_EXE");
 
 // ============================================================================
 // Scenario Discovery
@@ -212,7 +214,7 @@ class HaskellBridge {
 
     this.proc.on("exit", (code, sig) => {
       this.closed = true;
-      if (this.runExe && this.runExe !== HIZARDRY_EXE) {
+      if (this.runExe && this.runExe !== this.srcExe) {
         try { fs.unlinkSync(this.runExe); } catch {}
       }
       for (const [, { reject }] of this.pending) {
@@ -241,7 +243,7 @@ class HaskellBridge {
 }
 
 // ============================================================================
-// Haskell Editor Bridge Process Wrapper (`hizardry-exe --editor-bridge`)
+// Haskell Editor Bridge Process Wrapper (`hizardry-editor`)
 // ============================================================================
 
 class HaskellEditorBridge {
@@ -251,8 +253,16 @@ class HaskellEditorBridge {
     this.buffer = "";
     this.closed = false;
 
-    this.runExe = prepareRunnableExe(HIZARDRY_EXE);
-    this.proc = spawn(this.runExe, ["--editor-bridge"], {
+    const resolvedEditor = HIZARDRY_EDITOR_EXE || findBinary("hizardry-editor", "--editor-exe", "HIZARDRY_EDITOR_EXE");
+    if (!resolvedEditor) {
+      throw new Error(
+        "hizardry-editor バイナリが見つかりません。先に `.\\scripts\\build.ps1 editor` または `.\\scripts\\build.ps1 all`（`stack build --fast hizardry-editor`）でビルドしてください。"
+      );
+    }
+
+    this.srcExe = resolvedEditor;
+    this.runExe = prepareRunnableExe(resolvedEditor, "hizardry-editor-");
+    this.proc = spawn(this.runExe, [], {
       cwd: ROOT_DIR,
       stdio: ["pipe", "pipe", "pipe"]
     });
@@ -292,7 +302,7 @@ class HaskellEditorBridge {
 
     this.proc.on("exit", (code, sig) => {
       this.closed = true;
-      if (this.runExe && this.runExe !== HIZARDRY_EXE) {
+      if (this.runExe && this.runExe !== this.srcExe) {
         try { fs.unlinkSync(this.runExe); } catch {}
       }
       for (const [, { reject }] of this.pending) {
@@ -964,5 +974,6 @@ server.listen(PORT, "127.0.0.1", () => {
   console.log(`hizardry 2D/3D GUI Bridge listening on http://127.0.0.1:${PORT}/`);
   console.log(`hizardry Scenario Editor listening on http://127.0.0.1:${PORT}/editor/`);
   console.log(`Using engine binary: ${HIZARDRY_EXE}`);
+  console.log(`Using editor binary: ${HIZARDRY_EDITOR_EXE || "(未ビルド - build.ps1 editor / all でビルド)"}`);
   if (DEFAULT_SCENARIO) console.log(`Default scenario: ${DEFAULT_SCENARIO}`);
 });

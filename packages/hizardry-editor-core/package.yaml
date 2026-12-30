@@ -1,0 +1,23 @@
+name:                hizardry-editor-core
+version:             0.1.0.0
+license:             BSD3
+author:              "GoodSeat"
+copyright:           "2019-2026 GoodSeat"
+
+default-extensions:
+- NoImplicitPrelude
+
+dependencies:
+- base >= 4.7 && < 5
+- aeson
+- bytestring
+- containers
+- directory
+- random
+- text
+- time
+- hizardry
+
+library:
+  source-dirs:
+  - src

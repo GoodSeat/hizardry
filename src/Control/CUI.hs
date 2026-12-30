@@ -34,7 +34,9 @@ instance Show Dot where
 newtype Craphic = Craphic { at :: Point -> Dot }
 
 instance Semigroup Craphic where
-    v1 <> v2 = Craphic $ \p -> if at v1 p == Blank then at v2 p else at v1 p
+    v1 <> v2 = Craphic $ \p -> case at v1 p of
+        Blank -> at v2 p
+        d     -> d
 
 instance Monoid Craphic where
     mempty = Craphic $ const Blank

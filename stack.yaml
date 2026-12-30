@@ -34,6 +34,10 @@ resolver: lts-19.28
 #  - wai
 packages:
 - .
+- packages/hizardry-tests
+- packages/hizardry-editor-core
+- packages/hizardry-mcp
+- packages/hizardry-editor
 # Dependency packages to be pulled from upstream that are not in the resolver
 # using the same syntax as the packages field.
 # (e.g., acme-missiles-0.3)

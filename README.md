@@ -20,12 +20,63 @@ CUI（端末アスキーアート）・2D GUI（クラシック2Dパース）・
 
 ## ビルドと起動方法
 
-### ビルド / テスト（Windows 環境）
+### 3段パッケージ構成と使い分け
+
+本リポジトリは、修正範囲に応じて不要な層のコンパイルをスキップできるよう、以下のマルチパッケージ構成に分割しています。
+
+| パッケージ | 役割・成果物 | 依存先 |
+|---|---|---|
+| `.` (`hizardry`) | ゲーム本体コア + `hizardry-exe`（CUI / Web UI Bridge / `--pack` / `--validate`） | なし |
+| `packages/hizardry-tests` | ゲーム本体用 Hspec テスト・Doctest（本体パッケージから分離することで `build`⇔`test` 切替時の全再コンパイルを防止） | `hizardry` |
+| `packages/hizardry-editor-core` | シナリオ編集・同期・検証コア（`Data.ScenarioEditor`） | `hizardry` |
+| `packages/hizardry-mcp` | MCP サーバー `hizardry-mcp`（プレイ系＋シナリオ編集系 全44ツール） | `hizardry`, `hizardry-editor-core` |
+| `packages/hizardry-editor` | シナリオエディタ用ブリッジ `hizardry-editor`（GUI連携＋内蔵AIアシスタント） | `hizardry`, `hizardry-editor-core` |
+
+#### 推奨：ラッパースクリプトでの高速ビルド（Windows PowerShell）
+
+[`scripts/build.ps1`](./scripts/build.ps1) は既定で **`--fast`（`-O0`）＋ 並列コンパイル（`-j`）** かつ UTF-8 設定を自動適用するため、開発中の再ビルド時間を大幅に短縮できます。
 
 ```powershell
+# 1段目: ゲーム本体のみ（MCP・エディタを完全スキップ）
+.\scripts\build.ps1 game
+
+# 2段目: ゲーム本体 + MCP（エディタGUI/AI部分をスキップ）
+.\scripts\build.ps1 mcp
+
+# エディタのみ（ゲーム本体を再リンクせず高速ビルド）
+.\scripts\build.ps1 editor
+
+# 3段目: すべて（ゲーム + MCP + エディタ）
+.\scripts\build.ps1 all
+
+# リリース向けの最適化ビルド (-O1)
+.\scripts\build.ps1 all -Release
+
+# 対象レイヤーのみのテスト実行（-Match で絞り込み、-Doctest で doctest 追加）
+.\scripts\build.ps1 game -Test
+.\scripts\build.ps1 game -Test -Match "Formula"
+.\scripts\build.ps1 mcp -Test
+.\scripts\build.ps1 editor -Test
+.\scripts\build.ps1 all -Test -Doctest
+
+# エディタのフロントエンド (editor/ -> web/public/editor/) も併せてビルドする場合
+.\scripts\build.ps1 editor -Frontend
+```
+
+#### `stack` コマンドを直接使う場合
+
+```powershell
+# 高速開発ビルド（必要なコンポーネントのみ指定）
+chcp 65001 | stack build --fast --ghc-options="-j" hizardry:exe:hizardry-exe
+chcp 65001 | stack build --fast --ghc-options="-j" hizardry:exe:hizardry-exe hizardry-mcp:exe:hizardry-mcp
+chcp 65001 | stack build --fast --ghc-options="-j"
+
+# 全パッケージのフルビルド / フルテスト（リリース確認用）
 chcp 65001 | stack build
 chcp 65001 | stack test
 ```
+
+> **補足**: `PicturesOfEnemies.hs` などの大規模な静的AA定義ファイルには `{-# OPTIONS_GHC -O0 #-}` を付与しており、`-Release`（`-O1`）ビルド時でも不要な最適化時間が発生しないようになっています。
 
 ### CUI 版の起動
 

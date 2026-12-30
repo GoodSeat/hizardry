@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -O0 #-}
 module Scenario1.PicturesOfEnemiesUnidentified (picOfEnemiesUnidentified) where
 
 import PreludeL

@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -O0 #-}
 module UI.CuiRender.DungeonView
   ( dungeonView
   ) where

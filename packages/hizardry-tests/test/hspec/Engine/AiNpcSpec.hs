@@ -31,7 +31,6 @@ import Engine.AiClient
 import Engine.GameAuto (Scenario(..), saveContextOf, stepGame)
 import Engine.InCastle (inCastle)
 import Engine.InEvent (doEvent, paginateReply, wrapDisplayLines)
-import MCP.Resources (eventsAndTrapsGuideText)
 
 dispWidth :: String -> Int
 dispWidth = sum . map (\c -> if isAscii c then 1 else 2)
@@ -282,13 +281,6 @@ spec = describe "AI-NPC Conversation Engine (Step 1)" $ do
                 map Ev.aasId (Ev.anpActions prof) `shouldBe` reqActions
               other -> expectationFailure ("Expected AiTalk for " ++ npcKey ++ " at #" ++ show aiId ++ ", got: " ++ show (fmap (const "other") other))
             ) expectedNpcs
-
-    it "documents AiTalk and AiReact in MCP events-and-traps resource guide" $ do
-      eventsAndTrapsGuideText `shouldContain` "`AiTalk`"
-      eventsAndTrapsGuideText `shouldContain` "`AiReact`"
-      eventsAndTrapsGuideText `shouldContain` "{item}"
-      eventsAndTrapsGuideText `shouldContain` "contextRules"
-      eventsAndTrapsGuideText `shouldContain` "fallback"
 
   describe "Ev.AiReact (Single-Turn Item-Show & Fight AI Reactions)" $ do
     it "expands {item} with identified vs unidentified name in SelectItem, records memory, and falls back when AI is OFF" $ do

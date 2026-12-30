@@ -2,7 +2,7 @@ module Main where
 
 import PreludeL
 import Data.Version (showVersion)
-import Paths_hizardry (version)
+import Paths_hizardry_mcp (version)
 import System.Environment (getArgs, lookupEnv)
 
 import qualified BuiltinPictures

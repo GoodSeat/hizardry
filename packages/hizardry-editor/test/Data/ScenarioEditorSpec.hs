@@ -25,6 +25,11 @@ import UI.EditorBridge (handleEditorRpc)
 tmpRoot :: FilePath
 tmpRoot = ".hizardry-editor/test-tmp"
 
+resolveMiniCryptPath :: IO FilePath
+resolveMiniCryptPath = do
+  exLocal <- doesDirectoryExist "scenarios/mini_crypt"
+  return (if exLocal then "scenarios/mini_crypt" else "../../scenarios/mini_crypt")
+
 withTmpRoot :: IO a -> IO a
 withTmpRoot = bracket_
   (do ex <- doesDirectoryExist tmpRoot
@@ -59,7 +64,8 @@ spec = describe "ScenarioEditor shared sync core & EditorBridge" $ do
   it "creates a scenario from mini_crypt, patches maze edges/notices/resize, enforces ETag conflicts, and rolls back" $
     withTmpRoot $ do
       -- 1. Create scenario from mini_crypt template
-      eCreated <- createScenarioFromTemplate tmpRoot "test_crypt" (Just "TestCrypt") (Just "Test Crypt") (Just "scenarios/mini_crypt")
+      miniCrypt <- resolveMiniCryptPath
+      eCreated <- createScenarioFromTemplate tmpRoot "test_crypt" (Just "TestCrypt") (Just "Test Crypt") (Just miniCrypt)
       case eCreated of
         Left err -> expectationFailure ("createScenarioFromTemplate failed: " ++ show err)
         Right _  -> return ()
@@ -169,7 +175,8 @@ spec = describe "ScenarioEditor shared sync core & EditorBridge" $ do
 
   it "upserts & deletes DB entities with ETag conflict protection, evaluates formulas, and lists/uploads assets" $
     withTmpRoot $ do
-      eCreated <- createScenarioFromTemplate tmpRoot "test_db" (Just "TestDB") Nothing (Just "scenarios/mini_crypt")
+      miniCrypt <- resolveMiniCryptPath
+      eCreated <- createScenarioFromTemplate tmpRoot "test_db" (Just "TestDB") Nothing (Just miniCrypt)
       case eCreated of
         Left err -> expectationFailure ("createScenarioFromTemplate failed: " ++ show err)
         Right _  -> return ()
@@ -271,7 +278,8 @@ spec = describe "ScenarioEditor shared sync core & EditorBridge" $ do
 
   it "upserts & deletes events, updates event hooks, cleans hooks on delete, and enforces ETag conflicts" $
     withTmpRoot $ do
-      eCreated <- createScenarioFromTemplate tmpRoot "test_ev" (Just "TestEv") Nothing (Just "scenarios/mini_crypt")
+      miniCrypt <- resolveMiniCryptPath
+      eCreated <- createScenarioFromTemplate tmpRoot "test_ev" (Just "TestEv") Nothing (Just miniCrypt)
       case eCreated of
         Left err -> expectationFailure ("createScenarioFromTemplate failed: " ++ show err)
         Right _  -> return ()
@@ -326,7 +334,8 @@ spec = describe "ScenarioEditor shared sync core & EditorBridge" $ do
 
   it "renders authentic CUI ASCII preview respecting light/lomilwa and secret doors" $
     withTmpRoot $ do
-      eCreated <- createScenarioFromTemplate tmpRoot "test_cui" (Just "TestCui") Nothing (Just "scenarios/mini_crypt")
+      miniCrypt <- resolveMiniCryptPath
+      eCreated <- createScenarioFromTemplate tmpRoot "test_cui" (Just "TestCui") Nothing (Just miniCrypt)
       case eCreated of
         Left err -> expectationFailure ("createScenarioFromTemplate failed: " ++ show err)
         Right _  -> return ()
@@ -358,7 +367,8 @@ spec = describe "ScenarioEditor shared sync core & EditorBridge" $ do
       length parsedOps `shouldBe` 1
 
       -- 2. Apply operations end-to-end on temp scenario
-      eCreated <- createScenarioFromTemplate tmpRoot "test_ai_ops" (Just "TestAiOps") Nothing (Just "scenarios/mini_crypt")
+      miniCrypt <- resolveMiniCryptPath
+      eCreated <- createScenarioFromTemplate tmpRoot "test_ai_ops" (Just "TestAiOps") Nothing (Just miniCrypt)
       case eCreated of
         Left err -> expectationFailure ("createScenarioFromTemplate failed: " ++ show err)
         Right _  -> return ()

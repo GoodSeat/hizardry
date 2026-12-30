@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -O0 #-}
 module Scenario1.PicturesOfPrimitives (picOfPrimitive) where
 
 import PreludeL
