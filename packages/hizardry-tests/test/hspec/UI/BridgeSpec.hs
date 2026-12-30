@@ -269,8 +269,8 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
           }
     fClosed <- serializeUiFrame miniCryptBridgeConfig sClosed
     fOpened <- serializeUiFrame miniCryptBridgeConfig sOpened
-    jLookupStr "pictureImagePath" fClosed `shouldBe` Just "res/pictures/treasure_chest.png"
-    jLookupStr "pictureImagePath" fOpened `shouldBe` Just "res/pictures/treasure_open.png"
+    jLookupStr "pictureImagePath" fClosed `shouldBe` Just "res/pictures/1.png"
+    jLookupStr "pictureImagePath" fOpened `shouldBe` Just "res/pictures/2.png"
     jLookupStr "pictureAscii" fClosed `shouldSatisfy` (/= Nothing)
     jLookupStr "pictureAscii" fOpened `shouldSatisfy` (/= Nothing)
 

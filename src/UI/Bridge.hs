@@ -735,8 +735,11 @@ serializeUiFrame cfg sess = do
         _                                     -> Nothing
       picAscii    = case mTreasureOpened of
         Just opened ->
-          let txt = craphicToText (75, 41) (if opened then treasure else treasureChest)
-          in if null (filter (\c -> c /= ' ' && c /= '\n') txt) then Nothing else Just txt
+          case renderPicAscii picFn (Just (Single (PictureID (if opened then 2 else 1)))) of
+            Just txt -> Just txt
+            Nothing  ->
+              let txt = craphicToText (75, 41) (if opened then treasure else treasureChest)
+              in if null (filter (\c -> c /= ' ' && c /= '\n') txt) then Nothing else Just txt
         Nothing -> renderPicAscii picFn mEventPic
       statusJ     = case ev of
         ShowStatus cid his _ ->
@@ -754,7 +757,12 @@ serializeUiFrame cfg sess = do
   picImagePath <- case mEventPic of
     Just pi0 -> resolvePictureImageUrl mStore (bcScenarioPath cfg) pi0
     Nothing  -> case mTreasureOpened of
-      Just opened -> resolveNamedPictureUrl mStore (bcScenarioPath cfg) (if opened then "treasure_open" else "treasure_chest")
+      Just opened -> do
+        let pid = PictureID (if opened then 2 else 1)
+        mById <- resolvePictureImageUrl mStore (bcScenarioPath cfg) (Single pid)
+        case mById of
+          Just u  -> return (Just u)
+          Nothing -> resolveNamedPictureUrl mStore (bcScenarioPath cfg) (if opened then "treasure_open" else "treasure_chest")
       Nothing     -> return Nothing
   let audioEv = applyEventBgmIfAmbient (bsActiveEventBgm sess) ev
   (bgmJ, seJ) <- resolveAudioFrame mStore (bcScenarioPath cfg) audM (place w) audioEv

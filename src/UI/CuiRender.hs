@@ -178,8 +178,8 @@ rendering rm picOf s mMsg fMsg cMsg cid' picInf ve w = rm (debugMode w) $
                                    _                         -> False
     isOnTreasure = case place w of FindTreasureChest {} -> True
                                    _                    -> False
-    treasureScene = case place w of FindTreasureChest _ False -> treasureChest
-                                    FindTreasureChest _ True  -> treasure
+    treasureScene = case place w of FindTreasureChest _ False -> picOf (Just (Single (PictureID 1)))
+                                    FindTreasureChest _ True  -> picOf (Just (Single (PictureID 2)))
                                     _                         -> mempty
     statusScene   = case cid' of Nothing         -> mempty
                                  Just (cid, his) -> statusView s w mMsg cMsg his itemDefOf (cs Map.! cid)
