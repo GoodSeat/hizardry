@@ -338,6 +338,42 @@ export interface AiNpcTestResult {
   fallback?: boolean;
 }
 
+export interface AiAssistantStatus {
+  enabled: boolean;
+  provider: string;
+  model: string;
+  endpoint: string;
+  message: string;
+}
+
+export interface AiOperationResult {
+  ok: boolean;
+  op: string;
+  target?: string;
+  historyId?: string | null;
+  error?: string;
+}
+
+export interface AiApplyResult {
+  ok: boolean;
+  appliedCount: number;
+  failedCount: number;
+  results: AiOperationResult[];
+  validation: ValidationResult;
+  scenarioRevision: string;
+}
+
+export interface AiChatResponse {
+  aiEnabled: boolean;
+  provider?: string;
+  model?: string;
+  error?: string;
+  reply: string;
+  operations: Record<string, unknown>[];
+  applied: boolean;
+  applyResult?: AiApplyResult;
+}
+
 declare global {
   interface Window {
     HizardryMaze2D?: {

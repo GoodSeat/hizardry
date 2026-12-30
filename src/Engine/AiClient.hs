@@ -12,6 +12,7 @@ module Engine.AiClient
   , normalizeAiReply
   , askAiNpc
   , askAiNpcWithConfig
+  , askAiJsonText
   , listAvailableModels
   ) where
 
@@ -392,10 +393,67 @@ askSingleModel :: HTTP.Manager
                -> [ChatMsg]
                -> Set.Set String
                -> IO (Maybe AiNpcResponse)
-askSingleModel mgr allowRetry cfg apiKey msgs allowedIds
-  | isGoogleProvider cfg    = askGemini mgr allowRetry cfg apiKey msgs allowedIds
-  | isAnthropicProvider cfg = askAnthropic mgr allowRetry cfg apiKey msgs allowedIds
-  | otherwise               = askOpenAiCompat mgr allowRetry cfg apiKey msgs allowedIds
+askSingleModel mgr allowRetry cfg apiKey msgs allowedIds = do
+  eTxt <- askSingleModelRaw mgr allowRetry cfg apiKey msgs
+  return $ case eTxt of
+    Left _    -> Nothing
+    Right txt -> Just (normalizeAiReply txt allowedIds)
+
+-- | Generic JSON-mode LLM completion reusing the exact same multi-provider
+--   routing (Gemini native, Anthropic native, OpenAI-compatible/Ollama) and
+--   model fallback list from @ai_config.json@.
+askAiJsonText
+  :: String              -- ^ system prompt
+  -> [(String, String)]  -- ^ conversation history: (role "user"|"assistant", content)
+  -> Int                 -- ^ minimum maxTokens (e.g. 2048 for structured JSON)
+  -> IO (Either String (AiConfig, String))
+askAiJsonText sysPrompt turns minTokens = do
+  cfg    <- loadAiConfig
+  apiKey <- resolveApiKey cfg
+  if not (isAiEnabled cfg apiKey)
+    then return $ Left "AI プロバイダが未設定です。ai_config.json または環境変数（GEMINI_API_KEY 等）を設定してください。"
+    else do
+      let cfg2 = cfg
+            { acMaxTokens = max minTokens (acMaxTokens cfg)
+            , acTimeoutMs = max 30000 (acTimeoutMs cfg)
+            }
+          msgs = ChatMsg "system" sysPrompt
+                 : [ ChatMsg (if r == "assistant" then "assistant" else "user") c
+                   | (r, c) <- turns
+                   , not (null (trim c))
+                   ]
+          models = acModel cfg2 : filter (not . null . trim) (acFallbackModels cfg2)
+      mgr <- TLS.getGlobalManager
+      goModels mgr apiKey cfg2 models "No models configured."
+  where
+    goModels _ _ _ [] lastErr = return (Left lastErr)
+    goModels mgr key baseCfg (mdl:rest) _ = do
+      let subCfg     = baseCfg { acModel = mdl }
+          allowRetry = null rest
+      eRes <- try (askSingleModelRaw mgr allowRetry subCfg key msgs)
+                :: IO (Either SomeException (Either String String))
+      case eRes of
+        Right (Right txt) | not (null (trim txt)) -> return (Right (subCfg, txt))
+        Right (Right _)   -> goModels mgr key baseCfg rest ("Empty response from model " ++ mdl)
+        Right (Left err)  -> goModels mgr key baseCfg rest err
+        Left ex           -> goModels mgr key baseCfg rest (show ex)
+      where
+        msgs = ChatMsg "system" sysPrompt
+               : [ ChatMsg (if r == "assistant" then "assistant" else "user") c
+                 | (r, c) <- turns
+                 , not (null (trim c))
+                 ]
+
+askSingleModelRaw :: HTTP.Manager
+                  -> Bool
+                  -> AiConfig
+                  -> String
+                  -> [ChatMsg]
+                  -> IO (Either String String)
+askSingleModelRaw mgr allowRetry cfg apiKey msgs
+  | isGoogleProvider cfg    = askGeminiRaw mgr allowRetry cfg apiKey msgs
+  | isAnthropicProvider cfg = askAnthropicRaw mgr allowRetry cfg apiKey msgs
+  | otherwise               = askOpenAiCompatRaw mgr allowRetry cfg apiKey msgs
 
 -- | Ordered list of Gemini @thinkingConfig@ payloads to try for a given model and
 --   @reasoningEffort@. Gemini 3.x models require @thinkingLevel@ (rejecting
@@ -423,8 +481,8 @@ geminiThinkingCandidates modelName effortRaw =
          [Nothing]
 
 -- Route 1: Google Gemini Native generateContent (handles both AIza* and AQ.* keys!)
-askGemini :: HTTP.Manager -> Bool -> AiConfig -> String -> [ChatMsg] -> Set.Set String -> IO (Maybe AiNpcResponse)
-askGemini mgr allowRetry cfg apiKey msgs allowedIds = do
+askGeminiRaw :: HTTP.Manager -> Bool -> AiConfig -> String -> [ChatMsg] -> IO (Either String String)
+askGeminiRaw mgr allowRetry cfg apiKey msgs = do
   let modelClean = stripModelsPrefix (trim (acModel cfg))
       url        = "https://generativelanguage.googleapis.com/v1beta/models/" ++ modelClean ++ ":generateContent"
       hdrs       = [ ("x-goog-api-key", BS8.pack apiKey) ]
@@ -454,8 +512,8 @@ askGemini mgr allowRetry cfg apiKey msgs allowedIds = do
         if code == 400 then tryCands rest else return res
   (code, body) <- tryCands (geminiThinkingCandidates modelClean (acReasoningEffort cfg))
   if code < 200 || code >= 300
-    then return Nothing
-    else return $ Just $ normalizeAiReply (extractGeminiText body) allowedIds
+    then return $ Left ("Gemini HTTP " ++ show code ++ ": " ++ take 240 (BS8.unpack body))
+    else return $ Right (extractGeminiText body)
   where
     stripModelsPrefix s = fromMaybe s (stripPrefix' "models/" s)
     extractGeminiText bs = fromMaybe "" $ do
@@ -473,8 +531,8 @@ askGemini mgr allowRetry cfg apiKey msgs allowedIds = do
         [] -> pure ""
 
 -- Route 2: Anthropic Claude Native /v1/messages
-askAnthropic :: HTTP.Manager -> Bool -> AiConfig -> String -> [ChatMsg] -> Set.Set String -> IO (Maybe AiNpcResponse)
-askAnthropic mgr allowRetry cfg apiKey msgs allowedIds = do
+askAnthropicRaw :: HTTP.Manager -> Bool -> AiConfig -> String -> [ChatMsg] -> IO (Either String String)
+askAnthropicRaw mgr allowRetry cfg apiKey msgs = do
   let url = if null (trim (acEndpoint cfg))
               then "https://api.anthropic.com/v1/messages"
               else trim (acEndpoint cfg)
@@ -497,8 +555,8 @@ askAnthropic mgr allowRetry cfg apiKey msgs allowedIds = do
         ]
   (code, body) <- postWithRetry allowRetry (sendJsonPost mgr (acTimeoutMs cfg) url hdrs bodyVal)
   if code < 200 || code >= 300
-    then return Nothing
-    else return $ Just $ normalizeAiReply (extractAnthropicText body) allowedIds
+    then return $ Left ("Anthropic HTTP " ++ show code ++ ": " ++ take 240 (BS8.unpack body))
+    else return $ Right (extractAnthropicText body)
   where
     extractAnthropicText bs = fromMaybe "" $ do
       val <- Aeson.decodeStrict' bs
@@ -509,8 +567,8 @@ askAnthropic mgr allowRetry cfg apiKey msgs allowedIds = do
       pure (T.unpack (T.concat txts))
 
 -- Route 3: OpenAI-Compatible /v1/chat/completions
-askOpenAiCompat :: HTTP.Manager -> Bool -> AiConfig -> String -> [ChatMsg] -> Set.Set String -> IO (Maybe AiNpcResponse)
-askOpenAiCompat mgr allowRetry cfg apiKey msgs allowedIds = do
+askOpenAiCompatRaw :: HTTP.Manager -> Bool -> AiConfig -> String -> [ChatMsg] -> IO (Either String String)
+askOpenAiCompatRaw mgr allowRetry cfg apiKey msgs = do
   let url  = trim (acEndpoint cfg)
       hdrs = [ ("Authorization", BS8.pack ("Bearer " ++ apiKey)) | not (null apiKey) ]
              ++ [ (BS8.pack k, BS8.pack v) | (k, v) <- acExtraHeaders cfg ]
@@ -531,8 +589,8 @@ askOpenAiCompat mgr allowRetry cfg apiKey msgs allowedIds = do
                     then postWithRetry allowRetry (sendJsonPost mgr (acTimeoutMs cfg) url hdrs (mkBody False))
                     else return (code0, body0)
   if code < 200 || code >= 300
-    then return Nothing
-    else return $ Just $ normalizeAiReply (extractOpenAiText body) allowedIds
+    then return $ Left ("OpenAI-compat HTTP " ++ show code ++ ": " ++ take 240 (BS8.unpack body))
+    else return $ Right (extractOpenAiText body)
   where
     extractOpenAiText bs = fromMaybe "" $ do
       val <- Aeson.decodeStrict' bs

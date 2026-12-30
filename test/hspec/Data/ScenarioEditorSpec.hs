@@ -15,6 +15,7 @@ import qualified Data.Text as T
 import System.Directory (createDirectoryIfMissing, doesDirectoryExist, removeDirectoryRecursive)
 import Test.Hspec
 
+import Data.ScenarioAiAssistant (applyAiOperations, parseAiAssistantReply)
 import Data.ScenarioEditor
 import Data.ScenarioPack (defaultPackKey, openHizpackStore, packDirectoryToHizpack, packListFiles)
 import MCP.Json (JValue(..), jLookupInt, jLookupObj)
@@ -327,5 +328,50 @@ spec = describe "ScenarioEditor shared sync core & EditorBridge" $ do
           -- With Lomilwa, secret door renders as Door (different from Wall in Milwa/Off!)
           aLom `shouldNotBe` aMil
         other -> expectationFailure ("renderMazeCuiPreview failed: " ++ show other)
+
+  it "parses AI assistant JSON plans and applies multi-file edit operations with undoable AI history" $
+    withTmpRoot $ do
+      -- 1. Pure parser test (including markdown fenced JSON)
+      let rawJson = "```json\n{\"reply\":\"修正しました\",\"operations\":[{\"op\":\"patch_maze_floor\",\"file\":\"mazes/b1f.json\",\"patch\":{\"setNotices\":[{\"x\":1,\"y\":0,\"notices\":[\"Dark\"]}]}}]}\n```"
+          (replyTxt, parsedOps) = parseAiAssistantReply rawJson
+      replyTxt `shouldBe` "修正しました"
+      length parsedOps `shouldBe` 1
+
+      -- 2. Apply operations end-to-end on temp scenario
+      eCreated <- createScenarioFromTemplate tmpRoot "test_ai_ops" (Just "TestAiOps") Nothing (Just "scenarios/mini_crypt")
+      case eCreated of
+        Left err -> expectationFailure ("createScenarioFromTemplate failed: " ++ show err)
+        Right _  -> return ()
+
+      let scDir = tmpRoot ++ "/test_ai_ops"
+          ops = parsedOps ++
+            [ Aeson.object
+                [ "op"      .= ("upsert_event" :: String)
+                , "id"      .= (77 :: Int)
+                , "summary" .= ("AI add greeting event" :: String)
+                , "body"    .= Aeson.object
+                    [ "kind" .= ("Message" :: String)
+                    , "text" .= Aeson.object ["en" .= ("Hi" :: String), "jp" .= ("やあ" :: String)]
+                    ]
+                ]
+            ]
+      eApp <- applyAiOperations scDir ops
+      case eApp of
+        Left err -> expectationFailure ("applyAiOperations failed: " ++ show err)
+        Right r  -> do
+          lookupVal "ok" r `shouldBe` Just (Aeson.toJSON True)
+          lookupVal "appliedCount" r `shouldBe` Just (Aeson.toJSON (2 :: Int))
+          lookupVal "failedCount" r `shouldBe` Just (Aeson.toJSON (0 :: Int))
+
+      -- Verify both edits appear in history with actor="ai"
+      eHist <- listEditHistory scDir 10
+      case eHist of
+        Left err -> expectationFailure ("listEditHistory failed: " ++ show err)
+        Right h  -> case lookupVal "entries" h of
+          Just (Aeson.Array arr) -> do
+            let xs = toList arr
+            length xs `shouldSatisfy` (>= 2)
+            all (\e -> lookupStr "actor" e == Just "ai") (take 2 xs) `shouldBe` True
+          _ -> expectationFailure "Expected history entries array"
   where
     isPrefixOfStr pre s = take (length pre) s == pre

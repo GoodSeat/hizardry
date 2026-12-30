@@ -29,6 +29,7 @@ import { DatabaseEditorPane, type DbReferenceBundle } from "./components/Databas
 import { AssetManagerPane } from "./components/AssetManagerPane";
 import { ScenarioMetaEditor } from "./components/ScenarioMetaEditor";
 import { EventsEditorPane } from "./components/EventsEditorPane";
+import { AiAssistantPane } from "./components/AiAssistantPane";
 import { stepCamera, turnDir } from "./utils/mazeViewBuilder";
 
 type CenterView =
@@ -90,6 +91,7 @@ export default function App() {
   const [activeScenarioPath, setActiveScenarioPath] = useState<string>("");
   const [overview, setOverview] = useState<ScenarioOverview | null>(null);
   const [centerView, setCenterView] = useState<CenterView | null>(null);
+  const [rightTab, setRightTab] = useState<"inspector" | "ai">("inspector");
 
   // Active maze state
   const [maze, setMaze] = useState<EditableMaze | null>(null);
@@ -763,6 +765,106 @@ export default function App() {
     return `/?${params.toString()}`;
   }, [activeScenarioPath, maze, camX, camY, camDir, activeFlags]);
 
+  // Phase 4: Current UI Focus Context for Built-in AI Assistant & External MCP Copy
+  const currentFocusContext = useMemo<Record<string, unknown>>(() => {
+    if (!centerView) return { kind: "none" };
+    if (centerView.kind === "maze") {
+      return {
+        kind: "maze",
+        file: centerView.file,
+        z: maze?.z ?? 0,
+        selectedCell,
+        camera: { x: camX, y: camY, direction: camDir },
+        activeFlags
+      };
+    }
+    if (centerView.kind === "db") {
+      return { kind: "db", category: centerView.category, file: centerView.file };
+    }
+    if (centerView.kind === "events") {
+      return { kind: "events", file: "events.json", focusEventId: centerView.focusEventId ?? null };
+    }
+    if (centerView.kind === "meta") {
+      return { kind: "meta", file: "scenario.json" };
+    }
+    if (centerView.kind === "json") {
+      return { kind: "json", file: centerView.file };
+    }
+    return { kind: centerView.kind };
+  }, [centerView, maze?.z, selectedCell, camX, camY, camDir, activeFlags]);
+
+  const handleAiOperationsApplied = useCallback(
+    async (newScenarioRev: string) => {
+      if (!activeScenarioPath) return;
+      lastLocalRevisionRef.current = newScenarioRev;
+      const ov = await editorClient.getOverview(activeScenarioPath);
+      setOverview(ov);
+      await refreshAllDbRefs(activeScenarioPath);
+      await refreshEventsData(activeScenarioPath);
+      if (centerView?.kind === "maze") {
+        await loadMazeFile(activeScenarioPath, centerView.file, false);
+      } else if (centerView?.kind === "meta") {
+        await loadMetaFile(activeScenarioPath);
+      } else if (centerView?.kind === "json") {
+        await loadJsonFile(activeScenarioPath, centerView.file);
+      }
+      pushToast("info", "AI の編集を適用し、画面を最新化しました");
+    },
+    [
+      activeScenarioPath,
+      centerView,
+      refreshAllDbRefs,
+      refreshEventsData,
+      loadMazeFile,
+      loadMetaFile,
+      loadJsonFile,
+      pushToast
+    ]
+  );
+
+  const handleCopyExternalAiPrompt = useCallback(
+    (userDraft?: string) => {
+      if (!activeScenarioPath) return;
+      const lines: string[] = [
+        `対象シナリオ: \`${activeScenarioPath}\``
+      ];
+      if (centerView?.kind === "maze" && maze) {
+        lines.push(`編集中の迷宮: \`${maze.file}\` (B${maze.z + 1}F / z=${maze.z})`);
+        if (selectedCell) lines.push(`選択中の座標: (${selectedCell.x}, ${selectedCell.y})`);
+        lines.push(`カメラ視点: (${camX}, ${camY}) 向き=${camDir}`);
+      } else if (centerView?.kind === "db") {
+        lines.push(`編集中のデータベース: \`${centerView.file}\` (category=${centerView.category})`);
+      } else if (centerView?.kind === "events") {
+        lines.push(
+          `編集中のイベント: \`events.json\`${centerView.focusEventId ? ` (Event #${centerView.focusEventId})` : ""}`
+        );
+      } else if (centerView && "file" in centerView) {
+        lines.push(`編集中のファイル: \`${centerView.file}\``);
+      }
+      if (overview && overview.validation.warnings.length > 0) {
+        lines.push(`現在のバリデーション警告 (${overview.validation.warnings.length}件):`);
+        for (const w of overview.validation.warnings.slice(0, 8)) {
+          lines.push(`- ${w}`);
+        }
+      }
+      lines.push("");
+      lines.push(`依頼内容: ${userDraft || "（ここに修正したい内容を記入してください）"}`);
+      lines.push(
+        "※ hizardry MCP ツール（patch_maze_floor / upsert_db_entity / upsert_event / set_event_hooks / validate_scenario 等）を使って修正し、最後に警告 0 件を確認してください。"
+      );
+      const text = lines.join("\n");
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        void navigator.clipboard.writeText(text).then(
+          () => pushToast("info", "外部 AI 向けの依頼コンテキストをコピーしました"),
+          () => pushToast("warn", "クリップボードコピーに失敗しました")
+        );
+      } else {
+        window.prompt("以下をコピーして外部 AI へ貼り付けてください:", text);
+      }
+    },
+    [activeScenarioPath, centerView, maze, selectedCell, camX, camY, camDir, overview, pushToast]
+  );
+
   const handleSaveMeta = useCallback(
     async (updated: Record<string, unknown>, summary: string, force = false) => {
       if (!activeScenarioPath || !metaDoc) return;
@@ -971,7 +1073,7 @@ export default function App() {
         <div className="brand-block">
           <span className="sigil">❖</span>
           <span className="brand-name">HIZARDRY Studio</span>
-          <span className="beta-tag">Phase 3</span>
+          <span className="beta-tag">Phase 4</span>
         </div>
 
         <div className="scenario-picker">
@@ -1010,6 +1112,22 @@ export default function App() {
           >
             ● {wsConnected ? "Live同期 ON" : "再接続中..."}
           </span>
+          <button
+            type="button"
+            className="btn"
+            disabled={!activeScenarioPath}
+            title="現在の画面・座標・警告をコピーして Antigravity / Claude Desktop / Gemini CLI 等へ貼り付け"
+            onClick={() => handleCopyExternalAiPrompt()}
+          >
+            📋 AI依頼コピー
+          </button>
+          <button
+            type="button"
+            className={`btn ${rightTab === "ai" ? "btn-primary" : ""}`}
+            onClick={() => setRightTab((t) => (t === "ai" ? "inspector" : "ai"))}
+          >
+            🤖 AIチャット
+          </button>
           <button type="button" className="btn" disabled={busy || !activeScenarioPath} onClick={handlePack}>
             .hizpack 出力
           </button>
@@ -1446,7 +1564,37 @@ export default function App() {
 
         {/* Right Sidebar */}
         <aside className="right-sidebar">
-          {centerView?.kind === "maze" && (
+          <div className="right-tab-bar">
+            <button
+              type="button"
+              className={`seg-btn ${rightTab === "inspector" ? "active" : ""}`}
+              style={{ flex: 1 }}
+              onClick={() => setRightTab("inspector")}
+            >
+              プレビュー・詳細
+            </button>
+            <button
+              type="button"
+              className={`seg-btn ${rightTab === "ai" ? "active" : ""}`}
+              style={{ flex: 1 }}
+              onClick={() => setRightTab("ai")}
+            >
+              🤖 AIアシスタント
+            </button>
+          </div>
+
+          {rightTab === "ai" ? (
+            <AiAssistantPane
+              scenarioPath={activeScenarioPath}
+              focusContext={currentFocusContext}
+              warningCount={overview?.validation.warningCount ?? 0}
+              onOperationsApplied={handleAiOperationsApplied}
+              onRollbackHistory={handleRollback}
+              onCopyExternalPrompt={handleCopyExternalAiPrompt}
+            />
+          ) : (
+            <>
+              {centerView?.kind === "maze" && (
             <>
               <MazePreviewPane
                 scenarioPath={activeScenarioPath}
@@ -1569,6 +1717,8 @@ export default function App() {
             busy={busy}
             onRollback={handleRollback}
           />
+            </>
+          )}
         </aside>
       </div>
 

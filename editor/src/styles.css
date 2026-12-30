@@ -1552,3 +1552,147 @@ body,
   white-space: pre-wrap;
   line-height: 1.5;
 }
+
+/* ==================== Phase 4: Built-in AI Assistant Pane ==================== */
+
+.right-tab-bar {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.ai-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+}
+
+.ai-status-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 10px;
+}
+
+.ai-status-line {
+  font-size: 11px;
+  margin-top: 4px;
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.ai-ok {
+  color: #6ee7b7;
+}
+
+.ai-off {
+  color: #fcd34d;
+}
+
+.ai-options-row {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ai-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ai-msg-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px;
+  min-height: 180px;
+}
+
+.ai-bubble {
+  border-radius: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.ai-bubble-user {
+  background: #142238;
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.ai-bubble-assistant {
+  background: #131827;
+  border-color: rgba(168, 85, 247, 0.35);
+}
+
+.ai-bubble-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  margin-bottom: 4px;
+  color: var(--muted);
+}
+
+.ai-bubble-text {
+  white-space: pre-wrap;
+  line-height: 1.48;
+}
+
+.ai-ops-box {
+  margin-top: 8px;
+  padding: 7px 8px;
+  background: #0b101b;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.ai-ops-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #cbd5e1;
+  margin-bottom: 4px;
+}
+
+.ai-ops-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: #93c5fd;
+}
+
+.ai-ops-list li.op-err {
+  color: #fca5a5;
+}
+
+.op-err-msg {
+  font-size: 10.5px;
+  color: #f87171;
+  margin-top: 2px;
+}
+
+.ai-input-form {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+  flex-shrink: 0;
+}
+
+.ai-textarea {
+  flex: 1;
+  resize: vertical;
+  min-height: 44px;
+}

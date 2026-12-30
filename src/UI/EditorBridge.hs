@@ -22,6 +22,7 @@ import System.IO
   , utf8
   )
 
+import Data.ScenarioAiAssistant
 import Data.ScenarioEditor
 import Data.ScenarioPack (defaultPackKey, packDirectoryToHizpack)
 import MCP.Json
@@ -300,6 +301,29 @@ handleEditorRpc req = do
           res <- renderMazeCuiPreview scPath relFile cx cy dirStr onL supL flagsM lang
           return $ either (errResponse reqId) (rpcOk reqId) res
         _ -> return $ rpcErr reqId (-32602) "Missing required parameters: scenarioPath and file" JNull
+
+    Just "editor/ai_status" -> do
+      st <- getAiAssistantStatus
+      return $ rpcOk reqId st
+
+    Just "editor/ai_chat" ->
+      case (jLookupStr "scenarioPath" params, jLookupArr "messages" params) of
+        (Just scPath, Just msgArr) -> do
+          let focusJ    = fromMaybe (JObj []) (jLookup "focus" params)
+              autoApply = fromMaybe True (jLookupBool "autoApply" params)
+              turns     = [ (fromMaybe "user" (jLookupStr "role" m), fromMaybe "" (jLookupStr "content" m))
+                          | m <- msgArr
+                          ]
+          res <- runAiEditorChat scPath (jValueToAeson focusJ) turns autoApply
+          return $ either (errResponse reqId) (rpcOk reqId) res
+        _ -> return $ rpcErr reqId (-32602) "Missing required parameters: scenarioPath and messages" JNull
+
+    Just "editor/apply_ai_ops" ->
+      case (jLookupStr "scenarioPath" params, jLookupArr "operations" params) of
+        (Just scPath, Just opsArr) -> do
+          res <- applyAiOperations scPath (map jValueToAeson opsArr)
+          return $ either (errResponse reqId) (rpcOk reqId) res
+        _ -> return $ rpcErr reqId (-32602) "Missing required parameters: scenarioPath and operations" JNull
 
     Just "editor/pack" ->
       case (jLookupStr "scenarioPath" params, jLookupStr "outputPath" params) of

@@ -1,4 +1,7 @@
 import type {
+  AiApplyResult,
+  AiAssistantStatus,
+  AiChatResponse,
   AiNpcTestResult,
   ConflictErrorData,
   DbCategory,
@@ -240,6 +243,17 @@ export interface EditorBackend {
     activeFlags: Record<number, number>;
     language?: "JPN" | "ENG";
   }): Promise<{ ascii: string }>;
+  getAiStatus(): Promise<AiAssistantStatus>;
+  aiChat(params: {
+    scenarioPath: string;
+    focus: Record<string, unknown>;
+    messages: Array<{ role: "user" | "assistant"; content: string }>;
+    autoApply?: boolean;
+  }): Promise<AiChatResponse>;
+  applyAiOps(params: {
+    scenarioPath: string;
+    operations: Record<string, unknown>[];
+  }): Promise<AiApplyResult>;
   watchScenario(
     scenarioPath: string,
     onChange: (ev: ScenarioChangedEvent) => void,
@@ -483,6 +497,29 @@ class WebEditorClient implements EditorBackend {
       language: "JPN",
       ...params
     });
+  }
+
+  getAiStatus(): Promise<AiAssistantStatus> {
+    return this.rpc<AiAssistantStatus>("editor/ai_status");
+  }
+
+  aiChat(params: {
+    scenarioPath: string;
+    focus: Record<string, unknown>;
+    messages: Array<{ role: "user" | "assistant"; content: string }>;
+    autoApply?: boolean;
+  }): Promise<AiChatResponse> {
+    return this.rpc<AiChatResponse>("editor/ai_chat", {
+      autoApply: false,
+      ...params
+    });
+  }
+
+  applyAiOps(params: {
+    scenarioPath: string;
+    operations: Record<string, unknown>[];
+  }): Promise<AiApplyResult> {
+    return this.rpc<AiApplyResult>("editor/apply_ai_ops", params);
   }
 
   watchScenario(
