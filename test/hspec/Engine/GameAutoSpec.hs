@@ -195,3 +195,48 @@ spec = describe "Engine.GameAuto runtime error recovery" $ do
           summed  = (+) <$> counter 10 <*> pure 5
       stepA w0 doubled [1, 2, 3] `shouldBe` [2, 4, 8]
       stepA w0 summed  [1, 2, 3] `shouldBe` [15, 16, 18]
+
+  describe "EventBGM tracking across Resume replay" $ do
+    it "tracks EventBGM lock across Ambient frames and clears on TurnOff / EventBGMOnce" $ do
+      let w0 = mkWorld ENG
+          s1 = trackActiveEventBgm (withBGM (EventBGM "event_calm") (message "Hi")) w0 Nothing
+          s2 = trackActiveEventBgm (message "Menu") w0 s1
+          s3 = trackActiveEventBgm (withBGM (EventBGMOnce "getItem") (message "Got item")) w0 s2
+          s4 = trackActiveEventBgm (withBGM (EventBGM "event_calm") (message "Back")) w0 s3
+          s5 = trackActiveEventBgm (withBGM TurnOff (message "Bye")) w0 s4
+      s1 `shouldBe` Just "event_calm"
+      s2 `shouldBe` Just "event_calm"
+      s3 `shouldBe` Nothing
+      s4 `shouldBe` Just "event_calm"
+      s5 `shouldBe` Nothing
+
+    it "restores active EventBGM on the first rendered frame after loadGame replay" $ do
+      let convMachine :: GameMachine
+          convMachine =
+            events [withBGM (EventBGM "event_calm") (message "Greeting")] $
+              select (message "Talk Menu")
+                [ (Key "t", events [message "Talking..."] (GameAuto $ return (Exit, const convMachine)))
+                , (Key "q", GameAuto $ return (Exit, const convMachine))
+                ]
+          eventBgmOf ev = case ev of
+            General d        -> typeBGM d
+            ShowStatus _ _ d -> typeBGM d
+            _                -> Ambient
+
+      renderedBgms <- newIORef ([] :: [BGMType])
+      inputsRef    <- newIORef [Key "q"]
+      let renderFn ev _ = modifyIORef' renderedBgms (++ [eventBgmOf ev])
+          inputFn _ = do
+            inps <- readIORef inputsRef
+            case inps of
+              (x:xs) -> modifyIORef' inputsRef (const xs) >> return x
+              []     -> return (Key "q")
+          noBackups _ = return []
+          noSave _ _ _ _ = return Nothing
+          noLoad _ _ = return Nothing
+
+      -- Replay the first key dismissing "Greeting" (which carried EventBGM "event_calm"),
+      -- landing on "Talk Menu" (whose own Event has Ambient).
+      _ <- loadGame [Key " "] renderFn inputFn noBackups noSave noLoad testScenario (mkWorld ENG) convMachine
+      bgms <- readIORef renderedBgms
+      bgms `shouldBe` [EventBGM "event_calm"]

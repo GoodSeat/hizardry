@@ -363,9 +363,27 @@ runGameEWithRecAi :: AiResponder
                   -> World        -- ^ current environment.
                   -> GameMachine  -- ^ target GameMachine.
                   -> IO World
-runGameEWithRecAi aiResp onAiInput initRec ei render cmd updateBackupList saving loading s = runGame' True initRec ei
+runGameEWithRecAi aiResp onAiInput initRec ei render cmd updateBackupList saving loading s =
+    runGameEWithRecAiBgm aiResp onAiInput initRec Nothing ei render cmd updateBackupList saving loading s
+
+runGameEWithRecAiBgm :: AiResponder
+                     -> (Input -> IO ())
+                     -> Maybe RecoveryState
+                     -> Maybe String -- ^ pending looping EventBGM restored after Resume replay
+                     -> Event        -- ^ initial event.
+                     -> DisplayIO    -- ^ renderer of game.
+                     -> InputIO      -- ^ input command.
+                     -> UpdateBackUpList
+                     -> SavingGame
+                     -> LoadingGame
+                     -> Scenario     -- ^ game scenario.
+                     -> World        -- ^ current environment.
+                     -> GameMachine  -- ^ target GameMachine.
+                     -> IO World
+runGameEWithRecAiBgm aiResp onAiInput initRec initPendBgm ei render cmd updateBackupList saving loading s =
+    runGame' True initRec initPendBgm ei
   where
-    runGame' loadBackupList mRec e0 w g = do
+    runGame' loadBackupList mRec mPendBgm e0 w g = do
         wp <- if not loadBackupList then return w else do
                 ls <- updateBackupList s 
                 return $ w { backUpSlotInfo = ls }
@@ -378,7 +396,7 @@ runGameEWithRecAi aiResp onAiInput initRec ei render cmd updateBackupList saving
             let aiInp = AiReply resp
             onAiInput aiInp
             let w'' = appendDebugMessage (show aiInp) w'
-            runGame' False mRec e0 w'' (next' aiInp)
+            runGame' False mRec mPendBgm e0 w'' (next' aiInp)
           _ -> do
             let isENG = language (worldOption w') == ENG
             (wn, emsg, loaded) <- case e1 of
@@ -399,9 +417,10 @@ runGameEWithRecAi aiResp onAiInput initRec ei render cmd updateBackupList saving
                                                   _        -> e1
             let itype = nextInputType e2
 
-            let (needUpdateBackupList, eu) = case e2 of SaveGame _ _ -> (True , e0) -- use before event for display.
-                                                        LoadGame _   -> (True , e0) -- use before event for display.
-                                                        _            -> (False, e2)
+            let (needUpdateBackupList, eu0) = case e2 of SaveGame _ _ -> (True , e0) -- use before event for display.
+                                                         LoadGame _   -> (True , e0) -- use before event for display.
+                                                         _            -> (False, e2)
+            let eu = applyEventBgmIfAmbient (if loaded then Nothing else mPendBgm) eu0
             let mRec'
                   | loaded                              = Nothing
                   | not didErr && isInteractiveEvent eu = Just (RecoveryState eu wn next')
@@ -410,7 +429,39 @@ runGameEWithRecAi aiResp onAiInput initRec ei render cmd updateBackupList saving
 
             i <- cmd itype
             let w'' = appendDebugMessage (show i) wn
-            runGame' needUpdateBackupList mRec' eu w'' (next' i)
+            runGame' needUpdateBackupList mRec' Nothing eu w'' (next' i)
+
+-- | Track the active looping EventBGM across silent replay steps or WebGUI frames.
+--   Mirrors UI.SoundControl's blockingAmbient (/BLOCK/) semantics so Resume and
+--   multi-step NPC/boss events preserve event BGM faithfully.
+trackActiveEventBgm :: Event -> World -> Maybe String -> Maybe String
+trackActiveEventBgm ev w cur =
+  let mBgm = case ev of
+        General d        -> Just (typeBGM d)
+        ShowStatus _ _ d -> Just (typeBGM d)
+        _                -> Nothing
+  in case mBgm of
+       Just (EventBGM key)   -> Just key
+       Just TurnOff          -> Nothing
+       Just (EventBGMOnce _) -> Nothing
+       Just Encounter        -> Nothing
+       Just WinBattle        -> Nothing
+       Just LevelUp          -> Nothing
+       Just AllDead          -> Nothing
+       Just Ambient          -> case place w of
+         EnteringMaze    -> Nothing
+         Camping _ (_:_) -> Nothing
+         _               -> cur
+       Nothing               -> cur
+
+-- | Re-apply a persisted looping EventBGM onto an Event whose own BGM trigger
+--   is Ambient (never overriding an explicit TurnOff / EventBGMOnce / EventBGM).
+applyEventBgmIfAmbient :: Maybe String -> Event -> Event
+applyEventBgmIfAmbient Nothing    ev = ev
+applyEventBgmIfAmbient (Just key) ev = case ev of
+  General d        | typeBGM d == Ambient -> General (d { typeBGM = EventBGM key })
+  ShowStatus c p d | typeBGM d == Ambient -> ShowStatus c p (d { typeBGM = EventBGM key })
+  _                                       -> ev
 
 loadGame :: [Input]
          -> DisplayIO   -- ^ renderer of game.
@@ -436,17 +487,18 @@ loadGameWithAi :: AiResponder
                -> World
                -> GameMachine
                -> IO World
-loadGameWithAi aiResp onAiInput = loadGameE None Nothing
+loadGameWithAi aiResp onAiInput = loadGameE None Nothing Nothing
   where
-    loadGameE e0 mRec [] render cmd update saving loading s w g =
-        runGameEWithRecAi aiResp onAiInput mRec e0 render cmd update saving loading s w g
-    loadGameE e0 mRec (i:is) render cmd update saving loading s w g = do
+    loadGameE e0 mRec mEvBgm [] render cmd update saving loading s w g =
+        runGameEWithRecAiBgm aiResp onAiInput mRec mEvBgm e0 render cmd update saving loading s w g
+    loadGameE e0 mRec mEvBgm (i:is) render cmd update saving loading s w g = do
         let (e1, w', next', didErr) = stepGameRecover s w g mRec
             eu = case e1 of Resume f -> f e0; _ -> e1
             mRec' = if not didErr && isInteractiveEvent eu
                       then Just (RecoveryState eu w' next')
                       else mRec
-        loadGameE eu mRec' is render cmd update saving loading s w' (next' i)
+            mEvBgm' = trackActiveEventBgm eu w' mEvBgm
+        loadGameE eu mRec' mEvBgm' is render cmd update saving loading s w' (next' i)
 
 
 -- | Last known good interactive state that can be restored if a later step

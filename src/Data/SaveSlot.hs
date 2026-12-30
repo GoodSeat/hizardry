@@ -17,6 +17,7 @@ module Data.SaveSlot
   , loadRtsdInputs
   , inspectSaveStatus
   , replayInputsPure
+  , replayInputsPureWithBgm
   , discoverScenarios
   ) where
 
@@ -44,7 +45,7 @@ import Data.SaveData (loadWorldJsonWithKey, saveWorldJsonWithKey)
 import Data.ScenarioLoader (defaultScenarioPath)
 import Data.ScenarioPack (xorKeystreamAt)
 import Data.World (Seed, World)
-import Engine.GameAuto (GameMachine, RecoveryState (..), Scenario (..), isInteractiveEvent, saveContextOf, stepGameRecover)
+import Engine.GameAuto (GameMachine, RecoveryState (..), Scenario (..), isInteractiveEvent, saveContextOf, stepGameRecover, trackActiveEventBgm)
 
 -- ==========================================================================
 -- Types & Defaults
@@ -240,16 +241,24 @@ inspectSaveStatus dir appVer s = do
 
 -- | Purely replay recorded real-time inputs from an AutoSave state (mirrors Engine.GameAuto.loadGame).
 replayInputsPure :: Scenario -> World -> GameMachine -> [Input] -> (Event, World, GameMachine)
-replayInputsPure s = go None Nothing
+replayInputsPure s w g inps =
+  let (e, w', g', _) = replayInputsPureWithBgm s w g inps
+  in (e, w', g')
+
+-- | Purely replay recorded real-time inputs while also tracking the active
+--   looping EventBGM (so Resume restores NPC/boss event BGM faithfully).
+replayInputsPureWithBgm :: Scenario -> World -> GameMachine -> [Input] -> (Event, World, GameMachine, Maybe String)
+replayInputsPureWithBgm s = go None Nothing Nothing
   where
-    go e0 _    w g []     = (e0, w, g)
-    go e0 mRec w g (i:is) =
+    go e0 _    mBgm w g []     = (e0, w, g, mBgm)
+    go e0 mRec mBgm w g (i:is) =
       let (e1, w', next', didErr) = stepGameRecover s w g mRec
           eu = case e1 of Resume f -> f e0; _ -> e1
           mRec' = if not didErr && isInteractiveEvent eu
                     then Just (RecoveryState eu w' next')
                     else mRec
-      in go eu mRec' w' (next' i) is
+          mBgm' = trackActiveEventBgm eu w' mBgm
+      in go eu mRec' mBgm' w' (next' i) is
 
 -- ==========================================================================
 -- Scenario Discovery (for CUI Title Screen Scenario Picker)

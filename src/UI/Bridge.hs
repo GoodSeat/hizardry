@@ -71,7 +71,7 @@ import Data.SaveSlot
   , appendRtsdInput
   , inspectSaveStatus
   , loadSlotData
-  , replayInputsPure
+  , replayInputsPureWithBgm
   , resetRtsdLog
   , saveSlotData
   , updateBackUpList
@@ -86,6 +86,7 @@ import Engine.GameAuto
   , Scenario(..)
   , ScenarioCapabilities(..)
   , ScenarioOption(..)
+  , applyEventBgmIfAmbient
   , isInteractiveEvent
   , nextInputType
   , placeDisplayName
@@ -93,6 +94,7 @@ import Engine.GameAuto
   , resolveUIMode
   , runGameState
   , saveContextOf
+  , trackActiveEventBgm
   , stepGameRecover
   )
 import Engine.InCastle (inCastle)
@@ -146,7 +148,7 @@ data BridgeSession = BridgeSession
   , bsExited         :: !Bool
   , bsClientUIs      :: ![UIMode]
   , bsClientInputs   :: ![InputMode]
-  , bsLastBgmPath    :: !(Maybe String)
+  , bsActiveEventBgm :: !(Maybe String)
   , bsSaveNotice     :: !(Maybe String)
   , bsRecovery       :: !(Maybe RecoveryState)
   }
@@ -293,10 +295,10 @@ initBridgeSessionWithMode cfg clientUIs clientIns mSeed reqMode mLang = do
         , bsNextFn        = const (startMachineFor w0)
         , bsExited        = False
         , bsClientUIs     = if null clientUIs then [UICui, UIGui2D] else clientUIs
-        , bsClientInputs  = if null clientIns then [DirectKey, CursorMenu] else clientIns
-        , bsLastBgmPath   = Nothing
-        , bsSaveNotice    = Nothing
-        , bsRecovery      = Nothing
+        , bsClientInputs   = if null clientIns then [DirectKey, CursorMenu] else clientIns
+        , bsActiveEventBgm = Nothing
+        , bsSaveNotice     = Nothing
+        , bsRecovery       = Nothing
         }
   case reqMode of
     StartResume
@@ -305,8 +307,8 @@ initBridgeSessionWithMode cfg clientUIs clientIns mSeed reqMode mLang = do
       , Just inps    <- ssResumeInputs st -> do
           let w1 = applyLang (w0 { backUpSlotInfo = ssBackupSlots st })
               gm0 = startMachineFor w1
-              (lastEv, wRep, gmRep) = replayInputsPure s w1 gm0 inps
-              baseSess = mkBase wRep
+              (lastEv, wRep, gmRep, mRepBgm) = replayInputsPureWithBgm s w1 gm0 inps
+              baseSess = (mkBase wRep) { bsActiveEventBgm = mRepBgm }
           advanceMachine cfg baseSess gmRep lastEv
     StartLoad
       | Just (w0, sed0) <- ssSlot0 st -> do
@@ -363,9 +365,10 @@ advanceMachine cfg sess0 gm prevEv = go (0 :: Int) sess0 gm prevEv
                 Nothing ->
                   return (wn { backUpSlotInfo = slots }, False)
               let sess' = sess
-                    { bsWorld      = wNext
-                    , bsSaveNotice = Just ("Loaded slot " ++ show slot)
-                    , bsRecovery   = if loaded then Nothing else bsRecovery sess
+                    { bsWorld          = wNext
+                    , bsSaveNotice     = Just ("Loaded slot " ++ show slot)
+                    , bsRecovery       = if loaded then Nothing else bsRecovery sess
+                    , bsActiveEventBgm = if loaded then Nothing else bsActiveEventBgm sess
                     }
               go (steps + 1) sess' (nextFn Clock) e0
             Resume f ->
@@ -373,23 +376,27 @@ advanceMachine cfg sess0 gm prevEv = go (0 :: Int) sess0 gm prevEv
                   rec' = if not didErr && isInteractiveEvent eu
                            then Just (RecoveryState eu wn nextFn)
                            else bsRecovery sess
+                  bgm' = trackActiveEventBgm eu wn (bsActiveEventBgm sess)
               in return sess
-                { bsWorld        = wn
-                , bsCurrentEvent = eu
-                , bsNextFn       = nextFn
-                , bsExited       = False
-                , bsRecovery     = rec'
+                { bsWorld          = wn
+                , bsCurrentEvent   = eu
+                , bsNextFn         = nextFn
+                , bsExited         = False
+                , bsRecovery       = rec'
+                , bsActiveEventBgm = bgm'
                 }
             _ ->
               let rec' = if not didErr && isInteractiveEvent ev
                            then Just (RecoveryState ev wn nextFn)
                            else bsRecovery sess
+                  bgm' = trackActiveEventBgm ev wn (bsActiveEventBgm sess)
               in return sess
-                { bsWorld        = wn
-                , bsCurrentEvent = ev
-                , bsNextFn       = nextFn
-                , bsExited       = False
-                , bsRecovery     = rec'
+                { bsWorld          = wn
+                , bsCurrentEvent   = ev
+                , bsNextFn         = nextFn
+                , bsExited         = False
+                , bsRecovery       = rec'
+                , bsActiveEventBgm = bgm'
                 }
 
 isWaitClockEvent :: Event -> Bool
@@ -705,7 +712,8 @@ serializeUiFrame cfg sess = do
     Nothing  -> case mTreasureOpened of
       Just opened -> resolveNamedPictureUrl mStore (bcScenarioPath cfg) (if opened then "treasure_open" else "treasure_chest")
       Nothing     -> return Nothing
-  (bgmJ, seJ) <- resolveAudioFrame mStore (bcScenarioPath cfg) audM (place w) ev
+  let audioEv = applyEventBgmIfAmbient (bsActiveEventBgm sess) ev
+  (bgmJ, seJ) <- resolveAudioFrame mStore (bcScenarioPath cfg) audM (place w) audioEv
   enemyVisJ   <- serializeEnemyVisuals picFn mStore (bcScenarioPath cfg) am w (place w)
   (cuiScreen, cuiScreenSgr) <- renderEventTextAndStyle s picFn ev w
   return $ JObj
