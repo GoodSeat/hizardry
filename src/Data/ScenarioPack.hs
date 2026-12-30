@@ -8,6 +8,9 @@ module Data.ScenarioPack
   , packDirectoryToHizpack
   , encodeHizpack
   , decodeHizpack
+  , encryptBlob
+  , decryptBlob
+  , xorKeystreamAt
   , normalizeRelPath
   , encodeBase64
   , decodeBase64
@@ -270,31 +273,64 @@ encodeHizpack key salt files =
         | (k, v) <- Map.toList files
         ]
       plain = LBS.toStrict (Aeson.encode jsonObj)
-      mac   = computeMac key salt plain
-      ct    = xorKeystream (deriveSeed key salt) plain
-  in BS.concat [hizpackMagic, encodeWord64BE salt, encodeWord64BE mac, ct]
+  in encryptBlob hizpackMagic key salt plain
 
 decodeHizpack :: String -> BS.ByteString -> Either String (Map.Map FilePath T.Text)
-decodeHizpack key raw
-  | BS.length raw < 24 = Left "Invalid hizpack file: too short"
-  | BS.take 8 raw /= hizpackMagic = Left "Invalid hizpack file: bad magic header"
-  | otherwise =
-      let salt = decodeWord64BE (BS.take 8 (BS.drop 8 raw))
-          mac  = decodeWord64BE (BS.take 8 (BS.drop 16 raw))
-          ct   = BS.drop 24 raw
-          plain = xorKeystream (deriveSeed key salt) ct
-          expectedMac = computeMac key salt plain
-      in if mac /= expectedMac
-           then Left "Hizpack integrity check failed (wrong key or corrupted/tampered archive)"
-           else do
-             val <- Aeson.eitherDecodeStrict plain
-             AesonT.parseEither parseFileMap val
+decodeHizpack key raw = do
+  plain <- decryptBlob hizpackMagic key raw
+  val <- Aeson.eitherDecodeStrict plain
+  AesonT.parseEither parseFileMap val
   where
     parseFileMap = Aeson.withObject "HizpackFiles" $ \km -> do
       pairs <- forM (KM.toList km) $ \(k, v) -> do
         t <- Aeson.parseJSON v
         pure (normalizeRelPath (Key.toString k), t)
       pure (Map.fromList pairs)
+
+-- | Encrypt an arbitrary payload with an 8-byte magic header, 64-bit random salt,
+--   and 64-bit FNV-1a/SplitMix64 integrity MAC:
+--   @magic (8B) || salt (8B BE) || mac (8B BE) || xorKeystream(plain)@.
+encryptBlob :: BS.ByteString -> String -> Word64 -> BS.ByteString -> BS.ByteString
+encryptBlob magic key salt plain =
+  let mac = computeMac key salt plain
+      ct  = xorKeystream (deriveSeed key salt) plain
+  in BS.concat [magic, encodeWord64BE salt, encodeWord64BE mac, ct]
+
+-- | Decrypt and MAC-verify a blob created by 'encryptBlob'.
+decryptBlob :: BS.ByteString -> String -> BS.ByteString -> Either String BS.ByteString
+decryptBlob magic key raw
+  | BS.length raw < BS.length magic + 16 = Left "Invalid encrypted file: too short"
+  | BS.take (BS.length magic) raw /= magic = Left "Invalid encrypted file: bad magic header"
+  | otherwise =
+      let mLen  = BS.length magic
+          salt  = decodeWord64BE (BS.take 8 (BS.drop mLen raw))
+          mac   = decodeWord64BE (BS.take 8 (BS.drop (mLen + 8) raw))
+          ct    = BS.drop (mLen + 16) raw
+          plain = xorKeystream (deriveSeed key salt) ct
+          expectedMac = computeMac key salt plain
+      in if mac /= expectedMac
+           then Left "Data integrity check failed (wrong key or corrupted/tampered data)"
+           else Right plain
+
+-- | Random-access byte-offset XOR keystream for append-only encrypted streams (e.g. rtsd logs).
+--   Symmetric: applying 'xorKeystreamAt key off' twice restores the original bytes.
+xorKeystreamAt :: String -> Int -> BS.ByteString -> BS.ByteString
+xorKeystreamAt key startOff bs
+  | null key || BS.null bs = bs
+  | otherwise =
+      let baseSeed = deriveSeed key 0x5254534431303031
+          n        = BS.length bs
+      in BS.pack
+           [ BS.index bs i `xor` keyByteAt baseSeed (startOff + i)
+           | i <- [0 .. n - 1]
+           ]
+  where
+    keyByteAt :: Word64 -> Int -> Word8
+    keyByteAt baseSeed idx =
+      let blkIdx = fromIntegral (idx `div` 8) :: Word64
+          inBlk  = (idx `mod` 8) * 8
+          (w, _) = splitMix64 (baseSeed + blkIdx * 0x9e3779b97f4a7c15)
+      in fromIntegral ((w `shiftR` inBlk) .&. 0xff)
 
 -- | SplitMix64 avalanche finalizer
 splitMix64 :: Word64 -> (Word64, Word64)

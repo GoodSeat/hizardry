@@ -1,8 +1,10 @@
+{-# LANGUAGE OverloadedStrings #-}
 module Data.SaveSlot
   ( GameStartMode (..)
   , SaveStatus (..)
   , ScenarioEntry (..)
   , defaultSaveDir
+  , rtsdMagic
   , nameOfData
   , pathOfData
   , findData
@@ -20,29 +22,27 @@ module Data.SaveSlot
 
 import PreludeL
 import Control.Exception (IOException, try)
-import Control.Monad (forM, when)
+import Control.Monad (forM)
+import qualified Data.ByteString as BS
 import Data.Char (toLower)
 import Data.List (isSuffixOf, partition, sort)
+import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
 import System.Directory
   ( createDirectoryIfMissing
   , doesDirectoryExist
   , doesFileExist
+  , getFileSize
   , listDirectory
   , removeFile
   )
-import System.IO
-  ( IOMode (AppendMode, ReadMode, WriteMode)
-  , hGetContents
-  , hPutStr
-  , hSetEncoding
-  , utf8
-  , withFile
-  )
+import System.IO (IOMode (ReadMode), withBinaryFile)
 import Text.Read (readMaybe)
 
 import Data.PlayEvent (Event (..), Input (..))
-import Data.SaveData (loadWorldJson, saveWorldJson)
+import Data.SaveData (loadWorldJsonWithKey, saveWorldJsonWithKey)
 import Data.ScenarioLoader (defaultScenarioPath)
+import Data.ScenarioPack (xorKeystreamAt)
 import Data.World (Seed, World)
 import Engine.GameAuto (GameMachine, RecoveryState (..), Scenario (..), isInteractiveEvent, saveContextOf, stepGameRecover)
 
@@ -114,7 +114,7 @@ saveSlotData dir slot tag s w = do
   let tag' = if null tag
                then (if slot == 0 then "AutoSave" else "data" ++ show slot)
                else tag
-  res <- try (saveWorldJson (saveContextOf s) w (pathOfData dir tag' s slot)) :: IO (Either IOException (World, Seed))
+  res <- try (saveWorldJsonWithKey (encKey s) (saveContextOf s) w (pathOfData dir tag' s slot)) :: IO (Either IOException (World, Seed))
   return $ either (const Nothing) Just res
 
 loadSlotData :: FilePath -> Int -> Scenario -> IO (Maybe (World, Seed))
@@ -123,12 +123,16 @@ loadSlotData dir slot s = do
   case dat of
     Nothing        -> return Nothing
     Just (path, _) -> do
-      res <- loadWorldJson (saveContextOf s) path
+      res <- loadWorldJsonWithKey (encKey s) (saveContextOf s) path
       return $ either (const Nothing) Just res
 
 -- ==========================================================================
 -- Per-Scenario Real-Time Input Log: savedata/rtsd_<ScenarioName>.iks
 -- ==========================================================================
+
+-- | 8-byte magic header identifying an encrypted real-time input log.
+rtsdMagic :: BS.ByteString
+rtsdMagic = "HIZRTS1\n"
 
 rtsdPath :: FilePath -> Scenario -> FilePath
 rtsdPath dir s = dir ++ "/rtsd_" ++ scenarioName s ++ ".iks"
@@ -139,17 +143,38 @@ resetRtsdLog dir appVer s seed = do
   let content = show appVer ++ "\n"
              ++ show (scenarioVersion s) ++ "\n"
              ++ show seed ++ "\n"
-  _ <- try (withFile (rtsdPath dir s) WriteMode $ \h -> do
-        hSetEncoding h utf8
-        hPutStr h content) :: IO (Either IOException ())
+      plainBs = TE.encodeUtf8 (T.pack content)
+      key     = encKey s
+      outBs   = if null key
+                  then plainBs
+                  else rtsdMagic <> xorKeystreamAt key 0 plainBs
+  _ <- try (BS.writeFile (rtsdPath dir s) outBs) :: IO (Either IOException ())
   return ()
 
 appendRtsdInput :: FilePath -> Scenario -> Input -> IO ()
 appendRtsdInput dir s inp = do
   createDirectoryIfMissing True dir
-  _ <- try (withFile (rtsdPath dir s) AppendMode $ \h -> do
-        hSetEncoding h utf8
-        hPutStr h (show inp ++ "\n")) :: IO (Either IOException ())
+  let fp      = rtsdPath dir s
+      chunkBs = TE.encodeUtf8 (T.pack (show inp ++ "\n"))
+      key     = encKey s
+  _ <- try (do
+        if null key
+          then BS.appendFile fp chunkBs
+          else do
+            ex <- doesFileExist fp
+            if not ex
+              then BS.writeFile fp (rtsdMagic <> xorKeystreamAt key 0 chunkBs)
+              else do
+                hdr <- withBinaryFile fp ReadMode (\h -> BS.hGet h (BS.length rtsdMagic))
+                if hdr == rtsdMagic
+                  then do
+                    sz <- getFileSize fp
+                    let off = max 0 (fromIntegral sz - BS.length rtsdMagic)
+                    BS.appendFile fp (xorKeystreamAt key off chunkBs)
+                  else
+                    -- Preserve legacy plain-text rtsd log until next resetRtsdLog
+                    BS.appendFile fp chunkBs
+      ) :: IO (Either IOException ())
   return ()
 
 loadRtsdInputs :: FilePath -> [Int] -> Scenario -> Seed -> IO (Maybe [Input])
@@ -159,24 +184,31 @@ loadRtsdInputs dir appVer s expectedSeed = do
   if not ex
     then return Nothing
     else do
-      eTxt <- try (withFile fp ReadMode $ \h -> do
-        hSetEncoding h utf8
-        c <- hGetContents h
-        length c `seq` return c) :: IO (Either IOException String)
-      case eTxt of
+      eRaw <- try (BS.readFile fp) :: IO (Either IOException BS.ByteString)
+      case eRaw of
         Left _ -> return Nothing
-        Right c ->
-          let ls = lines c
-          in if length ls >= 3
-                && (take 3 <$> (readMaybe (ls !! 0) :: Maybe [Int])) == Just (take 3 appVer)
-                && (take 3 <$> (readMaybe (ls !! 1) :: Maybe [Int])) == Just (take 3 (scenarioVersion s))
-                && (readMaybe (ls !! 2) :: Maybe Int) == Just expectedSeed
-             then case mapM readMaybe (filter (not . null) (drop 3 ls)) of
-                    Nothing -> return Nothing
-                    Just is ->
-                      let collapsed = foldl stepAbort [] is
-                      in return (Just (reverse collapsed))
-             else return Nothing
+        Right raw ->
+          let key = encKey s
+              mPlainBs
+                | rtsdMagic `BS.isPrefixOf` raw =
+                    if null key
+                      then Nothing
+                      else Just (xorKeystreamAt key 0 (BS.drop (BS.length rtsdMagic) raw))
+                | otherwise = Just raw -- Backward-compatible plain UTF-8 rtsd log
+          in case mPlainBs >>= (either (const Nothing) (Just . T.unpack) . TE.decodeUtf8') of
+               Nothing -> return Nothing
+               Just c  ->
+                 let ls = lines c
+                 in if length ls >= 3
+                       && (take 3 <$> (readMaybe (ls !! 0) :: Maybe [Int])) == Just (take 3 appVer)
+                       && (take 3 <$> (readMaybe (ls !! 1) :: Maybe [Int])) == Just (take 3 (scenarioVersion s))
+                       && (readMaybe (ls !! 2) :: Maybe Int) == Just expectedSeed
+                    then case mapM readMaybe (filter (not . null) (drop 3 ls)) of
+                           Nothing -> return Nothing
+                           Just is ->
+                             let collapsed = foldl stepAbort [] is
+                             in return (Just (reverse collapsed))
+                    else return Nothing
   where
     stepAbort acc Abort = case acc of
       []     -> []

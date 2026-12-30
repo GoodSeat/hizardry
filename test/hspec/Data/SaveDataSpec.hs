@@ -2,14 +2,18 @@
 module Data.SaveDataSpec (spec) where
 
 import PreludeL
+import Control.Exception (bracket_)
+import qualified Data.ByteString as BS
+import qualified Data.ByteString.Char8 as BS8
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.ByteString.Lazy.Char8 as LBS8
 import qualified Data.Map as Map
 import qualified Data.IntMap.Strict as IntMap
 import qualified Data.Set as Set
-import System.Directory (doesFileExist, removeFile)
+import System.Directory (createDirectoryIfMissing, doesDirectoryExist, doesFileExist, removeDirectoryRecursive, removeFile)
 import Test.Hspec
 
+import Data.PlayEvent (AiNpcResponse(..), Input(..))
 import Data.Primitive
 import Data.Maze
 import qualified Data.Characters as Chara
@@ -17,6 +21,11 @@ import qualified Data.Items as Item
 import qualified Data.Spells as Spell
 import Data.World
 import Data.SaveData
+import Data.SaveSlot (appendRtsdInput, loadRtsdInputs, resetRtsdLog, rtsdMagic, rtsdPath)
+import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath)
+import Data.ScenarioPack (defaultPackKey)
+import Engine.GameAuto (Scenario(..))
+import Engine.InCastle (inCastle)
 
 sampleRace :: Chara.Race
 sampleRace = Chara.Race
@@ -229,3 +238,78 @@ spec = describe "Data.SaveData (JSON save format)" $ do
     let wLogged = foldl (\acc i -> appendDebugMessage ("msg-" ++ show i) acc) w0 [1 .. (maxDebugMessages + 50)]
     length (debugMessage wLogged) `shouldBe` maxDebugMessages
     head (debugMessage wLogged) `shouldBe` ("msg-" ++ show (maxDebugMessages + 50))
+
+  it "encrypts JSON saves with HIZSAV1 when encKey is non-empty, detects tampering/wrong key, and reads legacy plain JSON" $ do
+    let ctx    = sampleCtx [1000]
+        w0     = sampleWorld (sampleJob [1000])
+        jsonBs = encodeWorldJson ctx 321 (Just "2026-12-30T00:00:00Z") w0
+        key    = "hizardry-secret-key"
+        plainB = encodeSaveBytes "" 12345 jsonBs
+        encB   = encodeSaveBytes key 12345 jsonBs
+    -- Empty key -> plain UTF-8 JSON
+    BS8.take 1 plainB `shouldBe` "{"
+    -- Non-empty key -> HIZSAV1 header, plaintext hidden
+    saveMagic `BS.isPrefixOf` encB `shouldBe` True
+    BS.isInfixOf (BS8.pack "schemaVersion") encB `shouldBe` False
+    -- Decrypt with right key round-trips losslessly
+    case decodeSaveBytes key encB >>= decodeWorldJson ctx of
+      Left err -> expectationFailure err
+      Right (w1, sed) -> do
+        sed `shouldBe` 321
+        party w1 `shouldBe` [CharacterID 1]
+    -- Wrong key or tampered byte fails integrity check
+    case decodeSaveBytes "wrong-key" encB of
+      Left err -> err `shouldContain` "integrity"
+      Right _  -> expectationFailure "Expected failure on wrong key"
+    let tampered = BS.init encB <> BS.singleton (BS.last encB + 1)
+    case decodeSaveBytes key tampered of
+      Left err -> err `shouldContain` "integrity"
+      Right _  -> expectationFailure "Expected failure on tampered save"
+    -- Backward compatibility: scenario with encKey still loads legacy plain JSON saves!
+    case decodeSaveBytes key plainB >>= decodeWorldJson ctx of
+      Left err -> expectationFailure err
+      Right (_, sed) -> sed `shouldBe` 321
+
+  it "encrypts rtsd_<Scenario>.iks append-only logs with HIZRTS1 (UTF-8 safe) and reads legacy plain logs" $ do
+    res <- loadScenarioFromPath inCastle defaultPackKey "scenarios/mini_crypt"
+    case res of
+      Left err -> expectationFailure err
+      Right ls -> do
+        let sEnc   = (loadedScenario ls) { encKey = "hizardry-secret-key" }
+            tmpDir = "savedata_rtsd_enc_spec_tmp"
+            appVer = [0, 1, 0, 0]
+            cleanup = do
+              ex <- doesDirectoryExist tmpDir
+              if ex then removeDirectoryRecursive tmpDir else return ()
+        bracket_ (createDirectoryIfMissing True tmpDir) cleanup $ do
+          resetRtsdLog tmpDir appVer sEnc 777
+          let inps =
+                [ Key "w"
+                , Key "こんにちは"
+                , AiReply (AiNpcResponse "ほう、若い冒険者じゃな。" Nothing "" False False)
+                , Key "x"
+                , Abort -- cancels Key "x"
+                , Key "d"
+                ]
+          mapM_ (appendRtsdInput tmpDir sEnc) inps
+          raw <- BS.readFile (rtsdPath tmpDir sEnc)
+          rtsdMagic `BS.isPrefixOf` raw `shouldBe` True
+          BS.isInfixOf (BS8.pack "AiReply") raw `shouldBe` False
+          -- Decrypt and verify exact input sequence (with Abort collapsed!)
+          mLoaded <- loadRtsdInputs tmpDir appVer sEnc 777
+          mLoaded `shouldBe` Just
+            [ Key "w"
+            , Key "こんにちは"
+            , AiReply (AiNpcResponse "ほう、若い冒険者じゃな。" Nothing "" False False)
+            , Key "d"
+            ]
+          -- Wrong key fails cleanly
+          mWrong <- loadRtsdInputs tmpDir appVer (sEnc { encKey = "bad-key" }) 777
+          mWrong `shouldBe` Nothing
+          -- Backward compatibility: legacy plain-text rtsd file still loads even when encKey is set!
+          let sPlain = sEnc { encKey = "" }
+          resetRtsdLog tmpDir appVer sPlain 888
+          appendRtsdInput tmpDir sPlain (Key "w")
+          appendRtsdInput tmpDir sPlain (Key "a")
+          mLegacy <- loadRtsdInputs tmpDir appVer sEnc 888
+          mLegacy `shouldBe` Just [Key "w", Key "a"]

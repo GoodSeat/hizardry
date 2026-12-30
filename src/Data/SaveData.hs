@@ -1,9 +1,14 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Data.SaveData
   ( currentSaveSchemaVersion
+  , saveMagic
   , SaveContext(..)
   , saveWorldJson
   , loadWorldJson
+  , saveWorldJsonWithKey
+  , loadWorldJsonWithKey
+  , encodeSaveBytes
+  , decodeSaveBytes
   , encodeWorldJson
   , decodeWorldJson
   , encodeCharacterJson
@@ -28,6 +33,7 @@ import Data.Maybe (fromMaybe)
 import qualified Data.Set as Set
 import qualified Data.Text as T
 import Data.Time (getCurrentTime, formatTime, defaultTimeLocale)
+import Data.Word (Word64)
 import System.Directory (renameFile, removeFile, doesFileExist)
 import System.IO.Error (tryIOError)
 import System.Random (mkStdGen, randomIO)
@@ -35,6 +41,7 @@ import Text.Read (readMaybe)
 
 import Data.Primitive
 import Data.Maze
+import Data.ScenarioPack (decryptBlob, encryptBlob)
 import qualified Data.Characters as Character
 import qualified Data.Spells as Spell
 import Data.World
@@ -45,6 +52,10 @@ import Data.World
 
 currentSaveSchemaVersion :: Int
 currentSaveSchemaVersion = 1
+
+-- | 8-byte magic header identifying an encrypted Hizardry save file.
+saveMagic :: BS.ByteString
+saveMagic = "HIZSAV1\n"
 
 -- | Scenario master-data context used to serialize/resolve ID references
 --   without embedding static Job/Race definitions inside save files.
@@ -61,15 +72,21 @@ data SaveContext = SaveContext
 -- File I/O (Atomic JSON Save & Load)
 -- ==========================================================================
 
--- | Save World as UTF-8 JSON with atomic temp-file replacement.
+-- | Save World as plain UTF-8 JSON with atomic temp-file replacement.
 saveWorldJson :: SaveContext -> World -> FilePath -> IO (World, Seed)
-saveWorldJson ctx w path = do
-  r   <- randomIO
-  now <- getCurrentTime
+saveWorldJson = saveWorldJsonWithKey ""
+
+-- | Save World with optional encryption driven by @encKey@:
+--   empty key saves plain UTF-8 JSON; non-empty key writes a MAC-verified @HIZSAV1@ blob.
+saveWorldJsonWithKey :: String -> SaveContext -> World -> FilePath -> IO (World, Seed)
+saveWorldJsonWithKey encKey ctx w path = do
+  r    <- randomIO
+  salt <- randomIO :: IO Word64
+  now  <- getCurrentTime
   let ts      = formatTime defaultTimeLocale "%Y-%m-%dT%H:%M:%SZ" now
-      payload = encodeWorldJson ctx r (Just ts) w
+      payload = encodeSaveBytes encKey salt (encodeWorldJson ctx r (Just ts) w)
       tmpPath = path ++ ".tmp"
-  LBS.writeFile tmpPath payload
+  BS.writeFile tmpPath payload
   renameRes <- tryIOError (renameFile tmpPath path)
   case renameRes of
     Right () -> return ()
@@ -80,14 +97,34 @@ saveWorldJson ctx w path = do
       renameFile tmpPath path
   return (w { randomGen = mkStdGen r }, r)
 
--- | Load World from UTF-8 JSON save format.
---   Uses strict ByteString read so the file handle is closed immediately on Windows.
+-- | Load World from plain UTF-8 JSON save format.
 loadWorldJson :: SaveContext -> FilePath -> IO (Either String (World, Seed))
-loadWorldJson ctx path = do
+loadWorldJson = loadWorldJsonWithKey ""
+
+-- | Load World from either an encrypted @HIZSAV1@ save (using @encKey@) or a
+--   backward-compatible plain UTF-8 JSON save file.
+--   Uses strict ByteString read so the file handle is closed immediately on Windows.
+loadWorldJsonWithKey :: String -> SaveContext -> FilePath -> IO (Either String (World, Seed))
+loadWorldJsonWithKey encKey ctx path = do
   rawRes <- tryIOError (BS.readFile path)
   case rawRes of
     Left  e   -> return $ Left ("Failed to read save file: " ++ show e)
-    Right raw -> return $ decodeWorldJson ctx (LBS.fromStrict raw)
+    Right raw -> return (decodeSaveBytes encKey raw >>= decodeWorldJson ctx)
+
+-- | Wrap JSON bytes in @HIZSAV1@ encryption when @encKey@ is non-empty, or emit plain UTF-8 JSON.
+encodeSaveBytes :: String -> Word64 -> LBS.ByteString -> BS.ByteString
+encodeSaveBytes encKey salt jsonLbs
+  | null encKey = LBS.toStrict jsonLbs
+  | otherwise   = encryptBlob saveMagic encKey salt (LBS.toStrict jsonLbs)
+
+-- | Automatically detect and unwrap @HIZSAV1@ encrypted saves, while still accepting legacy plain JSON.
+decodeSaveBytes :: String -> BS.ByteString -> Either String LBS.ByteString
+decodeSaveBytes encKey raw
+  | saveMagic `BS.isPrefixOf` raw =
+      if null encKey
+        then Left "Save file is encrypted (HIZSAV1), but scenario encKey is empty."
+        else LBS.fromStrict <$> decryptBlob saveMagic encKey raw
+  | otherwise = Right (LBS.fromStrict raw)
 
 -- ==========================================================================
 -- Pure Encode / Decode
