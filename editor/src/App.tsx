@@ -114,6 +114,7 @@ export default function App() {
 
   // Phase 2 & 3: Database, Events, Assets & Scenario Meta state
   const [dbCache, setDbCache] = useState<Partial<Record<DbCategory, DbCategoryData>>>({});
+  const [selectedDbId, setSelectedDbId] = useState<string>("");
   const [eventsData, setEventsData] = useState<EventsFileData | null>(null);
   const [assets, setAssets] = useState<ScenarioAssetsCatalog | null>(null);
   const [metaDoc, setMetaDoc] = useState<{ revision: string; content: Record<string, unknown> } | null>(null);
@@ -779,7 +780,12 @@ export default function App() {
       };
     }
     if (centerView.kind === "db") {
-      return { kind: "db", category: centerView.category, file: centerView.file };
+      return {
+        kind: "db",
+        category: centerView.category,
+        file: centerView.file,
+        selectedId: selectedDbId || null
+      };
     }
     if (centerView.kind === "events") {
       return { kind: "events", file: "events.json", focusEventId: centerView.focusEventId ?? null };
@@ -791,7 +797,7 @@ export default function App() {
       return { kind: "json", file: centerView.file };
     }
     return { kind: centerView.kind };
-  }, [centerView, maze?.z, selectedCell, camX, camY, camDir, activeFlags]);
+  }, [centerView, maze?.z, selectedCell, camX, camY, camDir, activeFlags, selectedDbId]);
 
   const handleAiOperationsApplied = useCallback(
     async (newScenarioRev: string) => {
@@ -801,10 +807,9 @@ export default function App() {
       setOverview(ov);
       await refreshAllDbRefs(activeScenarioPath);
       await refreshEventsData(activeScenarioPath);
+      await loadMetaFile(activeScenarioPath);
       if (centerView?.kind === "maze") {
         await loadMazeFile(activeScenarioPath, centerView.file, false);
-      } else if (centerView?.kind === "meta") {
-        await loadMetaFile(activeScenarioPath);
       } else if (centerView?.kind === "json") {
         await loadJsonFile(activeScenarioPath, centerView.file);
       }
@@ -1499,6 +1504,7 @@ export default function App() {
               pictures={assets?.pictures || []}
               busy={busy}
               onDirtyChange={setFormDirty}
+              onSelectId={setSelectedDbId}
               onUpsert={(ent, sum) => handleDbUpsert(centerView.category, ent, sum, false)}
               onDelete={(id) => handleDbDelete(centerView.category, id, false)}
               onOpenRawJson={async () => {

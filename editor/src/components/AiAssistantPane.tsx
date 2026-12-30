@@ -27,6 +27,17 @@ function summarizeOp(op: Record<string, unknown>): string {
   if (kind === "patch_maze_floor" || kind === "create_maze_floor") {
     return `${kind} (${String(op.file || "")})${sum}`;
   }
+  if (kind === "patch_scenario_meta") {
+    return `scenario.json 更新${sum}`;
+  }
+  if (kind === "patch_db_entity") {
+    const scope = op.all
+      ? "全件"
+      : Array.isArray(op.ids)
+      ? `#${(op.ids as unknown[]).join(",#")}`
+      : `#${String(op.id ?? "?")}`;
+    return `${String(op.category || "")} 部分更新 (${scope})${sum}`;
+  }
   if (kind === "upsert_db_entity" || kind === "delete_db_entity") {
     const id =
       op.id !== undefined

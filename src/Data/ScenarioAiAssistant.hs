@@ -16,7 +16,7 @@ import qualified Data.Aeson.Types as AesonT
 import qualified Data.ByteString.Lazy as LBS
 import Data.Char (toLower)
 import Data.Foldable (toList)
-import Data.List (intercalate)
+import Data.List (find, intercalate)
 import Data.Maybe (fromMaybe)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
@@ -52,7 +52,7 @@ getAiAssistantStatus = do
     ]
 
 -- ==========================================================================
--- Pure Response Parser (Extracts { "reply": ..., "operations": [...] })
+-- Pure Response Parser (Tolerant of common LLM JSON shapes)
 -- ==========================================================================
 
 parseAiAssistantReply :: String -> (String, [Aeson.Value])
@@ -61,19 +61,62 @@ parseAiAssistantReply raw =
       bs        = TE.encodeUtf8 (T.pack candidate)
   in case (Aeson.eitherDecodeStrict bs :: Either String Aeson.Value) of
        Right (Aeson.Object o) ->
-         let replyTxt = fromMaybe "" (lookupStr "reply" o)
-             ops = case KM.lookup "operations" o of
-               Just (Aeson.Array arr) -> toList arr
-               _                      -> []
+         let replyTxt = fromMaybe ""
+               ( lookupStr "reply" o
+                 `orElseM` lookupStr "message" o
+                 `orElseM` lookupStr "explanation" o
+               )
+             ops =
+               case ( KM.lookup "operations" o
+                      `orElseM` KM.lookup "ops" o
+                      `orElseM` KM.lookup "edits" o
+                      `orElseM` KM.lookup "actions" o
+                    ) of
+                 Just (Aeson.Array arr) -> toList arr
+                 _ ->
+                   -- If the model returned a single operation object directly
+                   if KM.member "op" o
+                     then [Aeson.Object o]
+                     else []
              finalReply = if null replyTxt
-               then if null ops then raw else "編集操作を生成しました。"
+               then if null ops then raw else "編集操作案を生成しました。内容を確認して適用してください。"
                else replyTxt
          in (finalReply, ops)
+       Right (Aeson.Array arr) ->
+         let xs = toList arr
+         in if not (null xs) && all isOpObj xs
+              then ("編集操作案を生成しました。内容を確認して適用してください。", xs)
+              else (raw, [])
        _ -> (raw, [])
+  where
+    orElseM (Just x) _ = Just x
+    orElseM Nothing  y = y
+    isOpObj (Aeson.Object o) = KM.member "op" o
+    isOpObj _                = False
 
 -- ==========================================================================
 -- Safe Whitelisted Operation Executor (Routes Everything Through ScenarioEditor)
 -- ==========================================================================
+
+-- | Deep-merge two JSON objects (for nested maps like scenario.json formulas/options/shopItems).
+deepMergeObjects :: KM.KeyMap Aeson.Value -> KM.KeyMap Aeson.Value -> KM.KeyMap Aeson.Value
+deepMergeObjects base patch =
+  foldl mergeOne base (KM.toList patch)
+  where
+    mergeOne acc (k, v) = case (KM.lookup k acc, v) of
+      (Just (Aeson.Object oldO), Aeson.Object newO) ->
+        KM.insert k (Aeson.Object (deepMergeObjects oldO newO)) acc
+      _ ->
+        KM.insert k v acc
+
+matchEntityId :: Aeson.Value -> Aeson.Value -> Bool
+matchEntityId targetId (Aeson.Object eo) = case KM.lookup "id" eo of
+  Just curId -> normalizeId curId == normalizeId targetId
+  Nothing    -> False
+  where
+    normalizeId (Aeson.String t) = T.unpack t
+    normalizeId v                = T.unpack (TE.decodeUtf8 (LBS.toStrict (Aeson.encode v)))
+matchEntityId _ _ = False
 
 applySingleAiOp :: FilePath -> Aeson.Value -> IO Aeson.Value
 applySingleAiOp scDir opVal = case opVal of
@@ -101,12 +144,76 @@ applySingleAiOp scDir opVal = case opVal of
             return (formatOpResult opName relFile res)
           _ -> return (opFail opName "create_maze_floor requires 'file' and 'z'")
 
+      "patch_scenario_meta" ->
+        case KM.lookup "patch" o of
+          Just (Aeson.Object patchObj) -> do
+            eCur <- readScenarioJson scDir "scenario.json"
+            case eCur of
+              Left err -> return (formatOpResult opName "scenario.json" (Left err))
+              Right (Aeson.Object curWrap) ->
+                case KM.lookup "content" curWrap of
+                  Just (Aeson.Object curMeta) -> do
+                    let merged = Aeson.Object (deepMergeObjects curMeta patchObj)
+                    res <- writeScenarioJson scDir "scenario.json" Nothing "ai" defSum merged
+                    return (formatOpResult opName "scenario.json" res)
+                  _ -> return (opFail opName "Existing scenario.json is not a JSON object")
+              Right _ -> return (opFail opName "Unexpected scenario.json response")
+          _ -> return (opFail opName "patch_scenario_meta requires object 'patch'")
+
+      "patch_db_entity" ->
+        case (lookupStr "category" o, KM.lookup "patch" o) of
+          (Just cat, Just (Aeson.Object patchObj)) -> do
+            eDb <- getDbCategory scDir cat
+            case eDb of
+              Left err -> return (formatOpResult opName (cat ++ ".json") (Left err))
+              Right (Aeson.Object dbObj) ->
+                case (lookupStr "file" dbObj, KM.lookup "entries" dbObj) of
+                  (Just relFile, Just (Aeson.Array arr)) ->
+                    let entries = toList arr
+                        applyAll = fromMaybe False (lookupBool "all" o)
+                        targetIds = case (KM.lookup "ids" o, KM.lookup "id" o) of
+                          (Just (Aeson.Array idArr), _) -> toList idArr
+                          (_, Just singleId)            -> [singleId]
+                          _                             -> []
+                        shouldPatch ent =
+                          applyAll || any (`matchEntityId` ent) targetIds
+                        matchedCount = length (filter shouldPatch entries)
+                    in if matchedCount == 0
+                         then return (opFail opName ("No matching entries found in " ++ relFile ++ " (specify id, ids, or all:true)"))
+                         else do
+                           let updated =
+                                 [ case ent of
+                                     Aeson.Object eo | shouldPatch ent ->
+                                       Aeson.Object (deepMergeObjects eo patchObj)
+                                     other -> other
+                                 | ent <- entries
+                                 ]
+                           res <- writeScenarioJson scDir relFile Nothing "ai" defSum (Aeson.toJSON updated)
+                           return (formatOpResult opName relFile res)
+                  _ -> return (opFail opName ("Invalid DB structure for " ++ cat))
+              Right _ -> return (opFail opName ("Invalid DB response for " ++ cat))
+          _ -> return (opFail opName "patch_db_entity requires 'category' and object 'patch'")
+
       "upsert_db_entity" ->
         case (lookupStr "category" o, KM.lookup "entity" o) of
-          (Just cat, Just ent) -> do
-            res <- upsertDbEntity scDir cat ent Nothing "ai" mSum
+          (Just cat, Just ent@(Aeson.Object entObj)) -> do
+            -- Smart merge: if an entity with the same id already exists, merge fields
+            -- so partial AI updates never accidentally erase existing name/actions/etc.
+            mergedEnt <- case KM.lookup "id" entObj of
+              Nothing -> return ent
+              Just eid -> do
+                eDb <- getDbCategory scDir cat
+                return $ case eDb of
+                  Right (Aeson.Object dbObj) -> case KM.lookup "entries" dbObj of
+                    Just (Aeson.Array arr) ->
+                      case find (matchEntityId eid) (toList arr) of
+                        Just (Aeson.Object prevObj) -> Aeson.Object (deepMergeObjects prevObj entObj)
+                        _                           -> ent
+                    _ -> ent
+                  _ -> ent
+            res <- upsertDbEntity scDir cat mergedEnt Nothing "ai" mSum
             return (formatOpResult opName (cat ++ ".json") res)
-          _ -> return (opFail opName "upsert_db_entity requires 'category' and 'entity'")
+          _ -> return (opFail opName "upsert_db_entity requires 'category' and object 'entity'")
 
       "delete_db_entity" ->
         case (lookupStr "category" o, KM.lookup "id" o) of
@@ -214,7 +321,11 @@ compactDbCatalog scDir cat = do
                     Just (Aeson.String t)  -> T.unpack t
                     Just (Aeson.Object no) -> fromMaybe (fromMaybe "" (lookupStr "en" no)) (lookupStr "jp" no)
                     _                      -> ""
-              in idStr ++ ":" ++ nmStr
+                  extra = if cat == "enemies"
+                    then "(lv=" ++ show (fromMaybe 1 (lookupInt "lv" e))
+                         ++ ",friendly=" ++ show (fromMaybe 0 (lookupInt "friendlyProb" e)) ++ "%)"
+                    else ""
+              in idStr ++ ":" ++ nmStr ++ extra
             fmt _ = ""
         in cat ++ "=[" ++ intercalate ", " (filter (not . null) (map fmt items)) ++ "]"
       _ -> ""
@@ -242,6 +353,16 @@ buildAssistantContext scDir focusVal = do
           in "Scenario: " ++ scDir ++ "\nMazes: " ++ mazesStr ++ "\nValidation: " ++ warnsStr
         _ -> "Scenario: " ++ scDir
 
+  -- Always include scenario.json settings (excluding bulky initialCharacters)
+  eMeta <- readScenarioJson scDir "scenario.json"
+  let metaSummary = case eMeta of
+        Right (Aeson.Object wrap) -> case KM.lookup "content" wrap of
+          Just (Aeson.Object mo) ->
+            let slim = KM.delete "initialCharacters" mo
+            in "scenario.json (core): " ++ take 2500 (T.unpack (TE.decodeUtf8 (LBS.toStrict (Aeson.encode (Aeson.Object slim)))))
+          _ -> ""
+        _ -> ""
+
   catEn <- compactDbCatalog scDir "enemies"
   catIt <- compactDbCatalog scDir "items"
   catSp <- compactDbCatalog scDir "spells"
@@ -268,20 +389,39 @@ buildAssistantContext scDir focusVal = do
           return $ case eM of
             Right (Aeson.Object mo) ->
               let compact = Aeson.object
-                    [ "file"        .= KM.lookup "file" mo
-                    , "z"           .= KM.lookup "z" mo
-                    , "name"        .= KM.lookup "name" mo
-                    , "origin"      .= KM.lookup "origin" mo
-                    , "size"        .= KM.lookup "size" mo
-                    , "lines"       .= KM.lookup "lines" mo
-                    , "flagPatches" .= KM.lookup "flagPatches" mo
-                    , "roomBattles" .= KM.lookup "roomBattles" mo
-                    , "rooms"       .= KM.lookup "rooms" mo
-                    , "encounters"  .= KM.lookup "encounters" mo
+                    [ "file"          .= KM.lookup "file" mo
+                    , "z"             .= KM.lookup "z" mo
+                    , "name"          .= KM.lookup "name" mo
+                    , "origin"        .= KM.lookup "origin" mo
+                    , "size"          .= KM.lookup "size" mo
+                    , "lines"         .= KM.lookup "lines" mo
+                    , "flagPatches"   .= KM.lookup "flagPatches" mo
+                    , "roomBattles"   .= KM.lookup "roomBattles" mo
+                    , "rooms"         .= KM.lookup "rooms" mo
+                    , "encounters"    .= KM.lookup "encounters" mo
                     , "eventsOnFloor" .= KM.lookup "eventsOnFloor" mo
                     , "selectedCell"  .= KM.lookup "selectedCell" fo
                     ]
               in "Focused Maze:\n" ++ take 6000 (T.unpack (TE.decodeUtf8 (LBS.toStrict (Aeson.encode compact))))
+            _ -> ""
+        Nothing -> return ""
+      Just "db" -> case lookupStr "category" fo of
+        Just cat -> do
+          eDb <- getDbCategory scDir cat
+          return $ case eDb of
+            Right (Aeson.Object dbObj) -> case KM.lookup "entries" dbObj of
+              Just (Aeson.Array arr) ->
+                let entries = toList arr
+                    selBlock = case KM.lookup "selectedId" fo of
+                      Just sid | sid /= Aeson.Null ->
+                        case find (matchEntityId sid) entries of
+                          Just ent -> "Currently Selected Entity:\n" ++ T.unpack (TE.decodeUtf8 (LBS.toStrict (Aeson.encode ent))) ++ "\n"
+                          Nothing  -> ""
+                      _ -> ""
+                    sampleBlock = "Focused DB (" ++ cat ++ ", up to 20 entries):\n"
+                      ++ take 4500 (T.unpack (TE.decodeUtf8 (LBS.toStrict (Aeson.encode (take 20 entries)))))
+                in selBlock ++ sampleBlock
+              _ -> ""
             _ -> ""
         Nothing -> return ""
       Just "events" -> return $ case eEv of
@@ -292,6 +432,7 @@ buildAssistantContext scDir focusVal = do
 
   return $ unlines $ filter (not . null)
     [ ovSummary
+    , metaSummary
     , "Master IDs:"
     , catEn, catIt, catSp, catJb, catRc, evCatalog
     , focusDetail
@@ -300,27 +441,33 @@ buildAssistantContext scDir focusVal = do
 assistantSystemPrompt :: String -> String
 assistantSystemPrompt ctxBlock = unlines
   [ "You are the built-in AI Scenario Authoring Assistant inside HIZARDRY Studio (a Wizardry-like dungeon RPG maker)."
-  , "Respond in Japanese (matching the user's language) and ALWAYS output a single valid JSON object with this exact schema:"
+  , "Respond in Japanese (matching the user's language) and ALWAYS output a single valid JSON object with EXACTLY these two top-level keys:"
   , "{"
-  , "  \"reply\": \"Concise explanation of what you changed or answered in Japanese\","
-  , "  \"operations\": [ /* 0 or more structured edit operations; empty [] if user only asked a question */ ]"
+  , "  \"reply\": \"Concise explanation in Japanese of what you changed or proposed\","
+  , "  \"operations\": [ /* 1 or more structured edit operations whenever the user asks to change/create/adjust anything! Empty [] ONLY for pure Q&A. */ ]"
   , "}"
   , ""
-  , "Supported operations:"
-  , "1) patch_maze_floor: { \"op\": \"patch_maze_floor\", \"file\": \"mazes/b1f.json\", \"summary\": \"...\", \"patch\": { optional: name, theme, z, resize:{origin:[x,y],size:[w,h]}, setEdges:[{x,y,dir:\"N\"|\"E\"|\"S\"|\"W\",face:\"Wall\"|\"Door\"|\"SecretDoor\"|\"Passage\",oneWay?:bool}], setNotices:[{x,y,notices:[\"Up\"|\"Down\"|\"Dark\"|\"Stone\"]}], flagPatches, roomBattles, rooms, encounters } }"
-  , "2) create_maze_floor: { \"op\": \"create_maze_floor\", \"file\": \"b3f.json\", \"z\": 2, \"nameEn\": \"B3F\", \"nameJp\": \"地下3階\", \"width\": 10, \"height\": 10, \"theme\": \"crypt_stone\" }"
-  , "3) upsert_db_entity: { \"op\": \"upsert_db_entity\", \"category\": \"enemies\"|\"items\"|\"spells\"|\"jobs\"|\"races\", \"summary\": \"...\", \"entity\": { full entity object with \"id\" } }"
-  , "4) delete_db_entity: { \"op\": \"delete_db_entity\", \"category\": \"enemies\"|\"items\"|\"spells\"|\"jobs\"|\"races\", \"id\": 99, \"summary\": \"...\" }"
-  , "5) upsert_event: { \"op\": \"upsert_event\", \"id\": 10, \"summary\": \"...\", \"body\": { GameEvent object } }"
-  , "6) delete_event: { \"op\": \"delete_event\", \"id\": 10, \"cleanHooks\": true, \"summary\": \"...\" }"
-  , "7) set_event_hooks: { \"op\": \"set_event_hooks\", \"summary\": \"...\", \"hooks\": { optional: eventMap, eventMapDir, eventInspect, castleReturnEventId } }"
+  , "CRITICAL: Do NOT put proposed JSON changes only inside the \"reply\" text! To actually modify the scenario, you MUST put structured operation objects inside the \"operations\" array!"
   , ""
-  , "CRITICAL HIZARDRY RULES:"
-  , "- Maze coordinates: (x, y) increases East (+x) and North (+y). Origin is usually [0,0] at bottom-left."
-  , "- Room battles (玄室戦闘) ONLY trigger when stepping through a Door, SecretDoor, or OneWay wall. Always place roomBattles on the tile immediately inside a door."
-  , "- In events.json: cancel branches MUST use {\"kind\":\"Escape\"} (NOT End). FormulaCheckParty evaluates as 0..100%, so deterministic flag conditions MUST be written like \"(evf.1 >= 1) * 100\"."
-  , "- Always reference ONLY valid IDs from the Master IDs below (or create the new enemy/item/spell/event in an earlier operation in the same array)."
-  , "- Never output markdown outside the JSON object."
+  , "Supported operations (exact \"op\" names):"
+  , "1) patch_scenario_meta: { \"op\": \"patch_scenario_meta\", \"summary\": \"...\", \"patch\": { optional: formulas:{changeAlignmentProb:\"20\", ...}, options:{...}, capabilities:{...}, shopItems:{...} } }"
+  , "2) patch_db_entity (PREFERRED for modifying existing enemies/items/spells/jobs/races!):"
+  , "   { \"op\": \"patch_db_entity\", \"category\": \"enemies\"|\"items\"|\"spells\"|\"jobs\"|\"races\", \"id\": 1 (OR \"ids\": [1,2] OR \"all\": true), \"summary\": \"...\", \"patch\": { fields to merge, e.g. {\"friendlyProb\": 25} } }"
+  , "3) upsert_db_entity (for creating a brand-new entity or full replacement):"
+  , "   { \"op\": \"upsert_db_entity\", \"category\": \"enemies\"|\"items\"|\"spells\"|\"jobs\"|\"races\", \"summary\": \"...\", \"entity\": { full entity object with \"id\" } }"
+  , "4) delete_db_entity: { \"op\": \"delete_db_entity\", \"category\": \"enemies\"|..., \"id\": 99, \"summary\": \"...\" }"
+  , "5) patch_maze_floor: { \"op\": \"patch_maze_floor\", \"file\": \"mazes/b1f.json\", \"summary\": \"...\", \"patch\": { optional: name, theme, z, resize:{origin:[x,y],size:[w,h]}, setEdges:[{x,y,dir:\"N\"|\"E\"|\"S\"|\"W\",face:\"Wall\"|\"Door\"|\"SecretDoor\"|\"Passage\",oneWay?:bool}], setNotices:[{x,y,notices:[\"Up\"|\"Down\"|\"Dark\"|\"Stone\"]}], flagPatches, roomBattles, rooms, encounters } }"
+  , "6) create_maze_floor: { \"op\": \"create_maze_floor\", \"file\": \"b3f.json\", \"z\": 2, \"nameEn\": \"B3F\", \"nameJp\": \"地下3階\", \"width\": 10, \"height\": 10, \"theme\": \"crypt_stone\" }"
+  , "7) upsert_event: { \"op\": \"upsert_event\", \"id\": 10, \"summary\": \"...\", \"body\": { GameEvent object } }"
+  , "8) delete_event: { \"op\": \"delete_event\", \"id\": 10, \"cleanHooks\": true, \"summary\": \"...\" }"
+  , "9) set_event_hooks: { \"op\": \"set_event_hooks\", \"summary\": \"...\", \"hooks\": { optional: eventMap, eventMapDir, eventInspect, castleReturnEventId } }"
+  , ""
+  , "KEY HIZARDRY FIELD NOTES:"
+  , "- Friendly enemy encounter probability (友好的な敵の出現確率): `friendlyProb` (0..100 integer) on each enemy in `enemies.json`! Use `patch_db_entity` with `category:\"enemies\"`."
+  , "- Alignment change probability when fighting/leaving friendly enemies (友好敵による性格変化率): `formulas.changeAlignmentProb` (formula string like \"15\") in `scenario.json`! Use `patch_scenario_meta`."
+  , "- Maze coordinates: (x, y) increases East (+x) and North (+y). Room battles ONLY trigger through Door / SecretDoor / OneWay faces."
+  , "- Events: cancel branches MUST use {\"kind\":\"Escape\"} (NOT End). Deterministic flag checks in FormulaCheckParty MUST be like \"(evf.1 >= 1) * 100\"."
+  , "- Output ONLY raw valid JSON (no markdown commentary outside the JSON object)."
   , ""
   , "=== CURRENT SCENARIO CONTEXT ==="
   , ctxBlock
@@ -335,7 +482,7 @@ runAiEditorChat
 runAiEditorChat scDir focusVal turns autoApply = do
   ctxBlock <- buildAssistantContext scDir focusVal
   let sysPrompt = assistantSystemPrompt ctxBlock
-  eResp <- askAiJsonText sysPrompt turns 3072
+  eResp <- askAiJsonText sysPrompt turns 4096
   case eResp of
     Left errMsg ->
       return $ Right $ Aeson.object

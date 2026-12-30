@@ -354,24 +354,58 @@ spec = describe "ScenarioEditor shared sync core & EditorBridge" $ do
                     , "text" .= Aeson.object ["en" .= ("Hi" :: String), "jp" .= ("やあ" :: String)]
                     ]
                 ]
+            , Aeson.object
+                [ "op"       .= ("patch_db_entity" :: String)
+                , "category" .= ("enemies" :: String)
+                , "all"      .= True
+                , "summary"  .= ("Set friendlyProb to 25% on all enemies" :: String)
+                , "patch"    .= Aeson.object ["friendlyProb" .= (25 :: Int)]
+                ]
+            , Aeson.object
+                [ "op"      .= ("patch_scenario_meta" :: String)
+                , "summary" .= ("Set changeAlignmentProb to 20" :: String)
+                , "patch"   .= Aeson.object ["formulas" .= Aeson.object ["changeAlignmentProb" .= ("20" :: String)]]
+                ]
             ]
       eApp <- applyAiOperations scDir ops
       case eApp of
         Left err -> expectationFailure ("applyAiOperations failed: " ++ show err)
         Right r  -> do
           lookupVal "ok" r `shouldBe` Just (Aeson.toJSON True)
-          lookupVal "appliedCount" r `shouldBe` Just (Aeson.toJSON (2 :: Int))
+          lookupVal "appliedCount" r `shouldBe` Just (Aeson.toJSON (4 :: Int))
           lookupVal "failedCount" r `shouldBe` Just (Aeson.toJSON (0 :: Int))
 
-      -- Verify both edits appear in history with actor="ai"
+      -- Verify friendlyProb was patched on enemies without erasing their names!
+      eEn <- getDbCategory scDir "enemies"
+      case eEn of
+        Left err -> expectationFailure ("getDbCategory failed: " ++ show err)
+        Right db -> case lookupVal "entries" db of
+          Just (Aeson.Array arr) -> do
+            let es = toList arr
+            length es `shouldBe` 4
+            all (\e -> lookupVal "friendlyProb" e == Just (Aeson.toJSON (25 :: Int))) es `shouldBe` True
+            all (\e -> lookupVal "name" e /= Nothing) es `shouldBe` True
+          _ -> expectationFailure "Expected enemies entries"
+
+      -- Verify scenario.json kept initialCharacters while updating formulas.changeAlignmentProb!
+      eMeta <- readScenarioJson scDir "scenario.json"
+      case eMeta of
+        Left err -> expectationFailure ("readScenarioJson failed: " ++ show err)
+        Right m  -> case lookupVal "content" m of
+          Just c -> do
+            (lookupVal "formulas" c >>= lookupStr "changeAlignmentProb") `shouldBe` Just "20"
+            (lookupVal "initialCharacters" c /= Nothing) `shouldBe` True
+          _ -> expectationFailure "Expected scenario.json content"
+
+      -- Verify edits appear in history with actor="ai"
       eHist <- listEditHistory scDir 10
       case eHist of
         Left err -> expectationFailure ("listEditHistory failed: " ++ show err)
         Right h  -> case lookupVal "entries" h of
           Just (Aeson.Array arr) -> do
             let xs = toList arr
-            length xs `shouldSatisfy` (>= 2)
-            all (\e -> lookupStr "actor" e == Just "ai") (take 2 xs) `shouldBe` True
+            length xs `shouldSatisfy` (>= 4)
+            all (\e -> lookupStr "actor" e == Just "ai") (take 4 xs) `shouldBe` True
           _ -> expectationFailure "Expected history entries array"
   where
     isPrefixOfStr pre s = take (length pre) s == pre

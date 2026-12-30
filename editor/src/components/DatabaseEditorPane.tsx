@@ -23,6 +23,7 @@ interface DatabaseEditorPaneProps {
   pictures: PictureAssetEntry[];
   busy: boolean;
   onDirtyChange: (dirty: boolean) => void;
+  onSelectId?: (id: string) => void;
   onUpsert: (entity: Record<string, unknown>, summary?: string) => Promise<void>;
   onDelete: (id: number | string) => Promise<void>;
   onOpenRawJson: () => void;
@@ -184,6 +185,7 @@ export const DatabaseEditorPane: React.FC<DatabaseEditorPaneProps> = ({
   pictures,
   busy,
   onDirtyChange,
+  onSelectId,
   onUpsert,
   onDelete,
   onOpenRawJson,
@@ -216,6 +218,7 @@ export const DatabaseEditorPane: React.FC<DatabaseEditorPaneProps> = ({
     if (chosen) {
       const k = String(chosen.id);
       setSelectedKey(k);
+      onSelectId?.(k);
       const clone = JSON.parse(JSON.stringify(chosen)) as Record<string, unknown>;
       const s = JSON.stringify(clone);
       setDraft(clone);
@@ -236,6 +239,7 @@ export const DatabaseEditorPane: React.FC<DatabaseEditorPaneProps> = ({
     const clone = JSON.parse(JSON.stringify(e)) as Record<string, unknown>;
     const s = JSON.stringify(clone);
     setSelectedKey(String(e.id));
+    onSelectId?.(String(e.id));
     setDraft(clone);
     setOrigJson(s);
     setAdvancedText(JSON.stringify(clone, null, 2));
