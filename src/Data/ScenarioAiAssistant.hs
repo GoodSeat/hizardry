@@ -16,8 +16,9 @@ import qualified Data.Aeson.Types as AesonT
 import qualified Data.ByteString.Lazy as LBS
 import Data.Char (toLower)
 import Data.Foldable (toList)
-import Data.List (find, intercalate)
+import Data.List (find, intercalate, nub)
 import Data.Maybe (fromMaybe)
+import qualified Data.Set as Set
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 
@@ -304,14 +305,31 @@ applyAiOperations scDir ops = do
 -- Context Builder + LLM Chat Runner
 -- ==========================================================================
 
-compactDbCatalog :: FilePath -> String -> IO String
-compactDbCatalog scDir cat = do
+-- | Recursively collect enemy IDs referenced by StartBattle in events.json (likely bosses / fixed encounters).
+collectEventBattleEnemyIds :: Aeson.Value -> Set.Set String
+collectEventBattleEnemyIds = go
+  where
+    go (Aeson.Array arr) = Set.unions (map go (toList arr))
+    go (Aeson.Object o) =
+      let selfHit = case lookupStr "kind" o of
+            Just "StartBattle" -> case KM.lookup "enemyId" o of
+              Just (Aeson.String t) -> Set.singleton (T.unpack t)
+              Just v                -> Set.singleton (T.unpack (TE.decodeUtf8 (LBS.toStrict (Aeson.encode v))))
+              Nothing               -> Set.empty
+            _ -> Set.empty
+          childHits = Set.unions [go v | (_, v) <- KM.toList o]
+      in Set.union selfHit childHits
+    go _ = Set.empty
+
+compactDbCatalog :: FilePath -> String -> Set.Set String -> IO String
+compactDbCatalog scDir cat eventBattleEnemyIds = do
   eDb <- getDbCategory scDir cat
   return $ case eDb of
     Left _ -> ""
     Right (Aeson.Object o) -> case KM.lookup "entries" o of
       Just (Aeson.Array arr) ->
-        let items = take 80 (toList arr)
+        let lim = if cat == "enemies" then 200 else 100
+            items = take lim (toList arr)
             fmt (Aeson.Object e) =
               let idStr = case KM.lookup "id" e of
                     Just (Aeson.String t) -> T.unpack t
@@ -322,8 +340,18 @@ compactDbCatalog scDir cat = do
                     Just (Aeson.Object no) -> fromMaybe (fromMaybe "" (lookupStr "en" no)) (lookupStr "jp" no)
                     _                      -> ""
                   extra = if cat == "enemies"
-                    then "(lv=" ++ show (fromMaybe 1 (lookupInt "lv" e))
-                         ++ ",friendly=" ++ show (fromMaybe 0 (lookupInt "friendlyProb" e)) ++ "%)"
+                    then
+                      let lvS = "lv=" ++ show (fromMaybe 1 (lookupInt "lv" e))
+                          frS = "fr=" ++ show (fromMaybe 0 (lookupInt "friendlyProb" e)) ++ "%"
+                          attrs = case KM.lookup "attrLabels" e of
+                            Just (Aeson.Array a) -> [T.unpack t | Aeson.String t <- toList a]
+                            _                    -> []
+                          attrS = if null attrs then "" else "," ++ intercalate "/" attrs
+                          noRun = case lookupBool "enableRun" e of
+                            Just False -> ",NO_RUN"
+                            _          -> ""
+                          evTag = if Set.member idStr eventBattleEnemyIds then ",BOSS/EVENT" else ""
+                      in "(" ++ lvS ++ "," ++ frS ++ attrS ++ noRun ++ evTag ++ ")"
                     else ""
               in idStr ++ ":" ++ nmStr ++ extra
             fmt _ = ""
@@ -363,13 +391,17 @@ buildAssistantContext scDir focusVal = do
           _ -> ""
         _ -> ""
 
-  catEn <- compactDbCatalog scDir "enemies"
-  catIt <- compactDbCatalog scDir "items"
-  catSp <- compactDbCatalog scDir "spells"
-  catJb <- compactDbCatalog scDir "jobs"
-  catRc <- compactDbCatalog scDir "races"
-
   eEv <- getEventsData scDir
+  let eventBattleIds = case eEv of
+        Right v -> collectEventBattleEnemyIds v
+        Left _  -> Set.empty
+
+  catEn <- compactDbCatalog scDir "enemies" eventBattleIds
+  catIt <- compactDbCatalog scDir "items"   Set.empty
+  catSp <- compactDbCatalog scDir "spells"  Set.empty
+  catJb <- compactDbCatalog scDir "jobs"    Set.empty
+  catRc <- compactDbCatalog scDir "races"   Set.empty
+
   let evCatalog = case eEv of
         Right (Aeson.Object eo) -> case KM.lookup "events" eo of
           Just (Aeson.Array arr) ->
@@ -462,9 +494,14 @@ assistantSystemPrompt ctxBlock = unlines
   , "8) delete_event: { \"op\": \"delete_event\", \"id\": 10, \"cleanHooks\": true, \"summary\": \"...\" }"
   , "9) set_event_hooks: { \"op\": \"set_event_hooks\", \"summary\": \"...\", \"hooks\": { optional: eventMap, eventMapDir, eventInspect, castleReturnEventId } }"
   , ""
-  , "KEY HIZARDRY FIELD NOTES:"
-  , "- Friendly enemy encounter probability (友好的な敵の出現確率): `friendlyProb` (0..100 integer) on each enemy in `enemies.json`! Use `patch_db_entity` with `category:\"enemies\"`."
-  , "- Alignment change probability when fighting/leaving friendly enemies (友好敵による性格変化率): `formulas.changeAlignmentProb` (formula string like \"15\") in `scenario.json`! Use `patch_scenario_meta`."
+  , "KEY HIZARDRY & CLASSIC WIZARDRY GAME-DESIGN RULES (MUST FOLLOW):"
+  , "- NEVER lazily apply a uniform value with `all: true` when the user asks to tune enemies/items/etc. thoughtfully (\"良い感じに\", \"バランスよく\", etc.)! Instead, emit multiple `patch_db_entity` operations grouped by archetype using `ids: [...]` or per-enemy `id`, and briefly explain your rationale in `reply`."
+  , "- Friendly enemy encounter probability (`friendlyProb`: 0..100 on each enemy in `enemies.json`), following classic Wizardry ecology:"
+  , "  * Bosses, guardians, fixed event encounters (`BOSS/EVENT` or `NO_RUN` tags, or boss escorts) MUST ALWAYS stay `friendlyProb: 0`!"
+  , "  * Mindless/hostile creatures (undead, slime, demon, construct, golem, spirit, insect, trap) should stay `0%` (do NOT make undead or slimes friendly unless explicitly requested)."
+  , "  * Intelligent humanoids, mercenaries, adventurers, knights, priests, mages, thieves, ninjas, elves, dwarves, or neutral beasts/tribes (e.g. kobolds, orcs, bandits, neutral humanoids) should receive varied, lore-appropriate probabilities (e.g., 15%–35% for humanoids/adventurers, 5%–15% for goblins/orcs/animals), with higher-tier / prouder foes lower than low-tier wanderers."
+  , "  * If ALL enemies in a tiny scenario are undead/slime/bosses and none fit friendly encounters, either keep bosses/undead at 0% and explain why, or only assign low values to non-boss humanoid-like foes while keeping bosses strictly 0%."
+  , "- Alignment change probability when fighting/leaving friendly enemies: `formulas.changeAlignmentProb` (formula string like \"15\") in `scenario.json` via `patch_scenario_meta`."
   , "- Maze coordinates: (x, y) increases East (+x) and North (+y). Room battles ONLY trigger through Door / SecretDoor / OneWay faces."
   , "- Events: cancel branches MUST use {\"kind\":\"Escape\"} (NOT End). Deterministic flag checks in FormulaCheckParty MUST be like \"(evf.1 >= 1) * 100\"."
   , "- Output ONLY raw valid JSON (no markdown commentary outside the JSON object)."
