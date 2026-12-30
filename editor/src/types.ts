@@ -193,6 +193,7 @@ export interface MazePatchPayload {
   roomBattles?: RoomBattle[];
   rooms?: RoomGroup[];
   encounters?: EncounterRule[];
+  generator?: Record<string, unknown>;
   lines?: string[];
 }
 

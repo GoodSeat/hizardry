@@ -38,7 +38,7 @@ const CATEGORY_TITLE: Record<DbCategory, string> = {
   races: "種族 (races.json)"
 };
 
-const EQUIP_SLOTS = ["Weapon", "Armour", "Shield", "Helm", "Gauntlet", "Accessory", "Misc"];
+const EQUIP_SLOTS = ["Weapon", "Armour", "Shield", "Helmet", "Gauntlet", "Accessory"];
 const SPELL_TARGETS = [
   "OpponentSingle",
   "OpponentGroup",
@@ -62,7 +62,7 @@ const SPELL_EFFECT_KINDS = [
   "IdentifyTrap",
   "Event"
 ];
-const ITEM_ATTRS = ["Cursed", "CantDrop", "QuestItem"];
+const ITEM_ATTRS = ["Cursed", "CantDrop"];
 const STAT_KEYS = ["str", "iq", "pie", "vit", "agi", "luk"] as const;
 
 function getLang(obj: unknown, key: "jp" | "en"): string {
@@ -774,7 +774,7 @@ const EnemyForm: React.FC<{
               if (nextKind === "Fight") base = { kind: "Fight", count: 1, damage: "1d6", target: "1d3" };
               else if (nextKind === "Spelling")
                 base = { kind: "Spelling", spellId: String(refs.spells[0]?.id ?? 11) };
-              else if (nextKind === "Breath") base = { kind: "Breath", damage: "2d6", attr: "fire" };
+              else if (nextKind === "Breath") base = { kind: "Breath", damage: "2d6", labels: ["fire"] };
               else if (nextKind === "CallBackup") base = { kind: "CallBackup", prob: "50" };
               const next = actions.map((a, i) => (i === idx ? base : a));
               onChange((c) => ({ ...c, actions: next }));
@@ -847,10 +847,29 @@ const EnemyForm: React.FC<{
                     </div>
                     <input
                       className="text-input"
-                      style={{ width: 90 }}
+                      style={{ width: 110 }}
+                      title="ブレス属性ラベル (カンマ区切り、例: fire)"
                       placeholder="属性 (fire)"
-                      value={String(act.attr ?? "fire")}
-                      onChange={(e) => updateAct({ attr: e.target.value })}
+                      value={
+                        Array.isArray(act.labels)
+                          ? (act.labels as string[]).join(", ")
+                          : typeof act.attr === "string"
+                            ? act.attr
+                            : "fire"
+                      }
+                      onChange={(e) => {
+                        const labels = e.target.value
+                          .split(",")
+                          .map((s) => s.trim())
+                          .filter(Boolean);
+                        const next = actions.map((a, i) => {
+                          if (i !== idx) return a;
+                          const copy: Record<string, unknown> = { ...a, labels };
+                          delete copy.attr;
+                          return copy;
+                        });
+                        onChange((c) => ({ ...c, actions: next }));
+                      }}
                     />
                   </>
                 )}

@@ -1885,3 +1885,65 @@ body,
   resize: vertical;
   min-height: 44px;
 }
+
+/* ==================== Batch 1: ScenarioMeta & MazeFloorSettings ==================== */
+.muted-code {
+  font-size: 10px;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.town-name-row {
+  display: grid;
+  grid-template-columns: 180px 1fr 1fr;
+  gap: 8px;
+  align-items: center;
+}
+
+.town-name-label {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.init-char-layout {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.init-char-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 520px;
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  padding-right: 8px;
+}
+
+.init-char-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mp-grid-row {
+  display: grid;
+  grid-template-columns: 42px repeat(7, 1fr);
+  gap: 4px;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.mp-row-lbl {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.maze-settings-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+}

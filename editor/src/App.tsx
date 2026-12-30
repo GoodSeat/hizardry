@@ -22,6 +22,7 @@ import {
   type MazeTool,
   type OverlayFlags
 } from "./components/MazeCanvas2DEditor";
+import { MazeFloorSettingsPanel } from "./components/MazeFloorSettingsPanel";
 import { MazePreviewPane } from "./components/MazePreviewPane";
 import { JsonFileEditor } from "./components/JsonFileEditor";
 import { HistorySidebar } from "./components/HistorySidebar";
@@ -109,6 +110,9 @@ export default function App() {
   const [camY, setCamY] = useState(0);
   const [camDir, setCamDir] = useState<Direction>("N");
   const [activeFlags, setActiveFlags] = useState<Record<number, number>>({});
+  const [mazeSubTab, setMazeSubTab] = useState<"map" | "settings">("map");
+  const [resizeOx, setResizeOx] = useState(0);
+  const [resizeOy, setResizeOy] = useState(0);
   const [resizeW, setResizeW] = useState(4);
   const [resizeH, setResizeH] = useState(4);
 
@@ -149,6 +153,8 @@ export default function App() {
   const [floorNameEn, setFloorNameEn] = useState("B3F");
   const [floorW, setFloorW] = useState(10);
   const [floorH, setFloorH] = useState(10);
+  const [floorOx, setFloorOx] = useState(0);
+  const [floorOy, setFloorOy] = useState(0);
 
   // Refs for WS callbacks
   const lastLocalRevisionRef = useRef<string | null>(null);
@@ -212,6 +218,8 @@ export default function App() {
   const loadMazeFile = useCallback(async (scPath: string, file: string, resetCamera = false) => {
     const m = await editorClient.getMaze(scPath, file);
     setMaze(m);
+    setResizeOx(m.origin[0] ?? 0);
+    setResizeOy(m.origin[1] ?? 0);
     setResizeW(m.size[0] || 4);
     setResizeH(m.size[1] || 4);
     if (resetCamera) {
@@ -450,6 +458,8 @@ export default function App() {
         });
         lastLocalRevisionRef.current = res.scenarioRevision;
         setMaze(res.maze);
+        setResizeOx(res.maze.origin[0] ?? 0);
+        setResizeOy(res.maze.origin[1] ?? 0);
         setResizeW(res.maze.size[0] || 4);
         setResizeH(res.maze.size[1] || 4);
         setConflict(null);
@@ -1021,7 +1031,18 @@ export default function App() {
         width: floorW,
         height: floorH
       });
-      lastLocalRevisionRef.current = res.scenarioRevision;
+      if (floorOx !== 0 || floorOy !== 0) {
+        const resized = await editorClient.patchMaze({
+          scenarioPath: activeScenarioPath,
+          file: res.file,
+          patch: { resize: { origin: [floorOx, floorOy], size: [floorW, floorH] } },
+          actor: "human",
+          summary: `Set initial floor origin to (${floorOx}, ${floorOy})`
+        });
+        lastLocalRevisionRef.current = resized.scenarioRevision;
+      } else {
+        lastLocalRevisionRef.current = res.scenarioRevision;
+      }
       const ov = await editorClient.getOverview(activeScenarioPath);
       setOverview(ov);
       setCenterView({ kind: "maze", file: res.file });
@@ -1328,6 +1349,22 @@ export default function App() {
                 <div className="maze-title-bar">
                   <strong>{maze.name.jp || maze.name.en}</strong>
                   <span className="rev-pill">{maze.file} · rev:{maze.revision.slice(0, 8)}</span>
+                  <div className="seg-group">
+                    <button
+                      type="button"
+                      className={`seg-btn ${mazeSubTab === "map" ? "active" : ""}`}
+                      onClick={() => setMazeSubTab("map")}
+                    >
+                      🗺 マップ編集
+                    </button>
+                    <button
+                      type="button"
+                      className={`seg-btn ${mazeSubTab === "settings" ? "active" : ""}`}
+                      onClick={() => setMazeSubTab("settings")}
+                    >
+                      ⚙ 階層設定・敵・玄室・フラグ
+                    </button>
+                  </div>
                   {!maze.infinite && (
                     <a
                       href={buildPlaytestUrl()}
@@ -1352,7 +1389,7 @@ export default function App() {
                   </button>
                 </div>
 
-                {!maze.infinite && (
+                {!maze.infinite && mazeSubTab === "map" && (
                   <div className="tool-palette">
                     {TOOL_GROUPS.map((g) => (
                       <div key={g.title} className="tool-group">
@@ -1375,7 +1412,7 @@ export default function App() {
                   </div>
                 )}
 
-                {!maze.infinite && (
+                {!maze.infinite && mazeSubTab === "map" && (
                   <div className="maze-subbar">
                     <div className="overlay-checks">
                       <label className="chk-label">
@@ -1413,6 +1450,24 @@ export default function App() {
                     </div>
 
                     <div className="size-zoom-controls">
+                      <label className="inline-field" title="原点X（マイナス座標可）">
+                        <span>原点X</span>
+                        <input
+                          type="number"
+                          value={resizeOx}
+                          onChange={(e) => setResizeOx(Number(e.target.value))}
+                          className="num-input"
+                        />
+                      </label>
+                      <label className="inline-field" title="原点Y（マイナス座標可）">
+                        <span>原点Y</span>
+                        <input
+                          type="number"
+                          value={resizeOy}
+                          onChange={(e) => setResizeOy(Number(e.target.value))}
+                          className="num-input"
+                        />
+                      </label>
                       <label className="inline-field">
                         <span>幅</span>
                         <input
@@ -1438,15 +1493,21 @@ export default function App() {
                       <button
                         type="button"
                         className="mini-btn"
-                        disabled={busy || (resizeW === maze.size[0] && resizeH === maze.size[1])}
+                        disabled={
+                          busy ||
+                          (resizeOx === maze.origin[0] &&
+                            resizeOy === maze.origin[1] &&
+                            resizeW === maze.size[0] &&
+                            resizeH === maze.size[1])
+                        }
                         onClick={() =>
                           void applyMazePatch(
-                            { resize: { origin: maze.origin, size: [resizeW, resizeH] } },
-                            `Resize floor to ${resizeW}x${resizeH}`
+                            { resize: { origin: [resizeOx, resizeOy], size: [resizeW, resizeH] } },
+                            `Resize floor to origin (${resizeOx},${resizeOy}) ${resizeW}x${resizeH}`
                           )
                         }
                       >
-                        リサイズ
+                        座標範囲を適用
                       </button>
 
                       <label className="inline-field">
@@ -1465,10 +1526,19 @@ export default function App() {
                 )}
               </div>
 
-              {maze.infinite ? (
+              {mazeSubTab === "settings" ? (
+                <MazeFloorSettingsPanel
+                  maze={maze}
+                  refs={dbRefs}
+                  themeNames={Object.keys(assets?.textures || {})}
+                  busy={busy}
+                  selectedCell={selectedCell}
+                  onApplyPatch={(patch, sum) => applyMazePatch(patch, sum)}
+                />
+              ) : maze.infinite ? (
                 <div className="infinite-box">
                   <h3>∞ 無限プロシージャル階層 ({maze.file})</h3>
-                  <p>この階層はジェネレータ定義で自動生成されます。上部の「JSON直接編集」または MCP ツールから設定を編集できます。</p>
+                  <p>上部の「⚙ 階層設定・敵・玄室・フラグ」タブからジェネレータやエンカウント設定を編集できます。</p>
                   <pre className="code-preview">{JSON.stringify(maze.generator, null, 2)}</pre>
                 </div>
               ) : (
@@ -1794,13 +1864,22 @@ export default function App() {
             </label>
             <div className="form-row-2">
               <label className="form-field">
-                <span>階層 z (0=B1F)</span>
-                <input
-                  type="number"
-                  className="text-input"
-                  value={floorZ}
-                  onChange={(e) => setFloorZ(Number(e.target.value))}
-                />
+                <span>原点 (X, Y / マイナス可)</span>
+                <div className="size-pair">
+                  <input
+                    type="number"
+                    className="text-input"
+                    value={floorOx}
+                    onChange={(e) => setFloorOx(Number(e.target.value))}
+                  />
+                  <span>,</span>
+                  <input
+                    type="number"
+                    className="text-input"
+                    value={floorOy}
+                    onChange={(e) => setFloorOy(Number(e.target.value))}
+                  />
+                </div>
               </label>
               <label className="form-field">
                 <span>サイズ (幅 × 高)</span>
@@ -1825,6 +1904,15 @@ export default function App() {
                 </div>
               </label>
             </div>
+            <label className="form-field">
+              <span>階層 z (0=B1F)</span>
+              <input
+                type="number"
+                className="text-input"
+                value={floorZ}
+                onChange={(e) => setFloorZ(Number(e.target.value))}
+              />
+            </label>
             <label className="form-field">
               <span>日本語名</span>
               <input
