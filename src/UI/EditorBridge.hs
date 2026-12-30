@@ -223,7 +223,8 @@ handleEditorRpc req = do
           let varsMap = case jLookup "vars" params of
                 Just (JObj kvs) -> Map.fromList [(k, n) | (k, v) <- kvs, Just n <- [jAsInt v]]
                 _               -> Map.empty
-          in return $ rpcOk reqId (evalFormulaPreview expr varsMap)
+              mSeed   = jLookupInt "seed" params
+          in return $ rpcOk reqId (evalFormulaPreviewWithSeed expr varsMap mSeed)
 
     Just "editor/list_assets" ->
       case jLookupStr "scenarioPath" params of

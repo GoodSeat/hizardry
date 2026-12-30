@@ -317,6 +317,7 @@ export const ConditionEditor: React.FC<{
         <div style={{ flex: 1, minWidth: 200 }}>
           <FormulaInput
             compact
+            scope={uiMode === "FormulaCheckParty" ? "party" : "character"}
             value={String(obj.formula ?? "")}
             placeholder="(evf.1 >= 1) * 100"
             onChange={(v) => onChange({ ...obj, formula: v })}
@@ -780,6 +781,7 @@ const EventNodeFields: React.FC<{
         <span>量 (式可):</span>
         <FormulaInput
           compact
+          scope="character"
           value={String(node.amount ?? "100")}
           onChange={(v) => onChange({ ...node, amount: v })}
         />

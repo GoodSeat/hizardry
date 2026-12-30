@@ -264,6 +264,8 @@ export interface FormulaEvalResult {
   expr: string;
   error?: string;
   vars: string[];
+  usedVars?: Record<string, number>;
+  hasDice?: boolean;
   min?: number;
   max?: number;
   avg?: number;

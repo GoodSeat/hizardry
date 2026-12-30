@@ -670,6 +670,7 @@ const EnemyForm: React.FC<{
           <div className="form-field">
             <span>HP 計算式 (hpFormula)</span>
             <FormulaInput
+              scope="none"
               value={String(draft.hpFormula ?? "1d6")}
               onChange={(v) => onChange((c) => ({ ...c, hpFormula: v }))}
             />
@@ -677,6 +678,7 @@ const EnemyForm: React.FC<{
           <div className="form-field">
             <span>出現数 (numOfOccurrences)</span>
             <FormulaInput
+              scope="none"
               value={String(draft.numOfOccurrences ?? "1d3")}
               onChange={(v) => onChange((c) => ({ ...c, numOfOccurrences: v }))}
             />
@@ -684,6 +686,7 @@ const EnemyForm: React.FC<{
           <div className="form-field">
             <span>ドロップゴールド (dropGold)</span>
             <FormulaInput
+              scope="none"
               value={String(draft.dropGold ?? "1d10")}
               onChange={(v) => onChange((c) => ({ ...c, dropGold: v }))}
             />
@@ -801,6 +804,7 @@ const EnemyForm: React.FC<{
                     <div style={{ flex: 1 }}>
                       <FormulaInput
                         compact
+                        scope="actor_vs_target"
                         value={String(act.damage ?? "1d6")}
                         placeholder="ダメージ式"
                         onChange={(v) => updateAct({ damage: v })}
@@ -836,6 +840,7 @@ const EnemyForm: React.FC<{
                     <div style={{ flex: 1 }}>
                       <FormulaInput
                         compact
+                        scope="actor_vs_target"
                         value={String(act.damage ?? "2d6")}
                         onChange={(v) => updateAct({ damage: v })}
                       />
@@ -1137,6 +1142,7 @@ const ItemForm: React.FC<{
             <div className="form-field">
               <span>攻撃ダメージ式 (damage)</span>
               <FormulaInput
+                scope="actor_vs_target"
                 value={String(equip.damage ?? "")}
                 placeholder="武器の場合: 1d8+1"
                 onChange={(v) =>
@@ -1448,6 +1454,7 @@ const SpellForm: React.FC<{
             <div className="form-field">
               <span>効果計算式 (effect.formula)</span>
               <FormulaInput
+                scope="actor_vs_target"
                 value={String(effect.formula ?? "1d8")}
                 onChange={(v) => onChange((c) => ({ ...c, effect: { ...effect, formula: v } }))}
               />
@@ -1559,6 +1566,7 @@ const JobForm: React.FC<{
           <div className="form-field">
             <span>HP 成長式 (hpFormula)</span>
             <FormulaInput
+              scope="character"
               value={String(draft.hpFormula ?? "(lv)d8")}
               onChange={(v) => onChange((c) => ({ ...c, hpFormula: v }))}
             />
@@ -1566,6 +1574,7 @@ const JobForm: React.FC<{
           <div className="form-field">
             <span>攻撃回数式 (fightTryCount)</span>
             <FormulaInput
+              scope="character"
               value={String(draft.fightTryCount ?? "1")}
               onChange={(v) => onChange((c) => ({ ...c, fightTryCount: v }))}
             />
@@ -1573,6 +1582,7 @@ const JobForm: React.FC<{
           <div className="form-field">
             <span>命中補正 (fightHitBonus)</span>
             <FormulaInput
+              scope="character"
               value={String(draft.fightHitBonus ?? "lv/3")}
               onChange={(v) => onChange((c) => ({ ...c, fightHitBonus: v }))}
             />
@@ -1580,6 +1590,7 @@ const JobForm: React.FC<{
           <div className="form-field">
             <span>基本 AC (baseAC)</span>
             <FormulaInput
+              scope="character_base"
               value={String(draft.baseAC ?? "10")}
               onChange={(v) => onChange((c) => ({ ...c, baseAC: v }))}
             />
@@ -1753,6 +1764,7 @@ const RaceForm: React.FC<{
         <div className="form-field" style={{ marginTop: 10 }}>
           <span>初期ボーナスポイント式 (initialBonus)</span>
           <FormulaInput
+            scope="none"
             value={String(draft.initialBonus ?? "1d8+4")}
             onChange={(v) => onChange((c) => ({ ...c, initialBonus: v }))}
           />

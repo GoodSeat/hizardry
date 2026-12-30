@@ -21,6 +21,7 @@ module Data.ScenarioEditor
   , upsertDbEntity
   , deleteDbEntity
   , evalFormulaPreview
+  , evalFormulaPreviewWithSeed
   , listScenarioAssets
   , uploadScenarioAsset
   , getEventsData
@@ -72,7 +73,7 @@ import System.IO.Error (tryIOError)
 import System.Random (StdGen, mkStdGen, randomIO)
 import Text.Read (readMaybe)
 
-import Data.Formula (evalFormula, formulaVars, parseStrict)
+import Data.Formula (evalFormula, formulaBounds, formulaHasDice, formulaVars, parseStrict)
 import Data.Manifest
   ( AssetManifest(..)
   , DungeonTheme(..)
@@ -1537,12 +1538,19 @@ defaultFormulaVars :: Map.Map String Int
 defaultFormulaVars = Map.fromList
   [ ("lv", 5), ("str", 12), ("iq", 12), ("pie", 12), ("vit", 12), ("agi", 12), ("luk", 12)
   , ("mlv", 1), ("hp", 30), ("maxhp", 30), ("ac", 6), ("age", 20)
+  , ("pos", 0), ("exp", 1000), ("gold", 500), ("marks", 10), ("rips", 0)
   , ("o.lv", 3), ("o.str", 10), ("o.iq", 10), ("o.pie", 10), ("o.vit", 10), ("o.agi", 10), ("o.luk", 10)
-  , ("num", 1), ("value", 10), ("partyLvSum", 15), ("enemyLvSum", 10)
+  , ("o.hp", 20), ("o.maxhp", 20), ("o.ac", 8), ("o.pos", 0)
+  , ("num", 1), ("value", 10), ("itemLv", 1)
+  , ("partySize", 6), ("enemyCount", 3), ("floor", 1)
+  , ("partyLvSum", 30), ("enemyLvSum", 15), ("demoralized", 0)
   ]
 
 evalFormulaPreview :: String -> Map.Map String Int -> Aeson.Value
-evalFormulaPreview expr userVars =
+evalFormulaPreview expr userVars = evalFormulaPreviewWithSeed expr userVars Nothing
+
+evalFormulaPreviewWithSeed :: String -> Map.Map String Int -> Maybe Int -> Aeson.Value
+evalFormulaPreviewWithSeed expr userVars mSeed =
   case parseStrict expr of
     Left err -> Aeson.object
       [ "valid" .= False
@@ -1551,34 +1559,55 @@ evalFormulaPreview expr userVars =
       , "vars"  .= ([] :: [String])
       ]
     Right f ->
-      let vars   = formulaVars f
-          env    = Map.union userVars defaultFormulaVars
-          envAll = foldr (\v m -> Map.insertWith (\_ old -> old) v 1 m) env vars
+      let vars    = formulaVars f
+          hasDice = formulaHasDice f
+          env     = Map.union userVars defaultFormulaVars
+          defVal v = if "evf." `isPrefixOf` v then 0 else 1
+          envAll  = foldr (\v m -> Map.insertWith (\_ old -> old) v (defVal v) m) env vars
+          usedMap = Map.fromList [(v, Map.findWithDefault (defVal v) v envAll) | v <- vars]
           runSamples :: Int -> StdGen -> Either String [Int]
           runSamples 0 _ = Right []
           runSamples n g = case evalFormula envAll f g of
-            (Left e, _)    -> Left e
-            (Right v, g')  -> (v :) <$> runSamples (n - 1) g'
-      in case runSamples 200 (mkStdGen 1337) of
-           Left evalErr -> Aeson.object
-             [ "valid" .= False
-             , "expr"  .= expr
-             , "error" .= evalErr
-             , "vars"  .= vars
+            (Left e, _)   -> Left e
+            (Right v, g') -> (v :) <$> runSamples (n - 1) g'
+          avgCount   = if hasDice then 1000 else 1
+          rollCount  = if hasDice then 10 else 1
+          sampleSeed = fromMaybe 1337 mSeed
+      in case (formulaBounds envAll f, runSamples avgCount (mkStdGen 1337), runSamples rollCount (mkStdGen sampleSeed)) of
+           (Left evalErr, _, _) -> Aeson.object
+             [ "valid"    .= False
+             , "expr"     .= expr
+             , "error"    .= evalErr
+             , "vars"     .= vars
+             , "usedVars" .= usedMap
              ]
-           Right xs ->
-             let mn  = minimum xs
-                 mx  = maximum xs
-                 avg = (fromIntegral (sum xs) :: Double) / fromIntegral (length xs)
+           (_, Left evalErr, _) -> Aeson.object
+             [ "valid"    .= False
+             , "expr"     .= expr
+             , "error"    .= evalErr
+             , "vars"     .= vars
+             , "usedVars" .= usedMap
+             ]
+           (_, _, Left evalErr) -> Aeson.object
+             [ "valid"    .= False
+             , "expr"     .= expr
+             , "error"    .= evalErr
+             , "vars"     .= vars
+             , "usedVars" .= usedMap
+             ]
+           (Right (thMin, thMax), Right avgXs, Right rollXs) ->
+             let avg        = (fromIntegral (sum avgXs) :: Double) / fromIntegral (length avgXs)
                  avgRounded = fromIntegral (round (avg * 100) :: Int) / (100.0 :: Double)
              in Aeson.object
-               [ "valid"   .= True
-               , "expr"    .= expr
-               , "vars"    .= vars
-               , "min"     .= mn
-               , "max"     .= mx
-               , "avg"     .= avgRounded
-               , "samples" .= take 8 xs
+               [ "valid"    .= True
+               , "expr"     .= expr
+               , "vars"     .= vars
+               , "usedVars" .= usedMap
+               , "hasDice"  .= hasDice
+               , "min"      .= thMin
+               , "max"      .= thMax
+               , "avg"      .= avgRounded
+               , "samples"  .= rollXs
                ]
 
 -- ==========================================================================

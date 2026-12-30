@@ -1071,14 +1071,219 @@ body,
   gap: 4px;
 }
 
+.formula-input-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.formula-input-row .text-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.formula-help-btn {
+  flex-shrink: 0;
+  padding: 5px 7px;
+  font-size: 11px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.formula-help-btn:hover,
+.formula-help-btn.active {
+  color: var(--text);
+  border-color: var(--accent);
+  background: rgba(96, 165, 250, 0.14);
+}
+
+.formula-help-box {
+  padding: 7px 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(96, 165, 250, 0.3);
+  background: rgba(15, 23, 42, 0.72);
+  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.formula-help-title {
+  font-weight: 600;
+  color: #bfdbfe;
+}
+
+.formula-help-note {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.formula-help-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.formula-help-heading {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.formula-var-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.formula-var-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.formula-var-chip:hover {
+  border-color: var(--accent);
+  background: rgba(96, 165, 250, 0.18);
+}
+
+.formula-var-chip code {
+  color: #93c5fd;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.formula-var-chip span {
+  color: var(--muted);
+}
+
+.formula-help-syntax {
+  font-size: 10px;
+  color: var(--muted);
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  padding-top: 4px;
+}
+
+.formula-help-syntax code {
+  color: #cbd5e1;
+}
+
 .formula-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  padding: 5px 8px;
+  border-radius: 5px;
+}
+
+.formula-preview-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+}
+
+.formula-stats-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+.formula-roll-btn {
+  padding: 2px 7px;
   font-size: 11px;
-  padding: 3px 7px;
-  border-radius: 5px;
+  border-radius: 4px;
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.16);
+  color: #d1fae5;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.formula-roll-btn:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.28);
+}
+
+.formula-roll-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.48);
+  font-size: 11px;
+}
+
+.formula-roll-main strong {
+  color: #fde68a;
+  font-size: 12px;
+}
+
+.formula-roll-list {
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 10px;
+}
+
+.formula-var-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 3px;
+  border-top: 1px dashed rgba(16, 185, 129, 0.22);
+}
+
+.formula-var-sim {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  color: #cbd5e1;
+}
+
+.formula-var-name {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  color: #93c5fd;
+}
+
+.formula-var-num {
+  width: 52px;
+  padding: 1px 4px;
+  font-size: 11px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.65);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.formula-var-reset {
+  padding: 1px 5px;
+  font-size: 11px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.formula-var-reset:hover {
+  color: var(--text);
+  border-color: var(--accent);
 }
 
 .formula-ok {
@@ -1091,22 +1296,6 @@ body,
   background: rgba(239, 68, 68, 0.14);
   color: #fecaca;
   border: 1px solid rgba(239, 68, 68, 0.4);
-}
-
-.formula-lv-sim {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 10px;
-}
-
-.formula-lv-sim input {
-  width: 68px;
-}
-
-.formula-vars {
-  font-size: 10px;
-  color: var(--muted);
 }
 
 /* Picture preview inside Enemy form */

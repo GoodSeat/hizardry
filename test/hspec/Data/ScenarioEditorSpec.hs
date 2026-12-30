@@ -224,11 +224,31 @@ spec = describe "ScenarioEditor shared sync core & EditorBridge" $ do
         Left err -> expectationFailure ("getDbCategory after delete failed: " ++ show err)
         Right dbA -> lookupVal "count" dbA `shouldBe` Just (Aeson.toJSON (4 :: Int))
 
-      -- 5. Formula preview evaluation
+      -- 5. Formula preview evaluation (exact theoretical bounds, hasDice, usedVars, rare dice)
       let fOk = evalFormulaPreview "3d6+2" Map.empty
       lookupVal "valid" fOk `shouldBe` Just (Aeson.toJSON True)
+      lookupVal "hasDice" fOk `shouldBe` Just (Aeson.toJSON True)
+      lookupVal "min" fOk `shouldBe` Just (Aeson.toJSON (5 :: Int))
+      lookupVal "max" fOk `shouldBe` Just (Aeson.toJSON (20 :: Int))
+
       let fVar = evalFormulaPreview "(lv)d8+vit" (Map.fromList [("lv", 3), ("vit", 10)])
       lookupVal "valid" fVar `shouldBe` Just (Aeson.toJSON True)
+      lookupVal "min" fVar `shouldBe` Just (Aeson.toJSON (13 :: Int))
+      lookupVal "max" fVar `shouldBe` Just (Aeson.toJSON (34 :: Int))
+
+      let fBonus = evalFormulaPreview
+            "min(60,((((4+(1)d(5))+(max(0,((1)d(10)-9))*10))+(max(0,((1)d(100)-99))*20))+(max(0,((1)d(1000)-999))*30)))"
+            Map.empty
+      lookupVal "valid" fBonus `shouldBe` Just (Aeson.toJSON True)
+      lookupVal "min" fBonus `shouldBe` Just (Aeson.toJSON (5 :: Int))
+      lookupVal "max" fBonus `shouldBe` Just (Aeson.toJSON (60 :: Int))
+
+      let fConst = evalFormulaPreview "lv*2+1" (Map.fromList [("lv", 7)])
+      lookupVal "valid" fConst `shouldBe` Just (Aeson.toJSON True)
+      lookupVal "hasDice" fConst `shouldBe` Just (Aeson.toJSON False)
+      lookupVal "min" fConst `shouldBe` Just (Aeson.toJSON (15 :: Int))
+      lookupVal "max" fConst `shouldBe` Just (Aeson.toJSON (15 :: Int))
+
       let fBadSyntax = evalFormulaPreview "(3d6 + 2" Map.empty
       lookupVal "valid" fBadSyntax `shouldBe` Just (Aeson.toJSON False)
       let fDivZero = evalFormulaPreview "10 / 0" Map.empty

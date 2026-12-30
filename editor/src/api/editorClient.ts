@@ -189,7 +189,7 @@ export interface EditorBackend {
     actor?: string;
     summary?: string;
   }): Promise<DbDeleteResult>;
-  evalFormula(expr: string, vars?: Record<string, number>): Promise<FormulaEvalResult>;
+  evalFormula(expr: string, vars?: Record<string, number>, seed?: number): Promise<FormulaEvalResult>;
   listAssets(scenarioPath: string): Promise<ScenarioAssetsCatalog>;
   uploadAsset(params: {
     scenarioPath: string;
@@ -402,8 +402,14 @@ class WebEditorClient implements EditorBackend {
     });
   }
 
-  evalFormula(expr: string, vars: Record<string, number> = {}): Promise<FormulaEvalResult> {
-    return this.rpc<FormulaEvalResult>("editor/eval_formula", { expr, vars });
+  evalFormula(
+    expr: string,
+    vars: Record<string, number> = {},
+    seed?: number
+  ): Promise<FormulaEvalResult> {
+    const payload: Record<string, unknown> = { expr, vars };
+    if (typeof seed === "number") payload.seed = seed;
+    return this.rpc<FormulaEvalResult>("editor/eval_formula", payload);
   }
 
   listAssets(scenarioPath: string): Promise<ScenarioAssetsCatalog> {

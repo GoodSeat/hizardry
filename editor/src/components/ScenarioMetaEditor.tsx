@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import type { FormulaScope } from "../formulaCatalog";
 import type { DbReferenceBundle } from "./DatabaseEditorPane";
 import { FormulaInput } from "./FormulaInput";
 
@@ -12,11 +13,11 @@ interface ScenarioMetaEditorProps {
   onOpenRawJson: () => void;
 }
 
-const FORMULA_KEYS: Array<{ key: string; label: string; def: string }> = [
-  { key: "invokeTrapInspectProb", label: "罠調査時の誤作動率 (%)", def: "max(5, 80 - agi * 3)" },
-  { key: "invokeTrapDisarmProb", label: "罠解除時の誤作動率 (%)", def: "max(5, 70 - agi * 2 - luk)" },
-  { key: "fleeSucceedProb", label: "逃走成功率 (%)", def: "min(85, max(15, 40 + (partyLvSum - enemyLvSum) * 2))" },
-  { key: "changeAlignmentProb", label: "友好敵による性格変化率 (%)", def: "15" }
+const FORMULA_KEYS: Array<{ key: string; label: string; def: string; scope: FormulaScope }> = [
+  { key: "invokeTrapInspectProb", label: "罠調査時の誤作動率 (%)", def: "max(5, 80 - agi * 3)", scope: "character" },
+  { key: "invokeTrapDisarmProb", label: "罠解除時の誤作動率 (%)", def: "max(5, 70 - agi * 2 - luk)", scope: "character" },
+  { key: "fleeSucceedProb", label: "逃走成功率 (%)", def: "min(85, max(15, 40 + (partyLvSum - enemyLvSum) * 2))", scope: "party" },
+  { key: "changeAlignmentProb", label: "友好敵による性格変化率 (%)", def: "15", scope: "character" }
 ];
 
 export const ScenarioMetaEditor: React.FC<ScenarioMetaEditorProps> = ({
@@ -294,6 +295,7 @@ export const ScenarioMetaEditor: React.FC<ScenarioMetaEditorProps> = ({
                 <div key={fk.key} className="form-field">
                   <span>{fk.label}</span>
                   <FormulaInput
+                    scope={fk.scope}
                     value={formulas[fk.key] ?? ""}
                     placeholder={`既定: ${fk.def}`}
                     onChange={(v) =>
