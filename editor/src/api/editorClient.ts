@@ -1,9 +1,13 @@
 import type {
+  AiNpcTestResult,
   ConflictErrorData,
   DbCategory,
   DbCategoryData,
   EditableMaze,
   EditableScenarioInfo,
+  EventMapHook,
+  EventPosHook,
+  EventsFileData,
   FormulaEvalResult,
   HistoryEntry,
   MazePatchPayload,
@@ -98,6 +102,20 @@ export interface DbDeleteResult {
   validation: ValidationResult;
 }
 
+export interface EventMutationResult {
+  ok: boolean;
+  file: string;
+  id?: number;
+  deletedId?: number;
+  removedHooks?: number;
+  created?: boolean;
+  prevRevision: string;
+  revision: string;
+  scenarioRevision: string;
+  historyId: string;
+  validation: ValidationResult;
+}
+
 export interface AssetUploadResult {
   ok: boolean;
   kind: string;
@@ -177,6 +195,40 @@ export interface EditorBackend {
     dataBase64: string;
     theme?: string;
   }): Promise<AssetUploadResult>;
+  getEvents(scenarioPath: string): Promise<EventsFileData>;
+  upsertEvent(params: {
+    scenarioPath: string;
+    id: number;
+    body: Record<string, unknown>;
+    expectedRevision?: string;
+    actor?: string;
+    summary?: string;
+  }): Promise<EventMutationResult>;
+  deleteEvent(params: {
+    scenarioPath: string;
+    id: number;
+    cleanHooks?: boolean;
+    expectedRevision?: string;
+    actor?: string;
+    summary?: string;
+  }): Promise<EventMutationResult>;
+  setEventHooks(params: {
+    scenarioPath: string;
+    hooks: {
+      eventMap?: EventMapHook[];
+      eventMapDir?: EventPosHook[];
+      eventInspect?: EventPosHook[];
+      castleReturnEventId?: number | null;
+    };
+    expectedRevision?: string;
+    actor?: string;
+    summary?: string;
+  }): Promise<EventMutationResult>;
+  testAiNpc(params: {
+    profile: Record<string, unknown>;
+    playerText: string;
+    language?: "JPN" | "ENG";
+  }): Promise<AiNpcTestResult>;
   watchScenario(
     scenarioPath: string,
     onChange: (ev: ScenarioChangedEvent) => void,
@@ -341,6 +393,68 @@ class WebEditorClient implements EditorBackend {
     theme?: string;
   }): Promise<AssetUploadResult> {
     return this.rpc<AssetUploadResult>("editor/upload_asset", params);
+  }
+
+  getEvents(scenarioPath: string): Promise<EventsFileData> {
+    return this.rpc<EventsFileData>("editor/get_events", { scenarioPath });
+  }
+
+  upsertEvent(params: {
+    scenarioPath: string;
+    id: number;
+    body: Record<string, unknown>;
+    expectedRevision?: string;
+    actor?: string;
+    summary?: string;
+  }): Promise<EventMutationResult> {
+    return this.rpc<EventMutationResult>("editor/upsert_event", {
+      actor: "human",
+      ...params
+    });
+  }
+
+  deleteEvent(params: {
+    scenarioPath: string;
+    id: number;
+    cleanHooks?: boolean;
+    expectedRevision?: string;
+    actor?: string;
+    summary?: string;
+  }): Promise<EventMutationResult> {
+    return this.rpc<EventMutationResult>("editor/delete_event", {
+      actor: "human",
+      cleanHooks: true,
+      ...params
+    });
+  }
+
+  setEventHooks(params: {
+    scenarioPath: string;
+    hooks: {
+      eventMap?: EventMapHook[];
+      eventMapDir?: EventPosHook[];
+      eventInspect?: EventPosHook[];
+      castleReturnEventId?: number | null;
+    };
+    expectedRevision?: string;
+    actor?: string;
+    summary?: string;
+  }): Promise<EventMutationResult> {
+    return this.rpc<EventMutationResult>("editor/set_event_hooks", {
+      actor: "human",
+      ...params
+    });
+  }
+
+  testAiNpc(params: {
+    profile: Record<string, unknown>;
+    playerText: string;
+    language?: "JPN" | "ENG";
+  }): Promise<AiNpcTestResult> {
+    return this.rpc<AiNpcTestResult>("editor/test_ai_npc", {
+      language: "JPN",
+      ...params
+    });
   }
 
   watchScenario(

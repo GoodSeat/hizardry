@@ -247,5 +247,60 @@ spec = describe "ScenarioEditor shared sync core & EditorBridge" $ do
           Just (Aeson.Array arr) ->
             any (\p -> lookupStr "slot" p == Just "9999") (toList arr) `shouldBe` True
           _ -> expectationFailure "Expected pictures array in listScenarioAssets"
+
+  it "upserts & deletes events, updates event hooks, cleans hooks on delete, and enforces ETag conflicts" $
+    withTmpRoot $ do
+      eCreated <- createScenarioFromTemplate tmpRoot "test_ev" (Just "TestEv") Nothing (Just "scenarios/mini_crypt")
+      case eCreated of
+        Left err -> expectationFailure ("createScenarioFromTemplate failed: " ++ show err)
+        Right _  -> return ()
+
+      let scDir = tmpRoot ++ "/test_ev"
+
+      -- 1. Read events.json
+      eEv0 <- getEventsData scDir
+      rev0 <- case eEv0 of
+        Left err -> expectationFailure ("getEventsData failed: " ++ show err) >> return ""
+        Right ev0 -> do
+          case lookupVal "events" ev0 of
+            Just (Aeson.Array arr) -> length (toList arr) `shouldBe` 5
+            _ -> expectationFailure "Expected 5 events in mini_crypt"
+          return (maybe "" id (lookupStr "revision" ev0))
+
+      -- 2. Upsert event #99 as AI
+      let body99 = Aeson.object
+            [ "kind" .= ("Message" :: String)
+            , "text" .= Aeson.object ["en" .= ("Hello" :: String), "jp" .= ("こんにちは" :: String)]
+            ]
+      eUp <- upsertEventDef scDir 99 body99 (Just rev0) "ai" Nothing
+      rev1 <- case eUp of
+        Left err -> expectationFailure ("upsertEventDef failed: " ++ show err) >> return ""
+        Right r -> do
+          lookupVal "created" r `shouldBe` Just (Aeson.toJSON True)
+          return (maybe "" id (lookupStr "revision" r))
+
+      -- 3. Stale rev0 must conflict on setEventHooks
+      let hookPatch = Aeson.object
+            [ "eventMap" .=
+                [ Aeson.object ["coord" .= ([0, 0, 0] :: [Int]), "eventId" .= (1 :: Int)]
+                , Aeson.object ["coord" .= ([2, 1, 0] :: [Int]), "eventId" .= (99 :: Int)]
+                ]
+            ]
+      eHookConf <- setEventHooks scDir hookPatch (Just rev0) "human" Nothing
+      case eHookConf of
+        Left ErrConflict{} -> return ()
+        other -> expectationFailure ("Expected ErrConflict on setEventHooks, got: " ++ show other)
+
+      -- 4. Update hooks with latest rev1
+      eHookOk <- setEventHooks scDir hookPatch (Just rev1) "human" Nothing
+      rev2 <- case eHookOk of
+        Left err -> expectationFailure ("setEventHooks failed: " ++ show err) >> return ""
+        Right r  -> return (maybe "" id (lookupStr "revision" r))
+
+      -- 5. Delete event #99 with cleanHooks=True -> removes hook too!
+      eDel <- deleteEventDef scDir 99 True (Just rev2) "human" Nothing
+      case eDel of
+        Left err -> expectationFailure ("deleteEventDef failed: " ++ show err)
+        Right r  -> lookupVal "removedHooks" r `shouldBe` Just (Aeson.toJSON (1 :: Int))
   where
     isPrefixOfStr pre s = take (length pre) s == pre

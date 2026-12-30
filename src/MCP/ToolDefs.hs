@@ -166,6 +166,37 @@ toolDefinitions = JArr
       , "vars" .= JObj ["type" .= JStr "object", "description" .= JStr "Optional integer variable bindings (e.g. {\"lv\": 5, \"agi\": 14})."]
       ]
       ["expr"]
+  , toolDef HintReadOnly "get_events_editable"
+      "Read events.json (all event definitions, eventMap, eventMapDir, eventInspect, castleReturnEventId) alongside its current revision ETag."
+      [ prop "scenarioPath" "string" "Scenario directory path."
+      ]
+      ["scenarioPath"]
+  , toolDef HintDiskWrite "upsert_event"
+      "Atomically insert or update a single event definition by numeric 'id' in events.json without rewriting the entire file, with locking, optional expectedRevision conflict check, undoable history (actor='ai'), and instant validation."
+      [ prop "scenarioPath"     "string"  "Scenario directory path."
+      , prop "id"               "integer" "Numeric GameEventID."
+      , "body" .= JObj ["type" .= JStr "object", "description" .= JStr "GameEvent JSON object (Message, Select, Switch, Events, StartBattle, AiTalk, etc.)."]
+      , prop "expectedRevision" "string"  "Optional events.json ETag revision to prevent overwriting concurrent human edits."
+      , prop "summary"          "string"  "Optional short summary recorded in edit history."
+      ]
+      ["scenarioPath", "id", "body"]
+  , toolDef HintDiskWrite "delete_event"
+      "Atomically delete an event definition by numeric 'id' from events.json (optionally cleaning up eventMap/eventMapDir/eventInspect hooks pointing to it), with ETag conflict check and undoable history."
+      [ prop "scenarioPath"     "string"  "Scenario directory path."
+      , prop "id"               "integer" "Numeric GameEventID to delete."
+      , prop "cleanHooks"       "boolean" "If true (default), also remove hooks referencing this event ID."
+      , prop "expectedRevision" "string"  "Optional events.json ETag revision."
+      , prop "summary"          "string"  "Optional short summary."
+      ]
+      ["scenarioPath", "id"]
+  , toolDef HintDiskWrite "set_event_hooks"
+      "Atomically update eventMap, eventMapDir, eventInspect, and/or castleReturnEventId in events.json with ETag conflict check, undoable history (actor='ai'), and instant validation."
+      [ prop "scenarioPath"     "string" "Scenario directory path."
+      , "hooks" .= JObj ["type" .= JStr "object", "description" .= JStr "Object with optional keys: eventMap, eventMapDir, eventInspect, castleReturnEventId (null to clear)."]
+      , prop "expectedRevision" "string" "Optional events.json ETag revision."
+      , prop "summary"          "string" "Optional short summary."
+      ]
+      ["scenarioPath", "hooks"]
   , toolDef HintSessionMutate "start_game"
       "Start or restart a Hizardry game session in memory, hot-reloading the scenario pack from disk without restarting MCP."
       [ prop "scenarioPath" "string"  "Optional path to scenario dir or .hizpack (hot-reloads from disk!). Omit or pass '' / 'builtin' for default scenario (scenarios/echoes_of_the_endless)."

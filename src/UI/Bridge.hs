@@ -99,6 +99,7 @@ import Engine.GameAuto
   )
 import Engine.InCastle (inCastle)
 import Engine.InEdgeOfTown (inEdgeOfTown)
+import Engine.InMaze (enterWithoutEncount)
 import MCP.Json
 import MCP.Serialize
   ( craphicToText
@@ -452,8 +453,9 @@ handleRpc cfg sessRef req = do
           tryLoad   = fromMaybe False (jLookupBool "loadSave" params)
           mode      = parseStartMode (jLookupStr "startMode" params) tryLoad
           mLang     = jLookupStr "language" params >>= parseLangStr
-      sess <- initBridgeSessionWithMode cfg clientUIs clientIns mSeed mode mLang
-      let sess' = applyOptionalPrefs params sess
+      sess0 <- initBridgeSessionWithMode cfg clientUIs clientIns mSeed mode mLang
+      let sess1 = applyOptionalPrefs params sess0
+      sess' <- applyPlaytestOverride cfg params sess1
       writeIORef sessRef (Just sess')
       frame <- serializeUiFrame cfg sess'
       return (rpcOk reqId frame)
@@ -644,6 +646,48 @@ parseLangStr s = case map toUpper s of
   "ENG" -> Just ENG
   "EN"  -> Just ENG
   _     -> Nothing
+
+parsePlaytestDir :: String -> Direction
+parsePlaytestDir s = case map toUpper s of
+  "E" -> Data.Maze.E
+  "S" -> Data.Maze.S
+  "W" -> Data.Maze.W
+  _   -> Data.Maze.N
+
+-- | Instant Playtest from Studio Editor: auto-forms a party if empty, sets
+--   requested event flags, enables debugMode, and teleports straight to (x,y,z,dir).
+applyPlaytestOverride :: BridgeConfig -> JValue -> BridgeSession -> IO BridgeSession
+applyPlaytestOverride cfg params sess = case jLookupObj "playtest" params of
+  Nothing -> return sess
+  Just pt -> do
+    let tx   = fromMaybe 0 (jLookupInt "x" pt)
+        ty   = fromMaybe 0 (jLookupInt "y" pt)
+        tz   = fromMaybe 0 (jLookupInt "z" pt)
+        tdir = maybe Data.Maze.N parsePlaytestDir (jLookupStr "direction" pt)
+        w0   = bsWorld sess
+        -- Populate party from tavern/roster if currently empty so dungeon is immediately playable
+        (party', tavern') = if not (null (party w0))
+          then (party w0, inTavernMember w0)
+          else
+            let candidates = if not (null (inTavernMember w0))
+                  then take 6 (inTavernMember w0)
+                  else take 6 (Map.keys (allCharacters w0))
+                remTavern  = filter (`notElem` candidates) (inTavernMember w0)
+            in (candidates, remTavern)
+        applyFlags w = case jLookupObj "flags" pt of
+          Just (JObj kvs) ->
+            foldl (\acc (k, v) -> case (readMaybe k, jAsInt v) of
+              (Just idx, Just val) | idx >= 0 -> setEventFlag idx val acc
+              _ -> acc) w kvs
+          _ -> w
+        w1 = applyFlags w0
+          { party          = party'
+          , inTavernMember = tavern'
+          , debugMode      = True
+          }
+        targetPos = Position tdir tx ty tz
+        sess1     = sess { bsWorld = w1, bsSaveNotice = Just ("Playtest: B" ++ show (tz + 1) ++ "F (" ++ show tx ++ "," ++ show ty ++ ")") }
+    advanceMachine cfg sess1 (enterWithoutEncount None targetPos) None
 
 parseMinimapStr :: String -> Maybe MiniMapType
 parseMinimapStr s = case map toUpper s of

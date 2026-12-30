@@ -906,7 +906,8 @@ server.on("upgrade", (req, socket, head) => {
             language: msg.language || "JPN",
             startMode: msg.startMode || (msg.loadSave ? "load" : "new"),
             loadSave: Boolean(msg.loadSave),
-            seed: msg.seed
+            seed: msg.seed,
+            playtest: msg.playtest || undefined
           });
           frame = await resolveAiFrames(ws, b, frame);
           ws.sendJson({ type: "frame", id: msg.id, frame });

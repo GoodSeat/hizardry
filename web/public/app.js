@@ -327,7 +327,7 @@
     elTitleMenu.classList.remove("hidden");
   }
 
-  function startScenario(scenarioPath, startMode = "new") {
+  function startScenario(scenarioPath, startMode = "new", playtest = undefined) {
     clearWaitTimer();
     state.inFlight = false;
     state.pendingSkip = null;
@@ -351,7 +351,8 @@
       preferredUI: elSelUi.value,
       preferredInput: elSelInput.value,
       language: elSelLang.value,
-      startMode
+      startMode,
+      playtest
     });
   }
 
@@ -368,13 +369,32 @@
         const resp = await fetch("/api/scenarios");
         const data = await resp.json();
         state.scenarios = data.scenarios || [];
-        const urlScenario = new URLSearchParams(location.search).get("scenario");
+        const urlParams = new URLSearchParams(location.search);
+        const urlScenario = urlParams.get("scenario");
         const initial = urlScenario
           ? urlScenario
           : (data.defaultScenario !== null && data.defaultScenario !== undefined
             ? data.defaultScenario
             : (state.scenarios.find((s) => s.uiModes && s.uiModes.includes("gui2d"))?.path ?? null));
-        openTitleForScenario(initial);
+        if (urlParams.get("playtest") === "1" && initial) {
+          const flags = {};
+          const rawFlags = urlParams.get("flags") || "";
+          for (const part of rawFlags.split(",")) {
+            const [k, v] = part.split(":");
+            if (k && v !== undefined && /^\d+$/.test(k) && /^-?\d+$/.test(v)) {
+              flags[k] = parseInt(v, 10);
+            }
+          }
+          startScenario(initial, "new", {
+            x: parseInt(urlParams.get("x") || "0", 10),
+            y: parseInt(urlParams.get("y") || "0", 10),
+            z: parseInt(urlParams.get("z") || "0", 10),
+            direction: (urlParams.get("dir") || "N").toUpperCase(),
+            flags
+          });
+        } else {
+          openTitleForScenario(initial);
+        }
       } catch {
         openTitleForScenario(null);
       }

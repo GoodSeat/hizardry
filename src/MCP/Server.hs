@@ -38,9 +38,11 @@ import Data.ScenarioEditor
   , createMazeFloor
   , createScenarioFromTemplate
   , deleteDbEntity
+  , deleteEventDef
   , editorErrorToAeson
   , evalFormulaPreview
   , getEditableMaze
+  , getEventsData
   , getScenarioOverview
   , jValueToAeson
   , listEditHistory
@@ -48,7 +50,9 @@ import Data.ScenarioEditor
   , patchMazeFloor
   , readScenarioJson
   , rollbackEdit
+  , setEventHooks
   , upsertDbEntity
+  , upsertEventDef
   , writeScenarioJson
   )
 import Data.ScenarioLoader (LoadedScenario(..), MazeFloorSummary(..), defaultScenarioPath, loadScenarioFromPath)
@@ -447,6 +451,41 @@ dispatchTool stRef name args = case name of
               Just (JObj kvs) -> Map.fromList [(k, n) | (k, v) <- kvs, Just n <- [jAsInt v]]
               _               -> Map.empty
         in return $ toolOk (aesonToJValue (evalFormulaPreview expr varsMap))
+
+  "get_events_editable" ->
+    case jLookupStr "scenarioPath" args of
+      Nothing -> return (toolErr "Missing required parameter: scenarioPath")
+      Just scPath -> do
+        res <- getEventsData scPath
+        return $ either (toolOk . aesonToJValue . editorErrorToAeson) (toolOk . aesonToJValue) res
+
+  "upsert_event" ->
+    case (jLookupStr "scenarioPath" args, jLookupInt "id" args, jLookup "body" args) of
+      (Just scPath, Just evId, Just bodyJ) -> do
+        let mExpRev = jLookupStr "expectedRevision" args
+            mSum    = jLookupStr "summary" args
+        res <- upsertEventDef scPath evId (jValueToAeson bodyJ) mExpRev "ai" mSum
+        return $ either (toolOk . aesonToJValue . editorErrorToAeson) (toolOk . aesonToJValue) res
+      _ -> return (toolErr "Missing required parameters: scenarioPath, id, and body")
+
+  "delete_event" ->
+    case (jLookupStr "scenarioPath" args, jLookupInt "id" args) of
+      (Just scPath, Just evId) -> do
+        let cleanH  = fromMaybe True (jLookupBool "cleanHooks" args)
+            mExpRev = jLookupStr "expectedRevision" args
+            mSum    = jLookupStr "summary" args
+        res <- deleteEventDef scPath evId cleanH mExpRev "ai" mSum
+        return $ either (toolOk . aesonToJValue . editorErrorToAeson) (toolOk . aesonToJValue) res
+      _ -> return (toolErr "Missing required parameters: scenarioPath and id")
+
+  "set_event_hooks" ->
+    case (jLookupStr "scenarioPath" args, jLookup "hooks" args) of
+      (Just scPath, Just hooksJ) -> do
+        let mExpRev = jLookupStr "expectedRevision" args
+            mSum    = jLookupStr "summary" args
+        res <- setEventHooks scPath (jValueToAeson hooksJ) mExpRev "ai" mSum
+        return $ either (toolOk . aesonToJValue . editorErrorToAeson) (toolOk . aesonToJValue) res
+      _ -> return (toolErr "Missing required parameters: scenarioPath and hooks")
 
   "start_game" -> do
     st <- readIORef stRef

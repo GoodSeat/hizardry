@@ -238,6 +238,52 @@ handleEditorRpc req = do
           return $ either (errResponse reqId) (rpcOk reqId) res
         _ -> return $ rpcErr reqId (-32602) "Missing required parameters: scenarioPath, kind, fileName, dataBase64" JNull
 
+    Just "editor/get_events" ->
+      case jLookupStr "scenarioPath" params of
+        Nothing -> return $ rpcErr reqId (-32602) "Missing required parameter: scenarioPath" JNull
+        Just scPath -> do
+          res <- getEventsData scPath
+          return $ either (errResponse reqId) (rpcOk reqId) res
+
+    Just "editor/upsert_event" ->
+      case (jLookupStr "scenarioPath" params, jLookupInt "id" params, jLookup "body" params) of
+        (Just scPath, Just evId, Just bodyJ) -> do
+          let mExpRev = jLookupStr "expectedRevision" params
+              actor   = fromMaybe "human" (jLookupStr "actor" params)
+              mSum    = jLookupStr "summary" params
+          res <- upsertEventDef scPath evId (jValueToAeson bodyJ) mExpRev actor mSum
+          return $ either (errResponse reqId) (rpcOk reqId) res
+        _ -> return $ rpcErr reqId (-32602) "Missing required parameters: scenarioPath, id, body" JNull
+
+    Just "editor/delete_event" ->
+      case (jLookupStr "scenarioPath" params, jLookupInt "id" params) of
+        (Just scPath, Just evId) -> do
+          let cleanH  = fromMaybe True (jLookupBool "cleanHooks" params)
+              mExpRev = jLookupStr "expectedRevision" params
+              actor   = fromMaybe "human" (jLookupStr "actor" params)
+              mSum    = jLookupStr "summary" params
+          res <- deleteEventDef scPath evId cleanH mExpRev actor mSum
+          return $ either (errResponse reqId) (rpcOk reqId) res
+        _ -> return $ rpcErr reqId (-32602) "Missing required parameters: scenarioPath, id" JNull
+
+    Just "editor/set_event_hooks" ->
+      case (jLookupStr "scenarioPath" params, jLookup "hooks" params) of
+        (Just scPath, Just hooksJ) -> do
+          let mExpRev = jLookupStr "expectedRevision" params
+              actor   = fromMaybe "human" (jLookupStr "actor" params)
+              mSum    = jLookupStr "summary" params
+          res <- setEventHooks scPath (jValueToAeson hooksJ) mExpRev actor mSum
+          return $ either (errResponse reqId) (rpcOk reqId) res
+        _ -> return $ rpcErr reqId (-32602) "Missing required parameters: scenarioPath, hooks" JNull
+
+    Just "editor/test_ai_npc" ->
+      case (jLookup "profile" params, jLookupStr "playerText" params) of
+        (Just profJ, Just txt) -> do
+          let lang = fromMaybe "JPN" (jLookupStr "language" params)
+          res <- testAiNpcProfile (jValueToAeson profJ) txt lang
+          return $ either (errResponse reqId) (rpcOk reqId) res
+        _ -> return $ rpcErr reqId (-32602) "Missing required parameters: profile, playerText" JNull
+
     Just "editor/pack" ->
       case (jLookupStr "scenarioPath" params, jLookupStr "outputPath" params) of
         (Just scPath, Just outPath) -> do

@@ -296,6 +296,48 @@ export interface ScenarioAssetsCatalog {
   backgrounds: Array<{ file: string; name: string; url: string }>;
 }
 
+export interface EventEntry {
+  id: number;
+  body: Record<string, unknown>;
+}
+
+export interface EventMapHook {
+  coord: [number, number, number];
+  eventId: number;
+}
+
+export interface EventPosHook {
+  position: {
+    x: number;
+    y: number;
+    z: number;
+    direction?: Direction;
+  };
+  eventId: number;
+}
+
+export interface EventsFileData {
+  file: string;
+  revision: string;
+  events: EventEntry[];
+  eventMap: EventMapHook[];
+  eventMapDir: EventPosHook[];
+  eventInspect: EventPosHook[];
+  castleReturnEventId: number | null;
+}
+
+export interface AiNpcTestResult {
+  aiEnabled: boolean;
+  provider: string;
+  model: string;
+  message?: string;
+  reply?: string;
+  action?: string | null;
+  memoryNote?: string;
+  endConversation?: boolean;
+  fallback?: boolean;
+}
+
 declare global {
   interface Window {
     HizardryMaze2D?: {

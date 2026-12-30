@@ -23,6 +23,11 @@ module Data.ScenarioEditor
   , evalFormulaPreview
   , listScenarioAssets
   , uploadScenarioAsset
+  , getEventsData
+  , upsertEventDef
+  , deleteEventDef
+  , setEventHooks
+  , testAiNpcProfile
   , aesonToJValue
   , jValueToAeson
   ) where
@@ -85,9 +90,11 @@ import Data.Maze
   , faceOf
   , fromText
   )
+import Data.PlayEvent (AiNpcRequest(..), AiNpcResponse(..))
 import Data.ScenarioExporter (encodePrettyJson, mazeToAsciiLines)
 import Data.ScenarioLoader (LoadedScenario(..), MazeFloorSummary(..), loadScenarioFromPath)
 import Data.ScenarioPack (decodeBase64, defaultPackKey, normalizeRelPath, openDirectoryStore)
+import Engine.AiClient (AiConfig(..), askAiNpc, isAiEnabled, loadAiConfig, resolveApiKey)
 import Engine.GameAuto (Scenario(..))
 import qualified Engine.GameAuto as GA
 import Engine.InCastle (inCastle)
@@ -1761,6 +1768,300 @@ uploadScenarioAsset rawDir kind rawFileName rawB64 mTheme = do
                           , "url"       .= ("/" ++ scDir ++ "/" ++ relPath)
                           , "sizeBytes" .= BS.length bytes
                           ]
+
+-- ==========================================================================
+-- Phase 3: Events CRUD (events.json) & Live AiTalk Test Sandbox
+-- ==========================================================================
+
+emptyEventsObj :: KM.KeyMap Aeson.Value
+emptyEventsObj = KM.fromList
+  [ ("events",       Aeson.toJSON ([] :: [Aeson.Value]))
+  , ("eventMap",     Aeson.toJSON ([] :: [Aeson.Value]))
+  , ("eventMapDir",  Aeson.toJSON ([] :: [Aeson.Value]))
+  , ("eventInspect", Aeson.toJSON ([] :: [Aeson.Value]))
+  ]
+
+readEventsObject :: FilePath -> IO (Either EditorError (Maybe BS.ByteString, String, KM.KeyMap Aeson.Value))
+readEventsObject scDir = do
+  let full = scDir ++ "/events.json"
+  ex <- doesFileExist full
+  if not ex
+    then return $ Right (Nothing, "", emptyEventsObj)
+    else do
+      eBs <- tryIOError (BS.readFile full)
+      case eBs of
+        Left e -> return $ Left (ErrIO (show e))
+        Right bs -> case (Aeson.eitherDecodeStrict bs :: Either String Aeson.Value) of
+          Left err -> return $ Left (ErrInvalidInput ("Invalid JSON in events.json: " ++ err))
+          Right (Aeson.Object o) -> return $ Right (Just bs, computeRevision bs, o)
+          Right _ -> return $ Left (ErrInvalidInput "events.json root must be a JSON object.")
+
+getEventsData :: FilePath -> IO (Either EditorError Aeson.Value)
+getEventsData rawDir = do
+  eDir <- validateScenarioDir rawDir
+  case eDir of
+    Left err -> return (Left err)
+    Right scDir -> do
+      eEv <- readEventsObject scDir
+      return $ case eEv of
+        Left err -> Left err
+        Right (_, rev, o) -> Right $ Aeson.object
+          [ "file"                .= ("events.json" :: String)
+          , "revision"            .= rev
+          , "events"              .= fromMaybe (Aeson.toJSON ([] :: [Aeson.Value])) (KM.lookup "events" o)
+          , "eventMap"            .= fromMaybe (Aeson.toJSON ([] :: [Aeson.Value])) (KM.lookup "eventMap" o)
+          , "eventMapDir"         .= fromMaybe (Aeson.toJSON ([] :: [Aeson.Value])) (KM.lookup "eventMapDir" o)
+          , "eventInspect"        .= fromMaybe (Aeson.toJSON ([] :: [Aeson.Value])) (KM.lookup "eventInspect" o)
+          , "castleReturnEventId" .= fromMaybe Aeson.Null (KM.lookup "castleReturnEventId" o)
+          ]
+
+eventEntryId :: Aeson.Value -> Maybe Int
+eventEntryId (Aeson.Object o) = lookupIntField "id" o
+eventEntryId _                = Nothing
+
+upsertEventDef
+  :: FilePath
+  -> Int            -- ^ event ID
+  -> Aeson.Value    -- ^ event body JSON object
+  -> Maybe String   -- ^ expectedRevision
+  -> String         -- ^ actor
+  -> Maybe String   -- ^ optional summary
+  -> IO (Either EditorError Aeson.Value)
+upsertEventDef rawDir evId bodyVal mExpectedRev actor mSummary = do
+  eDir <- validateScenarioDir rawDir
+  case eDir of
+    Left err -> return (Left err)
+    Right scDir -> case bodyVal of
+      Aeson.Object _ -> withScenarioLock scDir $ do
+        eEv <- readEventsObject scDir
+        case eEv of
+          Left err -> return (Left err)
+          Right (mPrevBs, prevRev, o) ->
+            case mExpectedRev of
+              Just expR | expR /= prevRev ->
+                return $ Left (ErrConflict "events.json" expR prevRev)
+              _ -> do
+                let curEvents = case KM.lookup "events" o of
+                      Just (Aeson.Array arr) -> toList arr
+                      _                      -> []
+                    newEntry  = Aeson.object ["id" .= evId, "body" .= bodyVal]
+                    existed   = any (\v -> eventEntryId v == Just evId) curEvents
+                    updated0  = if existed
+                      then map (\v -> if eventEntryId v == Just evId then newEntry else v) curEvents
+                      else curEvents ++ [newEntry]
+                    updated   = sortOn (fromMaybe maxBound . eventEntryId) updated0
+                    nextObj   = KM.insert "events" (Aeson.toJSON updated) o
+                    outBs     = LBS.toStrict (encodePrettyJson (Aeson.Object nextObj))
+                    newRev    = computeRevision outBs
+                    full      = scDir ++ "/events.json"
+                    bodyKind  = case bodyVal of
+                      Aeson.Object bo -> fromMaybe "" (lookupStrField "kind" bo)
+                      _               -> ""
+                    autoSum   = (if existed then "Update event #" else "Create event #")
+                                ++ show evId ++ (if null bodyKind then "" else " (" ++ bodyKind ++ ")")
+                    finalSum  = fromMaybe autoSum mSummary
+                wRes <- atomicWriteBytes full outBs
+                case wRes of
+                  Left err -> return (Left err)
+                  Right () -> do
+                    hid <- saveHistoryEntry scDir actor finalSum "events.json" mPrevBs (if null prevRev then Nothing else Just prevRev) newRev
+                    files <- listScenarioJsonFiles scDir
+                    let scRev = computeScenarioRevision [(r, rv) | (r, _, rv) <- files]
+                    valJ <- validateScenarioJson scDir
+                    return $ Right $ Aeson.object
+                      [ "ok"               .= True
+                      , "file"             .= ("events.json" :: String)
+                      , "id"               .= evId
+                      , "created"          .= not existed
+                      , "prevRevision"     .= prevRev
+                      , "revision"         .= newRev
+                      , "scenarioRevision" .= scRev
+                      , "historyId"        .= hid
+                      , "validation"       .= valJ
+                      ]
+      _ -> return $ Left (ErrInvalidInput "Event 'body' must be a JSON object.")
+
+deleteEventDef
+  :: FilePath
+  -> Int            -- ^ event ID
+  -> Bool           -- ^ cleanHooks: also remove eventMap/eventMapDir/eventInspect entries pointing to this eventId
+  -> Maybe String   -- ^ expectedRevision
+  -> String         -- ^ actor
+  -> Maybe String   -- ^ optional summary
+  -> IO (Either EditorError Aeson.Value)
+deleteEventDef rawDir evId cleanHooks mExpectedRev actor mSummary = do
+  eDir <- validateScenarioDir rawDir
+  case eDir of
+    Left err -> return (Left err)
+    Right scDir -> withScenarioLock scDir $ do
+      eEv <- readEventsObject scDir
+      case eEv of
+        Left err -> return (Left err)
+        Right (mPrevBs, prevRev, o) ->
+          case mExpectedRev of
+            Just expR | expR /= prevRev ->
+              return $ Left (ErrConflict "events.json" expR prevRev)
+            _ -> do
+              let curEvents = case KM.lookup "events" o of
+                    Just (Aeson.Array arr) -> toList arr
+                    _                      -> []
+              if not (any (\v -> eventEntryId v == Just evId) curEvents)
+                then return $ Left (ErrNotFound ("Event #" ++ show evId ++ " not found in events.json"))
+                else do
+                  let keptEvents = filter (\v -> eventEntryId v /= Just evId) curEvents
+                      filterHooks field obj = case KM.lookup field obj of
+                        Just (Aeson.Array arr) ->
+                          let xs   = toList arr
+                              kept = filter (\h -> case h of
+                                Aeson.Object ho -> lookupIntField "eventId" ho /= Just evId
+                                _               -> True) xs
+                          in (length xs - length kept, KM.insert field (Aeson.toJSON kept) obj)
+                        _ -> (0, obj)
+                      o1 = KM.insert "events" (Aeson.toJSON keptEvents) o
+                      (rmHooks, nextObj) = if cleanHooks
+                        then
+                          let (c1, o2) = filterHooks "eventMap" o1
+                              (c2, o3) = filterHooks "eventMapDir" o2
+                              (c3, o4) = filterHooks "eventInspect" o3
+                              o5 = case KM.lookup "castleReturnEventId" o4 >>= asInt of
+                                Just cid | cid == evId -> KM.delete "castleReturnEventId" o4
+                                _ -> o4
+                          in (c1 + c2 + c3, o5)
+                        else (0, o1)
+                      outBs    = LBS.toStrict (encodePrettyJson (Aeson.Object nextObj))
+                      newRev   = computeRevision outBs
+                      full     = scDir ++ "/events.json"
+                      finalSum = fromMaybe ("Delete event #" ++ show evId) mSummary
+                  wRes <- atomicWriteBytes full outBs
+                  case wRes of
+                    Left err -> return (Left err)
+                    Right () -> do
+                      hid <- saveHistoryEntry scDir actor finalSum "events.json" mPrevBs (Just prevRev) newRev
+                      files <- listScenarioJsonFiles scDir
+                      let scRev = computeScenarioRevision [(r, rv) | (r, _, rv) <- files]
+                      valJ <- validateScenarioJson scDir
+                      return $ Right $ Aeson.object
+                        [ "ok"               .= True
+                        , "file"             .= ("events.json" :: String)
+                        , "deletedId"        .= evId
+                        , "removedHooks"     .= rmHooks
+                        , "prevRevision"     .= prevRev
+                        , "revision"         .= newRev
+                        , "scenarioRevision" .= scRev
+                        , "historyId"        .= hid
+                        , "validation"       .= valJ
+                        ]
+
+setEventHooks
+  :: FilePath
+  -> Aeson.Value    -- ^ object containing optional eventMap, eventMapDir, eventInspect, castleReturnEventId
+  -> Maybe String   -- ^ expectedRevision
+  -> String         -- ^ actor
+  -> Maybe String   -- ^ optional summary
+  -> IO (Either EditorError Aeson.Value)
+setEventHooks rawDir patchVal mExpectedRev actor mSummary = do
+  eDir <- validateScenarioDir rawDir
+  case eDir of
+    Left err -> return (Left err)
+    Right scDir -> case patchVal of
+      Aeson.Object pObj -> withScenarioLock scDir $ do
+        eEv <- readEventsObject scDir
+        case eEv of
+          Left err -> return (Left err)
+          Right (mPrevBs, prevRev, o) ->
+            case mExpectedRev of
+              Just expR | expR /= prevRev ->
+                return $ Left (ErrConflict "events.json" expR prevRev)
+              _ -> do
+                let upd k dst = case KM.lookup k pObj of
+                      Just Aeson.Null -> KM.delete k dst
+                      Just v          -> KM.insert k v dst
+                      Nothing         -> dst
+                    nextObj  = upd "eventMap" . upd "eventMapDir" . upd "eventInspect" . upd "castleReturnEventId" $ o
+                    outBs    = LBS.toStrict (encodePrettyJson (Aeson.Object nextObj))
+                    newRev   = computeRevision outBs
+                    full     = scDir ++ "/events.json"
+                    finalSum = fromMaybe "Update event hooks (eventMap / inspect)" mSummary
+                wRes <- atomicWriteBytes full outBs
+                case wRes of
+                  Left err -> return (Left err)
+                  Right () -> do
+                    hid <- saveHistoryEntry scDir actor finalSum "events.json" mPrevBs (if null prevRev then Nothing else Just prevRev) newRev
+                    files <- listScenarioJsonFiles scDir
+                    let scRev = computeScenarioRevision [(r, rv) | (r, _, rv) <- files]
+                    valJ <- validateScenarioJson scDir
+                    return $ Right $ Aeson.object
+                      [ "ok"               .= True
+                      , "file"             .= ("events.json" :: String)
+                      , "prevRevision"     .= prevRev
+                      , "revision"         .= newRev
+                      , "scenarioRevision" .= scRev
+                      , "historyId"        .= hid
+                      , "validation"       .= valJ
+                      ]
+      _ -> return $ Left (ErrInvalidInput "Hooks patch must be a JSON object.")
+
+-- | Live test sandbox for an AiTalk NPC profile using Engine.AiClient directly.
+testAiNpcProfile :: Aeson.Value -> String -> String -> IO (Either EditorError Aeson.Value)
+testAiNpcProfile profileVal playerText lang = case profileVal of
+  Aeson.Object po -> do
+    cfg <- loadAiConfig
+    key <- resolveApiKey cfg
+    if not (isAiEnabled cfg key)
+      then return $ Right $ Aeson.object
+        [ "aiEnabled" .= False
+        , "provider"  .= acProvider cfg
+        , "model"     .= acModel cfg
+        , "message"   .= ("AI プロバイダが未設定です。ai_config.json または環境変数（GEMINI_API_KEY 等）を設定してください。" :: String)
+        ]
+      else do
+        let pickLang k = case KM.lookup k po of
+              Just (Aeson.String t) -> T.unpack t
+              Just (Aeson.Object lo) ->
+                if map toUpper lang == "ENG"
+                  then fromMaybe (fromMaybe "" (lookupStrField "jp" lo)) (lookupStrField "en" lo)
+                  else fromMaybe (fromMaybe "" (lookupStrField "en" lo)) (lookupStrField "jp" lo)
+              _ -> ""
+            acts = case KM.lookup "actions" po of
+              Just (Aeson.Array arr) -> mapMaybe parseAct (toList arr)
+              _                      -> []
+            parseAct (Aeson.Object ao) = do
+              aid <- lookupStrField "id" ao
+              let desc = case KM.lookup "description" ao of
+                    Just (Aeson.String t) -> T.unpack t
+                    Just (Aeson.Object lo) ->
+                      if map toUpper lang == "ENG"
+                        then fromMaybe (fromMaybe "" (lookupStrField "jp" lo)) (lookupStrField "en" lo)
+                        else fromMaybe (fromMaybe "" (lookupStrField "en" lo)) (lookupStrField "jp" lo)
+                    _ -> ""
+              return (aid, desc)
+            parseAct _ = Nothing
+            req = AiNpcRequest
+              { airNpcId         = fromMaybe "test_npc" (lookupStrField "id" po)
+              , airNpcName       = let n = pickLang "name" in if null n then "NPC" else n
+              , airPersona       = pickLang "persona"
+              , airBackground    = pickLang "background"
+              , airForbidden     = pickLang "forbidden"
+              , airWorldFacts    = []
+              , airMemorySummary = ""
+              , airRecentTurns   = []
+              , airActions       = acts
+              , airLanguage      = if map toUpper lang == "ENG" then "ENG" else "JPN"
+              , airPlayerText    = playerText
+              , airPic           = Nothing
+              }
+        resp <- askAiNpc req
+        return $ Right $ Aeson.object
+          [ "aiEnabled"       .= True
+          , "provider"        .= acProvider cfg
+          , "model"           .= acModel cfg
+          , "reply"           .= aipReply resp
+          , "action"          .= aipAction resp
+          , "memoryNote"      .= aipMemoryNote resp
+          , "endConversation" .= aipEndConversation resp
+          , "fallback"        .= aipFallback resp
+          ]
+  _ -> return $ Left (ErrInvalidInput "profile must be a JSON object.")
 
 -- ==========================================================================
 -- Small JSON Field Extractors
