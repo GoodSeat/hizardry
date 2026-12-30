@@ -9,6 +9,7 @@ import Control.Monad (when)
 import qualified Data.Aeson as Aeson
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe)
+import Text.Read (readMaybe)
 import System.IO
   ( BufferMode (LineBuffering)
   , hFlush
@@ -283,6 +284,22 @@ handleEditorRpc req = do
           res <- testAiNpcProfile (jValueToAeson profJ) txt lang
           return $ either (errResponse reqId) (rpcOk reqId) res
         _ -> return $ rpcErr reqId (-32602) "Missing required parameters: profile, playerText" JNull
+
+    Just "editor/render_cui_preview" ->
+      case (jLookupStr "scenarioPath" params, jLookupStr "file" params) of
+        (Just scPath, Just relFile) -> do
+          let cx     = fromMaybe 0 (jLookupInt "x" params)
+              cy     = fromMaybe 0 (jLookupInt "y" params)
+              dirStr = fromMaybe "N" (jLookupStr "direction" params)
+              onL    = fromMaybe True (jLookupBool "onLight" params)
+              supL   = fromMaybe False (jLookupBool "superLight" params)
+              lang   = fromMaybe "JPN" (jLookupStr "language" params)
+              flagsM = case jLookup "activeFlags" params of
+                Just (JObj kvs) -> Map.fromList [(idx, val) | (k, v) <- kvs, Just idx <- [readMaybe k], Just val <- [jAsInt v]]
+                _               -> Map.empty
+          res <- renderMazeCuiPreview scPath relFile cx cy dirStr onL supL flagsM lang
+          return $ either (errResponse reqId) (rpcOk reqId) res
+        _ -> return $ rpcErr reqId (-32602) "Missing required parameters: scenarioPath and file" JNull
 
     Just "editor/pack" ->
       case (jLookupStr "scenarioPath" params, jLookupStr "outputPath" params) of

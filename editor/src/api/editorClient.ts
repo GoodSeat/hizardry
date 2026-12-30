@@ -229,6 +229,17 @@ export interface EditorBackend {
     playerText: string;
     language?: "JPN" | "ENG";
   }): Promise<AiNpcTestResult>;
+  renderCuiPreview(params: {
+    scenarioPath: string;
+    file: string;
+    x: number;
+    y: number;
+    direction: string;
+    onLight: boolean;
+    superLight: boolean;
+    activeFlags: Record<number, number>;
+    language?: "JPN" | "ENG";
+  }): Promise<{ ascii: string }>;
   watchScenario(
     scenarioPath: string,
     onChange: (ev: ScenarioChangedEvent) => void,
@@ -452,6 +463,23 @@ class WebEditorClient implements EditorBackend {
     language?: "JPN" | "ENG";
   }): Promise<AiNpcTestResult> {
     return this.rpc<AiNpcTestResult>("editor/test_ai_npc", {
+      language: "JPN",
+      ...params
+    });
+  }
+
+  renderCuiPreview(params: {
+    scenarioPath: string;
+    file: string;
+    x: number;
+    y: number;
+    direction: string;
+    onLight: boolean;
+    superLight: boolean;
+    activeFlags: Record<number, number>;
+    language?: "JPN" | "ENG";
+  }): Promise<{ ascii: string }> {
+    return this.rpc<{ ascii: string }>("editor/render_cui_preview", {
       language: "JPN",
       ...params
     });

@@ -32,15 +32,17 @@ dungeonView p w onLight superLight msg m = addSGR 'B' $ foldl1 mappend $
     front (d, s) = stn0 <> sw <> drk <> fw <> upn <> dwn
       where
         fw = case visiblityAt m p d s F of
-                 Wall -> frontWall d s
-                 Door -> frontDoor d s
-                 _    -> mempty
+                 Wall       -> frontWall d s
+                 Door       -> frontDoor d s
+                 SecretDoor -> if superLight then frontDoor d s else frontWall d s
+                 _          -> mempty
         sw = if s == 0 then mempty
              else let (side, s') = if s > 0 then (R, s - 1) else (L, s + 1) in
                  case visiblityAt m p d s' side of
-                     Wall -> sideWall d s
-                     Door -> sideDoor d s
-                     _    -> mempty
+                     Wall       -> sideWall d s
+                     Door       -> sideDoor d s
+                     SecretDoor -> if superLight then sideDoor d s else sideWall d s
+                     _          -> mempty
         nots = noticesInView m p d s
         upn = if Up   `elem` nots then upNotice   d s else mempty
         dwn = if Down `elem` nots then downNotice d s else mempty
@@ -48,7 +50,7 @@ dungeonView p w onLight superLight msg m = addSGR 'B' $ foldl1 mappend $
     dark' (d, s) = drk
       where
         nots = noticesInView m p d s
-        drk = if Dark `elem` nots then darkNotice' w msg d s else mempty
+        drk = if Dark `elem` nots && not superLight then darkNotice' w msg d s else mempty
 
 revC :: Int
 revC = 75 `div` 2 + 1

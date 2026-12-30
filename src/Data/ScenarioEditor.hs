@@ -28,6 +28,7 @@ module Data.ScenarioEditor
   , deleteEventDef
   , setEventHooks
   , testAiNpcProfile
+  , renderMazeCuiPreview
   , aesonToJValue
   , jValueToAeson
   ) where
@@ -86,11 +87,13 @@ import Data.Maze
   , Face(..)
   , Grid(..)
   , Notice(..)
+  , Position(..)
   , Size2D
   , faceOf
   , fromText
   )
 import Data.PlayEvent (AiNpcRequest(..), AiNpcResponse(..))
+import Data.World (InitWorld(..), Language(..), Place(..), World(..), WorldOption(..), defaultWorldOption, initWorld)
 import Data.ScenarioExporter (encodePrettyJson, mazeToAsciiLines)
 import Data.ScenarioLoader (LoadedScenario(..), MazeFloorSummary(..), loadScenarioFromPath)
 import Data.ScenarioPack (decodeBase64, defaultPackKey, normalizeRelPath, openDirectoryStore)
@@ -99,7 +102,9 @@ import Engine.GameAuto (Scenario(..))
 import qualified Engine.GameAuto as GA
 import Engine.InCastle (inCastle)
 import MCP.Json (JValue(..), encodeJson, parseJson)
+import MCP.Serialize (craphicToText)
 import UI.Bridge (resolveThemeTextureUrl)
+import UI.CuiRender.DungeonView (dungeonView)
 
 -- ==========================================================================
 -- Error Types
@@ -2062,6 +2067,105 @@ testAiNpcProfile profileVal playerText lang = case profileVal of
           , "fallback"        .= aipFallback resp
           ]
   _ -> return $ Left (ErrInvalidInput "profile must be a JSON object.")
+
+-- | Render an authentic 75x40 CUI ASCII dungeon preview using UI.CuiRender.DungeonView.
+renderMazeCuiPreview
+  :: FilePath
+  -> FilePath
+  -> Int               -- ^ camera x
+  -> Int               -- ^ camera y
+  -> String            -- ^ direction ("N" | "E" | "S" | "W")
+  -> Bool              -- ^ onLight (Milwa)
+  -> Bool              -- ^ superLight (Lomilwa)
+  -> Map.Map Int Int   -- ^ simulated activeFlags
+  -> String            -- ^ language ("JPN" | "ENG")
+  -> IO (Either EditorError Aeson.Value)
+renderMazeCuiPreview rawDir rawMazeFile camX camY dirStr onLight superLight activeFlags langStr = do
+  eDir <- validateScenarioDir rawDir
+  case eDir of
+    Left err -> return (Left err)
+    Right scDir -> case normalizeMazeRelPath rawMazeFile of
+      Left err -> return (Left err)
+      Right rel -> do
+        let full = scDir ++ "/" ++ rel
+        ex <- doesFileExist full
+        if not ex
+          then return $ Left (ErrNotFound ("Maze file not found: " ++ rel))
+          else do
+            eBs <- tryIOError (BS.readFile full)
+            case eBs of
+              Left e -> return $ Left (ErrIO (show e))
+              Right bs -> case (Aeson.eitherDecodeStrict bs :: Either String Aeson.Value) of
+                Left err -> return $ Left (ErrInvalidInput ("Invalid maze JSON: " ++ err))
+                Right (Aeson.Object o) -> do
+                  let inf      = fromMaybe False (lookupBoolField "infinite" o)
+                      floorZ   = fromMaybe 0 (lookupIntField "z" o)
+                      (ox, oy) = fromMaybe (0, 0) (lookupPairInt "origin" o)
+                      (w, h)   = fromMaybe (0, 0) (lookupPairInt "size" o)
+                      rawLines = fromMaybe [] (lookupStrList "lines" o)
+                      camDir   = fromMaybe N (parseDirStr dirStr)
+                  if inf || w <= 0 || h <= 0
+                    then return $ Right $ Aeson.object
+                      [ "ascii" .= ("(無限プロシージャル階層は CUI プレビュー未対応)" :: String) ]
+                    else do
+                      let baseMz = fromText rawLines (ox, oy) (w, h)
+                          fps = case KM.lookup "flagPatches" o of
+                            Just (Aeson.Array arr) -> toList arr
+                            _                      -> []
+                          applyFlagPatches mz = foldl applyOne mz fps
+                          applyOne mz (Aeson.Object fp) =
+                            case (lookupIntField "flagIndex" fp, lookupIntField "x" fp, lookupIntField "y" fp) of
+                              (Just fIdx, Just fx, Just fy) ->
+                                let minV = fromMaybe 1 (lookupIntField "minValue" fp)
+                                    curV = Map.findWithDefault 0 fIdx activeFlags
+                                in if curV < minV
+                                     then mz
+                                     else \c ->
+                                       let g0 = mz c
+                                       in if c /= (fx, fy)
+                                            then g0
+                                            else
+                                              let g1 = case KM.lookup "setFaces" fp of
+                                                    Just (Aeson.Object fo) ->
+                                                      foldl (\g (k, v) -> case (parseDirStr (Key.toString k), v) of
+                                                        (Just d, Aeson.String t) -> case parseFaceStr (T.unpack t) of
+                                                          Just f  -> setGridFace d f g
+                                                          Nothing -> g
+                                                        _ -> g) g0 (KM.toList fo)
+                                                    _ -> g0
+                                                  g2 = case lookupStrList "setNotices" fp of
+                                                    Just nsStr -> setGridNotices (mapMaybe parseNoticeStr nsStr) g1
+                                                    Nothing    -> g1
+                                              in g2
+                              _ -> mz
+                          applyOne mz _ = mz
+                          effMz = applyFlagPatches baseMz
+                          lang  = if map toUpper langStr == "ENG" then ENG else JPN
+                          pos    = Position camDir camX camY floorZ
+                          dummyInit = InitWorld
+                            { initGuideOn         = False
+                            , initStatusOn        = False
+                            , initWorldOption     = defaultWorldOption { language = lang }
+                            , initParty           = []
+                            , initPlace           = InMaze pos
+                            , initRoomBattled     = []
+                            , initPartyLight      = if onLight then 10 else 0
+                            , initPartyLight'     = if superLight then 10 else 0
+                            , initPartyParamDelta = []
+                            , initInTavernMember  = []
+                            , initInMazeMember    = []
+                            , initShopItems       = Map.empty
+                            , initAllCharacters   = Map.empty
+                            }
+                          dummyW = initWorld dummyInit 0 False
+                          crap   = dungeonView pos dummyW onLight superLight True effMz
+                          txt    = craphicToText (75, 40) crap
+                      return $ Right $ Aeson.object
+                        [ "ascii"      .= txt
+                        , "onLight"    .= onLight
+                        , "superLight" .= superLight
+                        ]
+                Right _ -> return $ Left (ErrInvalidInput "Maze file root must be a JSON object.")
 
 -- ==========================================================================
 -- Small JSON Field Extractors

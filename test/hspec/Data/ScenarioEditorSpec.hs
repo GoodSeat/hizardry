@@ -302,5 +302,30 @@ spec = describe "ScenarioEditor shared sync core & EditorBridge" $ do
       case eDel of
         Left err -> expectationFailure ("deleteEventDef failed: " ++ show err)
         Right r  -> lookupVal "removedHooks" r `shouldBe` Just (Aeson.toJSON (1 :: Int))
+
+  it "renders authentic CUI ASCII preview respecting light/lomilwa and secret doors" $
+    withTmpRoot $ do
+      eCreated <- createScenarioFromTemplate tmpRoot "test_cui" (Just "TestCui") Nothing (Just "scenarios/mini_crypt")
+      case eCreated of
+        Left err -> expectationFailure ("createScenarioFromTemplate failed: " ++ show err)
+        Right _  -> return ()
+
+      let scDir = tmpRoot ++ "/test_cui"
+      -- Add a secret door directly in front (North) of (0,0)
+      _ <- patchMazeFloor scDir "mazes/b1f.json" Nothing "ai" "Add secret door" $ Aeson.object
+        [ "setEdges" .= [Aeson.object ["x" .= (0 :: Int), "y" .= (0 :: Int), "dir" .= ("N" :: String), "face" .= ("SecretDoor" :: String)]] ]
+
+      eOff <- renderMazeCuiPreview scDir "mazes/b1f.json" 0 0 "N" False False Map.empty "JPN"
+      eMil <- renderMazeCuiPreview scDir "mazes/b1f.json" 0 0 "N" True  False Map.empty "JPN"
+      eLom <- renderMazeCuiPreview scDir "mazes/b1f.json" 0 0 "N" True  True  Map.empty "JPN"
+      case (eOff, eMil, eLom) of
+        (Right rOff, Right rMil, Right rLom) -> do
+          let aOff = maybe "" id (lookupStr "ascii" rOff)
+              aMil = maybe "" id (lookupStr "ascii" rMil)
+              aLom = maybe "" id (lookupStr "ascii" rLom)
+          length aOff `shouldSatisfy` (> 100)
+          -- With Lomilwa, secret door renders as Door (different from Wall in Milwa/Off!)
+          aLom `shouldNotBe` aMil
+        other -> expectationFailure ("renderMazeCuiPreview failed: " ++ show other)
   where
     isPrefixOfStr pre s = take (length pre) s == pre

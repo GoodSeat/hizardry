@@ -1449,6 +1449,7 @@ export default function App() {
           {centerView?.kind === "maze" && (
             <>
               <MazePreviewPane
+                scenarioPath={activeScenarioPath}
                 maze={maze}
                 camX={camX}
                 camY={camY}
