@@ -469,10 +469,15 @@ export const MazeFloorSettingsPanel: React.FC<MazeFloorSettingsPanelProps> = ({
           </div>
         </div>
 
-        {/* 4. Rooms (玄室グループ) */}
+        {/* 4. Rooms (玄室グループ - 任意) */}
         <div className="form-card">
           <div className="panel-header-row">
-            <div className="panel-title">玄室グループ (rooms: {rooms.length}件, 同じ部屋扱いになる座標群)</div>
+            <div>
+              <div className="panel-title">玄室グループ (rooms: {rooms.length}件・通常は設定不要)</div>
+              <div className="muted-note">
+                扉が1つだけの玄室では設定不要です（roomBattles だけで動作します）。複数の入口がある玄室で、片方から入って戦闘した際に部屋全体を戦闘済み扱いにしたい場合のみ指定してください。
+              </div>
+            </div>
             <div className="inline-field">
               <button
                 type="button"

@@ -15,6 +15,7 @@ import {
   type AddStatusErrorEntry
 } from "./DbSubEditors";
 import { FormulaInput } from "./FormulaInput";
+import { PictureAaViewer, PictureInspectModal } from "./PictureAaViewer";
 import { PicturePickerModal } from "./PicturePickerModal";
 
 export interface DbReferenceBundle {
@@ -402,6 +403,7 @@ export const DatabaseEditorPane: React.FC<DatabaseEditorPaneProps> = ({
             <div className="db-form">
               {category === "enemies" && (
                 <EnemyForm
+                  scenarioPath={scenarioPath}
                   draft={draft}
                   refs={refs}
                   picUrlById={picUrlById}
@@ -504,12 +506,15 @@ export const DatabaseEditorPane: React.FC<DatabaseEditorPaneProps> = ({
 /* ==================== Enemy Form ==================== */
 
 const EnemyForm: React.FC<{
+  scenarioPath: string;
   draft: Record<string, unknown>;
   refs: DbReferenceBundle;
   picUrlById: Map<number, string>;
   onChange: (fn: (c: Record<string, unknown>) => Record<string, unknown>) => void;
   onOpenPicker: (field: "pic" | "picUndetermined", def: "enemy" | "undetermined") => void;
-}> = ({ draft, refs, picUrlById, onChange, onOpenPicker }) => {
+}> = ({ scenarioPath, draft, refs, picUrlById, onChange, onOpenPicker }) => {
+  const [picViewMode, setPicViewMode] = useState<"both" | "image" | "aa">("both");
+  const [inspectPic, setInspectPic] = useState<{ id: number; url?: string; title: string } | null>(null);
   const actions = Array.isArray(draft.actions) ? (draft.actions as Record<string, unknown>[]) : [];
   const drops = Array.isArray(draft.dropItem) ? (draft.dropItem as Record<string, unknown>[]) : [];
   const attrs = Array.isArray(draft.attrLabels) ? (draft.attrLabels as string[]) : [];
@@ -600,11 +605,56 @@ const EnemyForm: React.FC<{
           </label>
         </div>
 
+        <div className="panel-header-row" style={{ marginTop: 10 }}>
+          <span className="muted-note">グラフィックプレビュー（クリックで拡大）</span>
+          <div className="seg-group">
+            <button
+              type="button"
+              className={`seg-btn ${picViewMode === "both" ? "active" : ""}`}
+              onClick={() => setPicViewMode("both")}
+            >
+              画像 + AA
+            </button>
+            <button
+              type="button"
+              className={`seg-btn ${picViewMode === "image" ? "active" : ""}`}
+              onClick={() => setPicViewMode("image")}
+            >
+              画像のみ
+            </button>
+            <button
+              type="button"
+              className={`seg-btn ${picViewMode === "aa" ? "active" : ""}`}
+              onClick={() => setPicViewMode("aa")}
+            >
+              AAのみ
+            </button>
+          </div>
+        </div>
+
         <div className="pic-pair-row">
           <div className="pic-picker-box">
-            <div className="pic-preview-lg">
-              {picUrlById.get(picId) ? <img src={picUrlById.get(picId)} alt="" /> : <span>#{picId}</span>}
-            </div>
+            {(picViewMode === "both" || picViewMode === "image") && (
+              <div
+                className="pic-preview-lg aa-clickable"
+                title="クリックして画像とAAを拡大確認"
+                onClick={() =>
+                  setInspectPic({ id: picId, url: picUrlById.get(picId), title: `確定グラフィック #${picId}` })
+                }
+              >
+                {picUrlById.get(picId) ? <img src={picUrlById.get(picId)} alt="" /> : <span>#{picId}</span>}
+              </div>
+            )}
+            {(picViewMode === "both" || picViewMode === "aa") && (
+              <PictureAaViewer
+                scenarioPath={scenarioPath}
+                pictureId={picId}
+                size="thumb"
+                onClick={() =>
+                  setInspectPic({ id: picId, url: picUrlById.get(picId), title: `確定グラフィック #${picId}` })
+                }
+              />
+            )}
             <div className="pic-picker-meta">
               <span>確定画像 PictureID</span>
               <div className="inline-field">
@@ -623,9 +673,35 @@ const EnemyForm: React.FC<{
           </div>
 
           <div className="pic-picker-box">
-            <div className="pic-preview-lg">
-              {picUrlById.get(unidId) ? <img src={picUrlById.get(unidId)} alt="" /> : <span>#{unidId}</span>}
-            </div>
+            {(picViewMode === "both" || picViewMode === "image") && (
+              <div
+                className="pic-preview-lg aa-clickable"
+                title="クリックして画像とAAを拡大確認"
+                onClick={() =>
+                  setInspectPic({
+                    id: unidId,
+                    url: picUrlById.get(unidId),
+                    title: `不確定シルエット #${unidId}`
+                  })
+                }
+              >
+                {picUrlById.get(unidId) ? <img src={picUrlById.get(unidId)} alt="" /> : <span>#{unidId}</span>}
+              </div>
+            )}
+            {(picViewMode === "both" || picViewMode === "aa") && (
+              <PictureAaViewer
+                scenarioPath={scenarioPath}
+                pictureId={unidId}
+                size="thumb"
+                onClick={() =>
+                  setInspectPic({
+                    id: unidId,
+                    url: picUrlById.get(unidId),
+                    title: `不確定シルエット #${unidId}`
+                  })
+                }
+              />
+            )}
             <div className="pic-picker-meta">
               <span>不確定シルエット ID</span>
               <div className="inline-field">
@@ -647,6 +723,15 @@ const EnemyForm: React.FC<{
             </div>
           </div>
         </div>
+        {inspectPic && (
+          <PictureInspectModal
+            scenarioPath={scenarioPath}
+            pictureId={inspectPic.id}
+            imageUrl={inspectPic.url}
+            title={inspectPic.title}
+            onClose={() => setInspectPic(null)}
+          />
+        )}
       </div>
 
       <div className="form-card">

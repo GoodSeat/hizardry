@@ -1,8 +1,9 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { editorClient } from "../api/editorClient";
 import type { MazeHeaderInfo, ScenarioAssetsCatalog } from "../types";
 import type { DbReferenceBundle } from "./DatabaseEditorPane";
 import { AssetsManifestEditor, AudioManifestEditor } from "./ManifestEditors";
+import { clearPictureAaCache, PictureAaViewer, PictureInspectModal } from "./PictureAaViewer";
 
 interface AssetManagerPaneProps {
   scenarioPath: string;
@@ -43,10 +44,19 @@ export const AssetManagerPane: React.FC<AssetManagerPaneProps> = ({
   const [tab, setTab] = useState<"pictures" | "textures" | "audio" | "assets_json" | "audio_json">("pictures");
   const [picFilter, setPicFilter] = useState<"all" | "scenario" | "enemy" | "undetermined" | "general">("all");
   const [picQuery, setPicQuery] = useState("");
+  const [picPage, setPicPage] = useState(1);
+  const [picDisplayMode, setPicDisplayMode] = useState<"image" | "aa">("image");
+  const [inspectPic, setInspectPic] = useState<{ id: number; url?: string | null; title?: string } | null>(null);
   const [picSlotId, setPicSlotId] = useState("1900");
   const [themeName, setThemeName] = useState("default");
   const [newTheme, setNewTheme] = useState("");
   const [busy, setBusy] = useState(false);
+
+  const PAGE_SIZE = 100;
+
+  useEffect(() => {
+    setPicPage(1);
+  }, [picFilter, picQuery, scenarioPath]);
 
   const picFileRef = useRef<HTMLInputElement | null>(null);
   const audioFileRef = useRef<HTMLInputElement | null>(null);
@@ -85,6 +95,7 @@ export const AssetManagerPane: React.FC<AssetManagerPaneProps> = ({
         fileName: `${slot}${ext}`,
         dataBase64
       });
+      clearPictureAaCache(scenarioPath);
       await onRefresh();
       onNotify("info", `画像を登録しました: ${r.relPath}`);
     } catch (err) {
@@ -202,10 +213,26 @@ export const AssetManagerPane: React.FC<AssetManagerPaneProps> = ({
               value={picQuery}
               onChange={(e) => setPicQuery(e.target.value)}
             />
+            <div className="seg-group">
+              <button
+                type="button"
+                className={`seg-btn ${picDisplayMode === "image" ? "active" : ""}`}
+                onClick={() => setPicDisplayMode("image")}
+              >
+                画像表示
+              </button>
+              <button
+                type="button"
+                className={`seg-btn ${picDisplayMode === "aa" ? "active" : ""}`}
+                onClick={() => setPicDisplayMode("aa")}
+              >
+                AA表示
+              </button>
+            </div>
           </div>
 
           <div className="picker-upload-bar">
-            <span>シナリオ独自画像 / AA を登録 (`pictures/&lt;ID&gt;.png` 等):</span>
+            <span>シナリオ独自画像 / AA を登録 (`pictures/&lt;ID&gt;.png` / `.txt`):</span>
             <input
               type="text"
               className="text-input"
@@ -214,6 +241,22 @@ export const AssetManagerPane: React.FC<AssetManagerPaneProps> = ({
               onChange={(e) => setPicSlotId(e.target.value)}
               placeholder="例: 1332"
             />
+            <button
+              type="button"
+              className="mini-btn"
+              title="入力したIDの画像とCUI AA（組み込み含む）を確認"
+              onClick={() => {
+                const n = Number(picSlotId.trim());
+                if (!Number.isInteger(n)) {
+                  onNotify("warn", "AA確認には数値の PictureID を入力してください");
+                  return;
+                }
+                const hit = (assets?.pictures || []).find((p) => p.numericId === n);
+                setInspectPic({ id: n, url: hit?.effectiveUrl ?? null, title: `PictureID #${n}` });
+              }}
+            >
+              🔍 IDのAA確認
+            </button>
             <input
               ref={picFileRef}
               type="file"
@@ -235,27 +278,87 @@ export const AssetManagerPane: React.FC<AssetManagerPaneProps> = ({
             </button>
           </div>
 
-          <div className="asset-pic-grid">
-            {filteredPics.slice(0, 200).map((p) => (
-              <div key={p.slot} className="pic-tile static-tile">
-                <div className="pic-thumb-box">
-                  {p.effectiveUrl ? (
-                    <img src={p.effectiveUrl} alt={p.slot} loading="lazy" />
-                  ) : (
-                    <span className="muted-note">AA (.txt)</span>
-                  )}
-                </div>
-                <div className="pic-tile-foot">
-                  <span className="mono-text">#{p.slot}</span>
-                  {p.scenarioImage && <span className="mini-tag tag-custom">独自</span>}
-                  {!p.scenarioImage && p.rtpImage && <span className="mini-tag">RTP</span>}
-                  {p.hasScenarioAA && <span className="mini-tag tag-aa">AA</span>}
-                </div>
+          {(() => {
+            const totalPages = Math.max(1, Math.ceil(filteredPics.length / PAGE_SIZE));
+            const curPage = Math.min(picPage, totalPages);
+            const startIdx = (curPage - 1) * PAGE_SIZE;
+            const pageItems = filteredPics.slice(startIdx, startIdx + PAGE_SIZE);
+            const pager = (
+              <div className="asset-pager">
+                <button
+                  type="button"
+                  className="mini-btn"
+                  disabled={curPage <= 1}
+                  onClick={() => setPicPage((p) => Math.max(1, p - 1))}
+                >
+                  ◀ 前のページ
+                </button>
+                <span className="muted-note">
+                  ページ <strong>{curPage}</strong> / {totalPages}（全 {filteredPics.length} 件中{" "}
+                  {filteredPics.length === 0 ? 0 : startIdx + 1}〜{startIdx + pageItems.length} 件表示・クリックで画像/AA拡大）
+                </span>
+                <button
+                  type="button"
+                  className="mini-btn"
+                  disabled={curPage >= totalPages}
+                  onClick={() => setPicPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  次のページ ▶
+                </button>
               </div>
-            ))}
-          </div>
-          {filteredPics.length > 200 && (
-            <div className="muted-note">全 {filteredPics.length} 件中 200 件を表示しています（検索で絞り込めます）。</div>
+            );
+            return (
+              <>
+                {pager}
+                <div className="asset-pic-grid">
+                  {pageItems.map((p) => (
+                    <div
+                      key={p.slot}
+                      className="pic-tile static-tile aa-clickable"
+                      title="クリックして画像とAAを並べて確認"
+                      onClick={() => {
+                        if (p.numericId !== null) {
+                          setInspectPic({
+                            id: p.numericId,
+                            url: p.effectiveUrl,
+                            title: `PictureID #${p.slot}`
+                          });
+                        }
+                      }}
+                    >
+                      <div className="pic-thumb-box">
+                        {picDisplayMode === "aa" && p.numericId !== null ? (
+                          <PictureAaViewer scenarioPath={scenarioPath} pictureId={p.numericId} size="thumb" />
+                        ) : p.effectiveUrl ? (
+                          <img src={p.effectiveUrl} alt={p.slot} loading="lazy" />
+                        ) : p.numericId !== null ? (
+                          <PictureAaViewer scenarioPath={scenarioPath} pictureId={p.numericId} size="thumb" />
+                        ) : (
+                          <span className="muted-note">AA (.txt)</span>
+                        )}
+                      </div>
+                      <div className="pic-tile-foot">
+                        <span className="mono-text">#{p.slot}</span>
+                        {p.scenarioImage && <span className="mini-tag tag-custom">独自</span>}
+                        {!p.scenarioImage && p.rtpImage && <span className="mini-tag">RTP</span>}
+                        {p.hasScenarioAA && <span className="mini-tag tag-aa">独自AA</span>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {totalPages > 1 && pager}
+              </>
+            );
+          })()}
+
+          {inspectPic && (
+            <PictureInspectModal
+              scenarioPath={scenarioPath}
+              pictureId={inspectPic.id}
+              imageUrl={inspectPic.url}
+              title={inspectPic.title}
+              onClose={() => setInspectPic(null)}
+            />
           )}
         </div>
       )}

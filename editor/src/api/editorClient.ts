@@ -243,6 +243,10 @@ export interface EditorBackend {
     activeFlags: Record<number, number>;
     language?: "JPN" | "ENG";
   }): Promise<{ ascii: string }>;
+  getPictureAa(
+    scenarioPath: string,
+    pictureId: number
+  ): Promise<{ id: number; source: "scenario" | "builtin" | "none"; ascii: string }>;
   getAiStatus(): Promise<AiAssistantStatus>;
   aiChat(params: {
     scenarioPath: string;
@@ -503,6 +507,16 @@ class WebEditorClient implements EditorBackend {
       language: "JPN",
       ...params
     });
+  }
+
+  getPictureAa(
+    scenarioPath: string,
+    pictureId: number
+  ): Promise<{ id: number; source: "scenario" | "builtin" | "none"; ascii: string }> {
+    return this.rpc<{ id: number; source: "scenario" | "builtin" | "none"; ascii: string }>(
+      "editor/get_picture_aa",
+      { scenarioPath, pictureId }
+    );
   }
 
   getAiStatus(): Promise<AiAssistantStatus> {

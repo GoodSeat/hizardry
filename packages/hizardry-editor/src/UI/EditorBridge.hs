@@ -233,6 +233,13 @@ handleEditorRpc req = do
           res <- listScenarioAssets scPath
           return $ either (errResponse reqId) (rpcOk reqId) res
 
+    Just "editor/get_picture_aa" ->
+      case (jLookupStr "scenarioPath" params, jLookupInt "pictureId" params) of
+        (Just scPath, Just pid) -> do
+          res <- getPictureAaPreview scPath pid
+          return $ either (errResponse reqId) (rpcOk reqId) res
+        _ -> return $ rpcErr reqId (-32602) "Missing required parameters: scenarioPath, pictureId" JNull
+
     Just "editor/upload_asset" ->
       case (jLookupStr "scenarioPath" params, jLookupStr "kind" params, jLookupStr "fileName" params, jLookupStr "dataBase64" params) of
         (Just scPath, Just kind, Just fileName, Just b64) -> do

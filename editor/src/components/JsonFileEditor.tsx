@@ -7,6 +7,7 @@ interface JsonFileEditorProps {
   saving: boolean;
   onDirtyChange: (dirty: boolean) => void;
   onSave: (parsed: unknown, summary: string) => Promise<void>;
+  onBackToForm?: () => void;
 }
 
 export const JsonFileEditor: React.FC<JsonFileEditorProps> = ({
@@ -15,7 +16,8 @@ export const JsonFileEditor: React.FC<JsonFileEditorProps> = ({
   rawText,
   saving,
   onDirtyChange,
-  onSave
+  onSave,
+  onBackToForm
 }) => {
   const [text, setText] = useState(rawText);
   const [parseErr, setParseErr] = useState<string | null>(null);
@@ -67,6 +69,21 @@ export const JsonFileEditor: React.FC<JsonFileEditorProps> = ({
     <div className="json-editor-wrap">
       <div className="json-toolbar">
         <div className="json-meta">
+          {onBackToForm && (
+            <button
+              type="button"
+              className="mini-btn"
+              onClick={() => {
+                if (dirty && !window.confirm("未保存の JSON 変更を破棄してフォーム編集に戻りますか？")) {
+                  return;
+                }
+                onDirtyChange(false);
+                onBackToForm();
+              }}
+            >
+              ← フォーム編集に戻る
+            </button>
+          )}
           <strong>{file}</strong>
           <span className="rev-pill" title="ファイルリビジョン (ETag)">
             rev: {revision.slice(0, 10)}

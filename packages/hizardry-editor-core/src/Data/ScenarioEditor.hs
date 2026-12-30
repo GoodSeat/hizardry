@@ -30,6 +30,7 @@ module Data.ScenarioEditor
   , setEventHooks
   , testAiNpcProfile
   , renderMazeCuiPreview
+  , getPictureAaPreview
   , aesonToJValue
   , jValueToAeson
   ) where
@@ -73,6 +74,7 @@ import System.IO.Error (tryIOError)
 import System.Random (StdGen, mkStdGen, randomIO)
 import Text.Read (readMaybe)
 
+import qualified BuiltinPictures
 import Data.Formula (evalFormula, formulaBounds, formulaHasDice, formulaVars, parseStrict)
 import Data.Manifest
   ( AssetManifest(..)
@@ -94,6 +96,7 @@ import Data.Maze
   , fromText
   )
 import Data.PlayEvent (AiNpcRequest(..), AiNpcResponse(..))
+import Data.Primitive (PictureID(..), PictureInf(..))
 import Data.World (InitWorld(..), Language(..), Place(..), World(..), WorldOption(..), defaultWorldOption, initWorld)
 import Data.ScenarioExporter (encodePrettyJson, mazeToAsciiLines)
 import Data.ScenarioLoader (LoadedScenario(..), MazeFloorSummary(..), loadScenarioFromPath)
@@ -2195,6 +2198,40 @@ renderMazeCuiPreview rawDir rawMazeFile camX camY dirStr onLight superLight acti
                         , "superLight" .= superLight
                         ]
                 Right _ -> return $ Left (ErrInvalidInput "Maze file root must be a JSON object.")
+
+-- | Render authentic CUI ASCII art (75x40) for a given PictureID.
+--   Prefers scenario-local @pictures/<id>.txt@ and falls back to engine built-in AA.
+getPictureAaPreview :: FilePath -> Int -> IO (Either EditorError Aeson.Value)
+getPictureAaPreview rawDir pid = do
+  eDir <- validateScenarioDir rawDir
+  case eDir of
+    Left err -> return (Left err)
+    Right scDir -> do
+      let customPath = scDir ++ "/pictures/" ++ show pid ++ ".txt"
+      ex <- doesFileExist customPath
+      if ex
+        then do
+          eBs <- tryIOError (BS.readFile customPath)
+          case eBs of
+            Left e -> return (Left (ErrIO (show e)))
+            Right bs ->
+              let txt = case TE.decodeUtf8' bs of
+                    Right t -> T.unpack t
+                    Left _  -> ""
+              in return $ Right $ Aeson.object
+                   [ "id"     .= pid
+                   , "source" .= ("scenario" :: String)
+                   , "ascii"  .= txt
+                   ]
+        else do
+          let crap  = BuiltinPictures.pic (Single (PictureID pid))
+              txt   = craphicToText (75, 40) crap
+              blank = all (\c -> c == ' ' || c == '\n' || c == '\r') txt
+          return $ Right $ Aeson.object
+            [ "id"     .= pid
+            , "source" .= ((if blank then "none" else "builtin") :: String)
+            , "ascii"  .= (if blank then "" else txt)
+            ]
 
 -- ==========================================================================
 -- Small JSON Field Extractors

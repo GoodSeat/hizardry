@@ -1346,7 +1346,7 @@ export const ScenarioMetaEditor: React.FC<ScenarioMetaEditorProps> = ({
 
             <div className="form-card">
               <div className="panel-header-row">
-                <div className="panel-title">ボルタック商店 初期在庫 (shopItems)</div>
+                <div className="panel-title">商店 初期在庫 (shopItems)</div>
                 <div className="inline-field">
                   <select
                     className="select-input"

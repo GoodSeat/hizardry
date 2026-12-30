@@ -96,7 +96,7 @@ export default function App() {
 
   // Active maze state
   const [maze, setMaze] = useState<EditableMaze | null>(null);
-  const [mazeTool, setMazeTool] = useState<MazeTool>("wall");
+  const [mazeTool, setMazeTool] = useState<MazeTool>("select");
   const [zoom, setZoom] = useState<number>(1.0);
   const [overlays, setOverlays] = useState<OverlayFlags>({
     rooms: true,
@@ -1635,6 +1635,37 @@ export default function App() {
               saving={busy}
               onDirtyChange={setJsonDirty}
               onSave={(parsed, summary) => handleSaveJson(parsed, summary, false)}
+              onBackToForm={
+                jsonDoc.file.startsWith("mazes/") ||
+                jsonDoc.file === "scenario.json" ||
+                jsonDoc.file === "events.json" ||
+                jsonDoc.file === "assets.json" ||
+                jsonDoc.file === "audio.json" ||
+                DB_NAV_ITEMS.some((d) => d.file === jsonDoc.file)
+                  ? async () => {
+                      const f = jsonDoc.file;
+                      if (f.startsWith("mazes/")) {
+                        setCenterView({ kind: "maze", file: f });
+                        await loadMazeFile(activeScenarioPath, f, false);
+                      } else if (f === "scenario.json") {
+                        setCenterView({ kind: "meta", file: "scenario.json" });
+                        await loadMetaFile(activeScenarioPath);
+                      } else if (f === "events.json") {
+                        setCenterView({ kind: "events", file: "events.json", focusEventId: null });
+                        await refreshEventsData(activeScenarioPath);
+                      } else if (f === "assets.json" || f === "audio.json") {
+                        setCenterView({ kind: "assets" });
+                        await refreshAssets(activeScenarioPath);
+                      } else {
+                        const dbItem = DB_NAV_ITEMS.find((d) => d.file === f);
+                        if (dbItem) {
+                          setCenterView({ kind: "db", category: dbItem.category, file: dbItem.file });
+                          await refreshDbCategory(activeScenarioPath, dbItem.category);
+                        }
+                      }
+                    }
+                  : undefined
+              }
             />
           ) : (
             <div className="empty-center">左のメニューからシナリオまたはファイルを選択してください。</div>
