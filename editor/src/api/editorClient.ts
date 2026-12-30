@@ -1,0 +1,294 @@
+import type {
+  ConflictErrorData,
+  EditableMaze,
+  EditableScenarioInfo,
+  HistoryEntry,
+  MazePatchPayload,
+  ScenarioChangedEvent,
+  ScenarioOverview,
+  ValidationResult
+} from "../types";
+
+export class EditorRpcError extends Error {
+  code: number;
+  data?: unknown;
+
+  constructor(code: number, message: string, data?: unknown) {
+    super(message);
+    this.name = "EditorRpcError";
+    this.code = code;
+    this.data = data;
+  }
+
+  isConflict(): boolean {
+    return this.code === -32009;
+  }
+
+  asConflict(): ConflictErrorData | null {
+    if (!this.isConflict() || !this.data || typeof this.data !== "object") return null;
+    return this.data as ConflictErrorData;
+  }
+}
+
+export interface JsonFileReadResult {
+  file: string;
+  revision: string;
+  content: unknown;
+  rawText: string;
+}
+
+export interface JsonFileWriteResult {
+  ok: boolean;
+  file: string;
+  prevRevision: string | null;
+  revision: string;
+  scenarioRevision: string;
+  historyId: string;
+  validation: ValidationResult;
+}
+
+export interface MazePatchResult {
+  ok: boolean;
+  file: string;
+  prevRevision: string;
+  revision: string;
+  scenarioRevision: string;
+  historyId: string;
+  maze: EditableMaze;
+  validation: ValidationResult;
+}
+
+export interface RollbackResult {
+  ok: boolean;
+  rolledBackId: string;
+  file: string;
+  deleted?: boolean;
+  revision?: string;
+  scenarioRevision: string;
+  historyId: string;
+  validation: ValidationResult;
+}
+
+/**
+ * Transport-agnostic backend interface so the same React Studio UI works over
+ * web/server.js (HTTP + WS) today and Tauri IPC + native file watcher later.
+ */
+export interface EditorBackend {
+  listScenarios(): Promise<EditableScenarioInfo[]>;
+  createScenario(params: {
+    slug: string;
+    id?: string;
+    title?: string;
+    templatePath?: string;
+  }): Promise<ScenarioOverview>;
+  getOverview(scenarioPath: string): Promise<ScenarioOverview>;
+  readJson(scenarioPath: string, file: string): Promise<JsonFileReadResult>;
+  writeJson(params: {
+    scenarioPath: string;
+    file: string;
+    content: unknown;
+    expectedRevision?: string;
+    actor?: string;
+    summary?: string;
+  }): Promise<JsonFileWriteResult>;
+  getMaze(scenarioPath: string, file: string): Promise<EditableMaze>;
+  patchMaze(params: {
+    scenarioPath: string;
+    file: string;
+    patch: MazePatchPayload;
+    expectedRevision?: string;
+    actor?: string;
+    summary?: string;
+  }): Promise<MazePatchResult>;
+  createMaze(params: {
+    scenarioPath: string;
+    file: string;
+    z: number;
+    nameEn?: string;
+    nameJp?: string;
+    width?: number;
+    height?: number;
+    theme?: string;
+  }): Promise<JsonFileWriteResult>;
+  getHistory(scenarioPath: string, limit?: number): Promise<{ total: number; entries: HistoryEntry[] }>;
+  rollback(scenarioPath: string, historyId: string, actor?: string): Promise<RollbackResult>;
+  validate(scenarioPath: string): Promise<ValidationResult>;
+  pack(scenarioPath: string, outputPath: string, key?: string): Promise<{ ok: boolean; packedFiles: number; outputPath: string }>;
+  watchScenario(
+    scenarioPath: string,
+    onChange: (ev: ScenarioChangedEvent) => void,
+    onStatus?: (connected: boolean) => void
+  ): () => void;
+}
+
+class WebEditorClient implements EditorBackend {
+  private reqId = 1;
+
+  private async rpc<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+    const id = this.reqId++;
+    const res = await fetch("/api/editor/rpc", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id, method, params })
+    });
+    const body = await res.json();
+    if (body.error) {
+      throw new EditorRpcError(
+        body.error.code ?? -32000,
+        body.error.message || "Editor RPC error",
+        body.error.data
+      );
+    }
+    return body.result as T;
+  }
+
+  async listScenarios(): Promise<EditableScenarioInfo[]> {
+    const r = await this.rpc<{ scenarios: EditableScenarioInfo[] }>("editor/list_scenarios");
+    return r.scenarios || [];
+  }
+
+  createScenario(params: {
+    slug: string;
+    id?: string;
+    title?: string;
+    templatePath?: string;
+  }): Promise<ScenarioOverview> {
+    return this.rpc<ScenarioOverview>("editor/create_scenario", params);
+  }
+
+  getOverview(scenarioPath: string): Promise<ScenarioOverview> {
+    return this.rpc<ScenarioOverview>("editor/overview", { scenarioPath });
+  }
+
+  readJson(scenarioPath: string, file: string): Promise<JsonFileReadResult> {
+    return this.rpc<JsonFileReadResult>("editor/read_json", { scenarioPath, file });
+  }
+
+  writeJson(params: {
+    scenarioPath: string;
+    file: string;
+    content: unknown;
+    expectedRevision?: string;
+    actor?: string;
+    summary?: string;
+  }): Promise<JsonFileWriteResult> {
+    return this.rpc<JsonFileWriteResult>("editor/write_json", {
+      actor: "human",
+      ...params
+    });
+  }
+
+  getMaze(scenarioPath: string, file: string): Promise<EditableMaze> {
+    return this.rpc<EditableMaze>("editor/get_maze", { scenarioPath, file });
+  }
+
+  patchMaze(params: {
+    scenarioPath: string;
+    file: string;
+    patch: MazePatchPayload;
+    expectedRevision?: string;
+    actor?: string;
+    summary?: string;
+  }): Promise<MazePatchResult> {
+    return this.rpc<MazePatchResult>("editor/patch_maze", {
+      actor: "human",
+      ...params
+    });
+  }
+
+  createMaze(params: {
+    scenarioPath: string;
+    file: string;
+    z: number;
+    nameEn?: string;
+    nameJp?: string;
+    width?: number;
+    height?: number;
+    theme?: string;
+  }): Promise<JsonFileWriteResult> {
+    return this.rpc<JsonFileWriteResult>("editor/create_maze", {
+      actor: "human",
+      ...params
+    });
+  }
+
+  getHistory(scenarioPath: string, limit = 30): Promise<{ total: number; entries: HistoryEntry[] }> {
+    return this.rpc<{ total: number; entries: HistoryEntry[] }>("editor/history", { scenarioPath, limit });
+  }
+
+  rollback(scenarioPath: string, historyId: string, actor = "human"): Promise<RollbackResult> {
+    return this.rpc<RollbackResult>("editor/rollback", { scenarioPath, historyId, actor });
+  }
+
+  validate(scenarioPath: string): Promise<ValidationResult> {
+    return this.rpc<ValidationResult>("editor/validate", { scenarioPath });
+  }
+
+  pack(scenarioPath: string, outputPath: string, key?: string): Promise<{ ok: boolean; packedFiles: number; outputPath: string }> {
+    const params: Record<string, unknown> = { scenarioPath, outputPath };
+    if (key) params.key = key;
+    return this.rpc("editor/pack", params);
+  }
+
+  watchScenario(
+    scenarioPath: string,
+    onChange: (ev: ScenarioChangedEvent) => void,
+    onStatus?: (connected: boolean) => void
+  ): () => void {
+    let closed = false;
+    let ws: WebSocket | null = null;
+    let retryTimer: number | null = null;
+
+    const connect = () => {
+      if (closed) return;
+      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      ws = new WebSocket(`${proto}//${window.location.host}/ws/editor`);
+
+      ws.onopen = () => {
+        onStatus?.(true);
+        ws?.send(JSON.stringify({ type: "watch", scenarioPath }));
+      };
+
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(String(ev.data));
+          if (msg && msg.type === "scenario_changed") {
+            onChange(msg as ScenarioChangedEvent);
+          }
+        } catch {
+          // ignore non-JSON frames
+        }
+      };
+
+      ws.onclose = () => {
+        onStatus?.(false);
+        if (!closed) {
+          retryTimer = window.setTimeout(connect, 1500);
+        }
+      };
+
+      ws.onerror = () => {
+        try {
+          ws?.close();
+        } catch {
+          // ignore
+        }
+      };
+    };
+
+    connect();
+
+    return () => {
+      closed = true;
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+      try {
+        ws?.close();
+      } catch {
+        // ignore
+      }
+      onStatus?.(false);
+    };
+  }
+}
+
+export const editorClient: EditorBackend = new WebEditorClient();

@@ -368,9 +368,12 @@
         const resp = await fetch("/api/scenarios");
         const data = await resp.json();
         state.scenarios = data.scenarios || [];
-        const initial = data.defaultScenario !== null && data.defaultScenario !== undefined
-          ? data.defaultScenario
-          : (state.scenarios.find((s) => s.uiModes && s.uiModes.includes("gui2d"))?.path ?? null);
+        const urlScenario = new URLSearchParams(location.search).get("scenario");
+        const initial = urlScenario
+          ? urlScenario
+          : (data.defaultScenario !== null && data.defaultScenario !== undefined
+            ? data.defaultScenario
+            : (state.scenarios.find((s) => s.uiModes && s.uiModes.includes("gui2d"))?.path ?? null));
         openTitleForScenario(initial);
       } catch {
         openTitleForScenario(null);

@@ -5,6 +5,7 @@ import Test.Hspec
 import qualified Spec
 import qualified Data.FormulaSpec
 import qualified Data.SaveDataSpec
+import qualified Data.ScenarioEditorSpec
 import qualified Data.ScenarioLoaderSpec
 import qualified Engine.AiNpcSpec
 import qualified Engine.CharacterActionSpec
@@ -21,6 +22,7 @@ main = hspec $ do
     Spec.spec
     Data.FormulaSpec.spec
     Data.SaveDataSpec.spec
+    Data.ScenarioEditorSpec.spec
     Data.ScenarioLoaderSpec.spec
     Engine.AiNpcSpec.spec
     Engine.CharacterActionSpec.spec

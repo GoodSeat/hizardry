@@ -70,6 +70,73 @@ toolDefinitions = JArr
       , prop "key"        "string" "Optional custom encryption key (defaults to engine standard pack key)."
       ]
       ["sourceDir", "outputPath"]
+  , toolDef HintDiskWrite "create_scenario"
+      "Create a new editable plain scenario directory by copying a template (default: scenarios/mini_crypt). Uses the shared ScenarioEditor store so GUI editors see it immediately."
+      [ prop "slug"         "string" "New directory slug under scenarios/ (ASCII alphanumeric, '_' or '-')."
+      , prop "id"           "string" "Optional scenario ID written to scenario.json (defaults to slug)."
+      , prop "title"        "string" "Optional display title for enteringMazeMessage."
+      , prop "templatePath" "string" "Optional template scenario directory (defaults to 'scenarios/mini_crypt')."
+      ]
+      ["slug"]
+  , toolDef HintReadOnly "get_scenario_overview"
+      "Inspect an editable scenario directory: file list with per-file revision hashes (ETags), maze floor list, live validation warnings, and recent human/AI edit history."
+      [ prop "scenarioPath" "string" "Scenario directory path (e.g. 'scenarios/my_dungeon')."
+      ]
+      ["scenarioPath"]
+  , toolDef HintReadOnly "read_scenario_json"
+      "Read a JSON file inside an editable scenario directory alongside its current revision hash (ETag) for optimistic concurrency control."
+      [ prop "scenarioPath" "string" "Scenario directory path (e.g. 'scenarios/my_dungeon')."
+      , prop "file"         "string" "Relative JSON path inside scenario (e.g. 'enemies.json', 'events.json', 'mazes/b1f.json')."
+      ]
+      ["scenarioPath", "file"]
+  , toolDef HintDiskWrite "write_scenario_json"
+      "Atomically write a JSON file in an editable scenario directory with locking, optional expectedRevision conflict check, undoable history snapshot (actor='ai'), and instant validation."
+      [ prop "scenarioPath"     "string" "Scenario directory path."
+      , prop "file"             "string" "Relative JSON path inside scenario (e.g. 'enemies.json')."
+      , "content" .= JObj ["description" .= JStr "Full JSON value to write."]
+      , prop "expectedRevision" "string" "Optional ETag revision from read_scenario_json to prevent overwriting concurrent human edits."
+      , prop "summary"          "string" "Short human-readable summary recorded in edit history."
+      ]
+      ["scenarioPath", "file", "content"]
+  , toolDef HintReadOnly "get_maze_editable"
+      "Read a maze floor JSON in structured editable form: decoded cells (n/e/s/w faces + notices), ASCII lines, flagPatches, roomBattles, rooms, encounters, event pins on this floor, validation summary, and revision ETag."
+      [ prop "scenarioPath" "string" "Scenario directory path."
+      , prop "file"         "string" "Maze file name or relative path (e.g. 'b1f.json' or 'mazes/b1f.json')."
+      ]
+      ["scenarioPath", "file"]
+  , toolDef HintDiskWrite "patch_maze_floor"
+      "Atomically patch a maze floor using structured operations (setEdges, setNotices, setCells, resize, flagPatches, roomBattles, rooms, encounters, name, theme, lines) with locking, ETag conflict check, undoable history (actor='ai'), and live validation."
+      [ prop "scenarioPath"     "string" "Scenario directory path."
+      , prop "file"             "string" "Maze file name or relative path (e.g. 'mazes/b1f.json')."
+      , "patch" .= JObj ["type" .= JStr "object", "description" .= JStr "Patch object: optional name, theme, z, resize:{origin,size}, setEdges:[{x,y,dir,face,oneWay?}], setNotices:[{x,y,notices}], setCells:[...], flagPatches, roomBattles, rooms, encounters, lines."]
+      , prop "expectedRevision" "string" "Optional ETag revision from get_maze_editable to prevent overwriting concurrent human edits."
+      , prop "summary"          "string" "Short human-readable summary recorded in edit history."
+      ]
+      ["scenarioPath", "file", "patch"]
+  , toolDef HintDiskWrite "create_maze_floor"
+      "Create a new finite maze floor JSON under mazes/ with outer walls and an initial up-stair at (0,0), recorded in edit history."
+      [ prop "scenarioPath" "string"  "Scenario directory path."
+      , prop "file"         "string"  "New maze filename (e.g. 'b3f.json' or 'mazes/b3f.json')."
+      , prop "z"            "integer" "Floor index (0 = B1F, 1 = B2F, ...)."
+      , prop "nameEn"       "string"  "English floor name."
+      , prop "nameJp"       "string"  "Japanese floor name."
+      , prop "width"        "integer" "Floor width (1..80, default 10)."
+      , prop "height"       "integer" "Floor height (1..80, default 10)."
+      , prop "theme"        "string"  "Optional dungeon theme name."
+      ]
+      ["scenarioPath", "file", "z"]
+  , toolDef HintReadOnly "list_edit_history"
+      "List recent human and AI edit history entries for a scenario directory."
+      [ prop "scenarioPath" "string"  "Scenario directory path."
+      , prop "limit"        "integer" "Max entries to return (default 25, max 100)."
+      ]
+      ["scenarioPath"]
+  , toolDef HintDiskWrite "rollback_edit"
+      "Roll back a scenario file to its state immediately before a given historyId (works for both AI and human edits, and is itself recorded in history)."
+      [ prop "scenarioPath" "string" "Scenario directory path."
+      , prop "historyId"    "string" "History entry ID from list_edit_history."
+      ]
+      ["scenarioPath", "historyId"]
   , toolDef HintSessionMutate "start_game"
       "Start or restart a Hizardry game session in memory, hot-reloading the scenario pack from disk without restarting MCP."
       [ prop "scenarioPath" "string"  "Optional path to scenario dir or .hizpack (hot-reloads from disk!). Omit or pass '' / 'builtin' for default scenario (scenarios/echoes_of_the_endless)."

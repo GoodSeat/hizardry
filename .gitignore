@@ -1,5 +1,7 @@
 .stack-work/
 .hizardry-live/
+.hizardry-editor/
+editor/node_modules/
 res_org/
 # User-supplied local spell input alias tables (do not redistribute in git)
 spell_aliases/

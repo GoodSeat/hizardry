@@ -33,6 +33,20 @@ import qualified Data.Maze as Maze
 import Data.PlayEvent
 import Data.Primitive
 import Data.SaveData (saveWorldJson, loadWorldJson)
+import Data.ScenarioEditor
+  ( aesonToJValue
+  , createMazeFloor
+  , createScenarioFromTemplate
+  , editorErrorToAeson
+  , getEditableMaze
+  , getScenarioOverview
+  , jValueToAeson
+  , listEditHistory
+  , patchMazeFloor
+  , readScenarioJson
+  , rollbackEdit
+  , writeScenarioJson
+  )
 import Data.ScenarioLoader (LoadedScenario(..), MazeFloorSummary(..), defaultScenarioPath, loadScenarioFromPath)
 import Data.ScenarioPack (defaultPackKey, packDirectoryToHizpack)
 import Data.World
@@ -319,6 +333,82 @@ dispatchTool stRef name args = case name of
             , "packedFiles" .= jIntVal n
             ]
       _ -> return (toolErr "Missing required parameters: sourceDir and outputPath")
+
+  "create_scenario" ->
+    case jLookupStr "slug" args of
+      Nothing -> return (toolErr "Missing required parameter: slug")
+      Just slug -> do
+        let mId  = jLookupStr "id" args
+            mTit = jLookupStr "title" args
+            mTpl = jLookupStr "templatePath" args
+        res <- createScenarioFromTemplate "scenarios" slug mId mTit mTpl
+        return $ either (toolOk . aesonToJValue . editorErrorToAeson) (toolOk . aesonToJValue) res
+
+  "get_scenario_overview" ->
+    case jLookupStr "scenarioPath" args of
+      Nothing -> return (toolErr "Missing required parameter: scenarioPath")
+      Just scPath -> do
+        res <- getScenarioOverview scPath
+        return $ either (toolOk . aesonToJValue . editorErrorToAeson) (toolOk . aesonToJValue) res
+
+  "read_scenario_json" ->
+    case (jLookupStr "scenarioPath" args, jLookupStr "file" args) of
+      (Just scPath, Just relFile) -> do
+        res <- readScenarioJson scPath relFile
+        return $ either (toolOk . aesonToJValue . editorErrorToAeson) (toolOk . aesonToJValue) res
+      _ -> return (toolErr "Missing required parameters: scenarioPath and file")
+
+  "write_scenario_json" ->
+    case (jLookupStr "scenarioPath" args, jLookupStr "file" args, jLookup "content" args) of
+      (Just scPath, Just relFile, Just contentJ) -> do
+        let mExpRev = jLookupStr "expectedRevision" args
+            summary = fromMaybe ("AI edit " ++ relFile) (jLookupStr "summary" args)
+        res <- writeScenarioJson scPath relFile mExpRev "ai" summary (jValueToAeson contentJ)
+        return $ either (toolOk . aesonToJValue . editorErrorToAeson) (toolOk . aesonToJValue) res
+      _ -> return (toolErr "Missing required parameters: scenarioPath, file, content")
+
+  "get_maze_editable" ->
+    case (jLookupStr "scenarioPath" args, jLookupStr "file" args) of
+      (Just scPath, Just relFile) -> do
+        res <- getEditableMaze scPath relFile
+        return $ either (toolOk . aesonToJValue . editorErrorToAeson) (toolOk . aesonToJValue) res
+      _ -> return (toolErr "Missing required parameters: scenarioPath and file")
+
+  "patch_maze_floor" ->
+    case (jLookupStr "scenarioPath" args, jLookupStr "file" args, jLookup "patch" args) of
+      (Just scPath, Just relFile, Just patchJ) -> do
+        let mExpRev = jLookupStr "expectedRevision" args
+            summary = fromMaybe ("AI patch maze " ++ relFile) (jLookupStr "summary" args)
+        res <- patchMazeFloor scPath relFile mExpRev "ai" summary (jValueToAeson patchJ)
+        return $ either (toolOk . aesonToJValue . editorErrorToAeson) (toolOk . aesonToJValue) res
+      _ -> return (toolErr "Missing required parameters: scenarioPath, file, patch")
+
+  "create_maze_floor" ->
+    case (jLookupStr "scenarioPath" args, jLookupStr "file" args, jLookupInt "z" args) of
+      (Just scPath, Just fileName, Just fz) -> do
+        let nameEn = fromMaybe ("B" ++ show (fz + 1) ++ "F") (jLookupStr "nameEn" args)
+            nameJp = fromMaybe ("地下" ++ show (fz + 1) ++ "階") (jLookupStr "nameJp" args)
+            w      = fromMaybe 10 (jLookupInt "width" args)
+            h      = fromMaybe 10 (jLookupInt "height" args)
+            mTheme = jLookupStr "theme" args
+        res <- createMazeFloor scPath fileName fz nameEn nameJp (w, h) mTheme "ai"
+        return $ either (toolOk . aesonToJValue . editorErrorToAeson) (toolOk . aesonToJValue) res
+      _ -> return (toolErr "Missing required parameters: scenarioPath, file, and z")
+
+  "list_edit_history" ->
+    case jLookupStr "scenarioPath" args of
+      Nothing -> return (toolErr "Missing required parameter: scenarioPath")
+      Just scPath -> do
+        let lim = fromMaybe 25 (jLookupInt "limit" args)
+        res <- listEditHistory scPath lim
+        return $ either (toolOk . aesonToJValue . editorErrorToAeson) (toolOk . aesonToJValue) res
+
+  "rollback_edit" ->
+    case (jLookupStr "scenarioPath" args, jLookupStr "historyId" args) of
+      (Just scPath, Just hid) -> do
+        res <- rollbackEdit scPath hid "ai"
+        return $ either (toolOk . aesonToJValue . editorErrorToAeson) (toolOk . aesonToJValue) res
+      _ -> return (toolErr "Missing required parameters: scenarioPath and historyId")
 
   "start_game" -> do
     st <- readIORef stRef

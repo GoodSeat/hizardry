@@ -241,6 +241,192 @@ class HaskellBridge {
 }
 
 // ============================================================================
+// Haskell Editor Bridge Process Wrapper (`hizardry-exe --editor-bridge`)
+// ============================================================================
+
+class HaskellEditorBridge {
+  constructor() {
+    this.nextId = 1;
+    this.pending = new Map();
+    this.buffer = "";
+    this.closed = false;
+
+    this.runExe = prepareRunnableExe(HIZARDRY_EXE);
+    this.proc = spawn(this.runExe, ["--editor-bridge"], {
+      cwd: ROOT_DIR,
+      stdio: ["pipe", "pipe", "pipe"]
+    });
+
+    this.proc.stdout.setEncoding("utf8");
+    this.proc.stdout.on("data", (chunk) => {
+      this.buffer += chunk;
+      let idx;
+      while ((idx = this.buffer.indexOf("\n")) >= 0) {
+        const line = this.buffer.slice(0, idx).trim();
+        this.buffer = this.buffer.slice(idx + 1);
+        if (!line) continue;
+        try {
+          const msg = JSON.parse(line);
+          if (msg.id != null && this.pending.has(msg.id)) {
+            const { resolve, reject } = this.pending.get(msg.id);
+            this.pending.delete(msg.id);
+            if (msg.error) {
+              const err = new Error(msg.error.message || JSON.stringify(msg.error));
+              err.rpcError = msg.error;
+              reject(err);
+            } else {
+              resolve(msg.result);
+            }
+          }
+        } catch (err) {
+          console.error("[editor-bridge] JSON parse error:", err.message, line.slice(0, 120));
+        }
+      }
+    });
+
+    this.proc.stderr.setEncoding("utf8");
+    this.proc.stderr.on("data", (chunk) => {
+      const txt = chunk.trim();
+      if (txt) console.error("[editor-bridge stderr]", txt);
+    });
+
+    this.proc.on("exit", (code, sig) => {
+      this.closed = true;
+      if (this.runExe && this.runExe !== HIZARDRY_EXE) {
+        try { fs.unlinkSync(this.runExe); } catch {}
+      }
+      for (const [, { reject }] of this.pending) {
+        reject(new Error(`Editor bridge exited (code=${code}, sig=${sig})`));
+      }
+      this.pending.clear();
+    });
+  }
+
+  rpc(method, params = {}) {
+    if (this.closed) return Promise.reject(new Error("Editor bridge process is closed"));
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      const payload = JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n";
+      this.proc.stdin.write(payload, "utf8");
+    });
+  }
+
+  close() {
+    if (!this.closed) {
+      this.closed = true;
+      try { this.proc.kill(); } catch {}
+    }
+  }
+}
+
+let sharedEditorBridge = null;
+function getEditorBridge() {
+  if (!sharedEditorBridge || sharedEditorBridge.closed) {
+    sharedEditorBridge = new HaskellEditorBridge();
+  }
+  return sharedEditorBridge;
+}
+
+// ============================================================================
+// Scenario File Watcher Hub (Real-Time Sync for MCP / Direct Disk / Multi-Tab)
+// ============================================================================
+
+class ScenarioWatchHub {
+  constructor() {
+    /** @type {Map<string, { watchers: fs.FSWatcher[], clients: Set<object>, timer: any, dirtyFiles: Set<string> }>} */
+    this.rooms = new Map();
+  }
+
+  normalizeKey(scPath) {
+    return String(scPath || "").replace(/\\/g, "/").replace(/\/+$/, "");
+  }
+
+  subscribe(ws, rawScenarioPath) {
+    this.unsubscribe(ws);
+    const key = this.normalizeKey(rawScenarioPath);
+    if (!key) return;
+    const absDir = path.resolve(ROOT_DIR, key);
+    if (!absDir.startsWith(ROOT_DIR) || !fs.existsSync(absDir)) return;
+
+    let room = this.rooms.get(key);
+    if (!room) {
+      room = { watchers: [], clients: new Set(), timer: null, dirtyFiles: new Set() };
+      this.rooms.set(key, room);
+      this._startWatchers(key, absDir, room);
+    }
+    room.clients.add(ws);
+    ws._watchedScenario = key;
+  }
+
+  unsubscribe(ws) {
+    const key = ws._watchedScenario;
+    if (!key) return;
+    ws._watchedScenario = null;
+    const room = this.rooms.get(key);
+    if (!room) return;
+    room.clients.delete(ws);
+    if (room.clients.size === 0) {
+      if (room.timer) clearTimeout(room.timer);
+      for (const w of room.watchers) {
+        try { w.close(); } catch {}
+      }
+      this.rooms.delete(key);
+    }
+  }
+
+  _startWatchers(key, absDir, room) {
+    const attachDir = (dirPath, prefix) => {
+      if (!fs.existsSync(dirPath)) return;
+      try {
+        const w = fs.watch(dirPath, { persistent: false }, (_eventType, filename) => {
+          if (!filename) return;
+          const name = String(filename).replace(/\\/g, "/");
+          if (name.startsWith(".") || name.includes(".hiztmp.") || !name.toLowerCase().endsWith(".json")) return;
+          const rel = prefix ? `${prefix}/${name}` : name;
+          room.dirtyFiles.add(rel);
+          if (room.timer) clearTimeout(room.timer);
+          room.timer = setTimeout(() => this._broadcast(key, room), 180);
+        });
+        w.on("error", () => {});
+        room.watchers.push(w);
+      } catch {}
+    };
+    attachDir(absDir, "");
+    attachDir(path.join(absDir, "mazes"), "mazes");
+  }
+
+  async _broadcast(key, room) {
+    room.timer = null;
+    const changedFiles = Array.from(room.dirtyFiles);
+    room.dirtyFiles.clear();
+    if (changedFiles.length === 0 || room.clients.size === 0) return;
+
+    let scenarioRevision = null;
+    let latestHistory = null;
+    try {
+      const ov = await getEditorBridge().rpc("editor/overview", { scenarioPath: key });
+      scenarioRevision = ov && ov.scenarioRevision ? ov.scenarioRevision : null;
+      latestHistory = ov && Array.isArray(ov.history) && ov.history.length > 0 ? ov.history[0] : null;
+    } catch {}
+
+    const payload = {
+      type: "scenario_changed",
+      scenarioPath: key,
+      changedFiles,
+      scenarioRevision,
+      latestHistory,
+      timestamp: new Date().toISOString()
+    };
+    for (const client of room.clients) {
+      try { client.sendJson(payload); } catch {}
+    }
+  }
+}
+
+const watchHub = new ScenarioWatchHub();
+
+// ============================================================================
 // Pure RFC 6455 WebSocket Implementation (Zero External Dependencies)
 // ============================================================================
 
@@ -475,6 +661,19 @@ const server = http.createServer(async (req, res) => {
   const urlObj = new URL(req.url, `http://127.0.0.1:${PORT}`);
   const pathname = urlObj.pathname;
 
+  // Local dev CORS for Vite dev server (http://127.0.0.1:5173 / http://localhost:5173)
+  const origin = req.headers.origin;
+  if (origin && /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    if (req.method === "OPTIONS") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+  }
+
   if (pathname === "/api/health") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ ok: true, exe: HIZARDRY_EXE, defaultScenario: DEFAULT_SCENARIO }));
@@ -484,6 +683,38 @@ const server = http.createServer(async (req, res) => {
   if (pathname === "/api/scenarios") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ scenarios: listScenarios(), defaultScenario: DEFAULT_SCENARIO }));
+    return;
+  }
+
+  if (pathname === "/api/editor/rpc" && req.method === "POST") {
+    try {
+      const raw = await readRequestBody(req);
+      const body = JSON.parse(raw || "{}");
+      if (!body.method || !String(body.method).startsWith("editor/")) {
+        res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({
+          jsonrpc: "2.0",
+          id: body.id ?? 1,
+          error: { code: -32600, message: "Editor RPC method must start with 'editor/'" }
+        }));
+        return;
+      }
+      const result = await getEditorBridge().rpc(body.method, body.params || {});
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id ?? 1, result }));
+    } catch (err) {
+      if (err && err.rpcError) {
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ jsonrpc: "2.0", id: 1, error: err.rpcError }));
+      } else {
+        res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          error: { code: -32000, message: err.message || "Editor bridge failure" }
+        }));
+      }
+    }
     return;
   }
 
@@ -568,6 +799,18 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (pathname === "/editor") {
+    res.writeHead(302, { Location: "/editor/" });
+    res.end();
+    return;
+  }
+
+  if (pathname.startsWith("/editor/")) {
+    const sub = pathname.slice("/editor/".length) || "index.html";
+    serveFileSafe(path.join(PUBLIC_DIR, "editor"), sub, req, res);
+    return;
+  }
+
   const target = pathname === "/" ? "index.html" : pathname.slice(1);
   serveFileSafe(PUBLIC_DIR, target, req, res);
 });
@@ -578,6 +821,40 @@ const server = http.createServer(async (req, res) => {
 
 server.on("upgrade", (req, socket, head) => {
   const urlObj = new URL(req.url, `http://127.0.0.1:${PORT}`);
+
+  if (urlObj.pathname === "/ws/editor") {
+    attachWebSocket(req, socket, head, (ws) => {
+      ws.onMessage(async (raw) => {
+        let msg;
+        try { msg = JSON.parse(raw); } catch {
+          ws.sendJson({ type: "error", message: "Invalid JSON" });
+          return;
+        }
+        if (msg.type === "watch") {
+          watchHub.subscribe(ws, msg.scenarioPath);
+          ws.sendJson({ type: "watching", scenarioPath: msg.scenarioPath });
+        } else if (msg.type === "unwatch") {
+          watchHub.unsubscribe(ws);
+        } else if (msg.type === "rpc") {
+          try {
+            const result = await getEditorBridge().rpc(msg.method, msg.params || {});
+            ws.sendJson({ type: "rpc_result", id: msg.id, result });
+          } catch (err) {
+            ws.sendJson({
+              type: "rpc_error",
+              id: msg.id,
+              error: err.rpcError || { code: -32000, message: err.message }
+            });
+          }
+        }
+      });
+      ws.onClose(() => {
+        watchHub.unsubscribe(ws);
+      });
+    });
+    return;
+  }
+
   if (urlObj.pathname !== "/ws") {
     socket.destroy();
     return;
@@ -678,11 +955,13 @@ server.on("upgrade", (req, socket, head) => {
 
 process.on("SIGINT", () => {
   if (httpBridge) httpBridge.close();
+  if (sharedEditorBridge) sharedEditorBridge.close();
   process.exit(0);
 });
 
 server.listen(PORT, "127.0.0.1", () => {
   console.log(`hizardry 2D/3D GUI Bridge listening on http://127.0.0.1:${PORT}/`);
+  console.log(`hizardry Scenario Editor listening on http://127.0.0.1:${PORT}/editor/`);
   console.log(`Using engine binary: ${HIZARDRY_EXE}`);
   if (DEFAULT_SCENARIO) console.log(`Default scenario: ${DEFAULT_SCENARIO}`);
 });

@@ -253,7 +253,7 @@ decodeBase64 raw = BS.pack <$> go (filter (\c -> c /= '\n' && c /= '\r' && c /= 
 collectRelativeFiles :: FilePath -> FilePath -> IO [FilePath]
 collectRelativeFiles root rel = do
   let cur = if null rel then root else root ++ "/" ++ rel
-  entries <- listDirectory cur
+  entries <- filter (not . isPrefixOf ".") <$> listDirectory cur
   nested <- forM entries $ \e -> do
     let nextRel  = if null rel then e else rel ++ "/" ++ e
         nextFull = root ++ "/" ++ nextRel
