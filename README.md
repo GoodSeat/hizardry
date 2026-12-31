@@ -50,6 +50,9 @@ CUI（端末アスキーアート）・2D GUI（クラシック2Dパース）・
 .\scripts\build.ps1 web
 stack exec hizardry-web -- --port 8780
 
+# ポータブル Windows デスクトップ配布版 (dist\Hizardry\ + dist\Hizardry-win64.zip) を生成
+powershell -ExecutionPolicy Bypass -File .\scripts\package-zip.ps1
+
 # 3段目: すべて（ゲーム + MCP + エディタ + Webサーバー）
 .\scripts\build.ps1 all
 

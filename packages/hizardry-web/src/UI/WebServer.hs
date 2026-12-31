@@ -37,6 +37,7 @@ import qualified Data.Text.Encoding as TE
 import Data.Time.Clock (UTCTime, getCurrentTime)
 import Data.Time.Format (defaultTimeLocale, formatTime)
 import qualified Network.HTTP.Types as HTTP
+import qualified Network.Socket as NS
 import qualified Network.Wai as Wai
 import qualified Network.Wai.Handler.Warp as Warp
 import qualified Network.Wai.Handler.WebSockets as WaiWS
@@ -126,6 +127,7 @@ data HttpGameState = HttpGameState
 data ServerEnv = ServerEnv
   { seConfig       :: !WebServerConfig
   , seRootDir      :: !FilePath
+  , sePublicDir    :: !FilePath
   , seEditorLock   :: !(MVar ())
   , seHttpGameLock :: !(MVar (Maybe HttpGameState))
   , seActivePack   :: !(TVar (Maybe PackStore))
@@ -180,6 +182,7 @@ runWebServer cfg = do
     Just dir | not (null dir) -> setCurrentDirectory dir
     _                         -> return ()
   rootDir <- canonicalizePath =<< getCurrentDirectory
+  publicDir <- resolvePublicDir rootDir
 
   edLock   <- newMVar ()
   httpLock <- newMVar Nothing
@@ -190,6 +193,7 @@ runWebServer cfg = do
   let env = ServerEnv
         { seConfig       = cfg
         , seRootDir      = rootDir
+        , sePublicDir    = publicDir
         , seEditorLock   = edLock
         , seHttpGameLock = httpLock
         , seActivePack   = packVar
@@ -199,23 +203,54 @@ runWebServer cfg = do
 
   pollerTid <- forkIO (watchPollerLoop env)
   let app = WaiWS.websocketsOr WS.defaultConnectionOptions (wsRouter env) (httpApp env)
-      port = wscPort cfg
-      settings =
-        Warp.setPort port
-        $ Warp.setHost (fromString (wscHost cfg))
-        $ Warp.setBeforeMainLoop (do
-            putStrLn $ "hizardry Native Haskell Web Server listening on http://" ++ wscHost cfg ++ ":" ++ show port ++ "/"
-            putStrLn $ "hizardry Scenario Editor listening on http://" ++ wscHost cfg ++ ":" ++ show port ++ "/editor/"
-            putStrLn $ "Root directory: " ++ rootDir
-            putStrLn $ "Default scenario: " ++ wscDefaultScenario cfg
-            hFlush stdout
-            case wscOnListening cfg of
-              Just cb -> cb port
-              Nothing -> return ()
-          )
-        $ Warp.defaultSettings
+  bracket (bindLoopbackSocket (wscHost cfg) (wscPort cfg)) (NS.close . fst) $ \(sock, actualPort) -> do
+    let settings =
+          Warp.setPort actualPort
+          $ Warp.setHost (fromString (wscHost cfg))
+          $ Warp.setBeforeMainLoop (do
+              let baseUrl = "http://" ++ wscHost cfg ++ ":" ++ show actualPort ++ "/"
+              putStrLn $ "HIZARDRY_READY " ++ baseUrl
+              putStrLn $ "hizardry Native Haskell Web Server listening on " ++ baseUrl
+              putStrLn $ "hizardry Scenario Editor listening on " ++ baseUrl ++ "editor/"
+              putStrLn $ "Root directory: " ++ rootDir
+              putStrLn $ "Public directory: " ++ publicDir
+              putStrLn $ "Default scenario: " ++ wscDefaultScenario cfg
+              hFlush stdout
+              case wscOnListening cfg of
+                Just cb -> cb actualPort
+                Nothing -> return ()
+            )
+          $ Warp.defaultSettings
+    Warp.runSettingsSocket settings sock app `finally` killThread pollerTid
 
-  Warp.runSettings settings app `finally` killThread pollerTid
+-- | Locate static web assets: prefers repo layout `web/public`, falls back to portable ZIP layout `bin/web/public`.
+resolvePublicDir :: FilePath -> IO FilePath
+resolvePublicDir rootDir = do
+  let devDir  = rootDir </> "web" </> "public"
+      distDir = rootDir </> "bin" </> "web" </> "public"
+  hasDev <- doesDirectoryExist devDir
+  if hasDev
+    then return devDir
+    else do
+      hasDist <- doesDirectoryExist distDir
+      return (if hasDist then distDir else devDir)
+
+-- | Bind a TCP listening socket on host:port (supports port 0 for OS-assigned ephemeral free port).
+bindLoopbackSocket :: String -> Int -> IO (NS.Socket, Int)
+bindLoopbackSocket host port = do
+  let hints = NS.defaultHints
+        { NS.addrFlags      = [NS.AI_PASSIVE]
+        , NS.addrSocketType = NS.Stream
+        , NS.addrFamily     = NS.AF_INET
+        }
+  addrs <- NS.getAddrInfo (Just hints) (Just host) (Just (show port))
+  let addr = head addrs
+  sock <- NS.openSocket addr
+  NS.setSocketOption sock NS.ReuseAddr 1
+  NS.bind sock (NS.addrAddress addr)
+  NS.listen sock 128
+  boundPort <- fromIntegral <$> NS.socketPort sock
+  return (sock, boundPort)
 
 -- ==========================================================================
 -- Scenario Discovery (GET /api/scenarios)
@@ -396,11 +431,11 @@ httpApp env req respond = do
       ("GET", p) | "/editor/" `isPrefixOf` p ->
         let sub = drop 8 p
             rel = if null sub then "index.html" else sub
-        in serveFileSafe (root </> "web" </> "public" </> "editor") rel req corsHdrs respond
+        in serveFileSafe (sePublicDir env </> "editor") rel req corsHdrs respond
 
       ("GET", p) ->
         let rel = if p == "/" || null p then "index.html" else dropWhile (== '/') p
-        in serveFileSafe (root </> "web" </> "public") rel req corsHdrs respond
+        in serveFileSafe (sePublicDir env) rel req corsHdrs respond
 
       _ ->
         let (st, hdrs, b) = addCors (HTTP.status404, [("Content-Type", "text/plain")], "Not Found")
