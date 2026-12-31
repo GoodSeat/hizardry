@@ -43,12 +43,20 @@ Hizardry は **Model Context Protocol（MCP / stdio JSON-RPC 2.0）** に対応�
 
 ## 2. AI のテストプレイを観戦する（Live Viewer）
 
-```powershell
-node tools/live-viewer.js
-# ブラウザで http://127.0.0.1:8765/ を開く
-```
+Live Viewer も統合コア（`hizardry-core.exe` / `hizardry-web`）に内蔵されており、**Node.js 不要**で利用できます。
 
-MCP 経由で AI が操作している画面・入力ログ・戦闘メッセージ（`logWaitMode` で調整可）をリアルタイムにブラウザ上で観戦できます。
+- **Windows ポータブル版**: フォルダ直下の **`Hizardry-LiveViewer.exe`** をダブルクリックして専用ウィンドウで起動します。
+- **CLI / ブラウザ版（Linux / macOS / 開発環境）**:
+  ```powershell
+  # 単体起動（既定ポート 8765）
+  stack exec -- hizardry-web -- --live --port 8765
+  # またはポータブル版のコアから直接起動:
+  .\bin\hizardry-core.exe --live --port 8765
+  # ブラウザで http://127.0.0.1:8765/ を開く
+  ```
+  ※ 通常の `hizardry-web --port 8780` 起動中でも `http://127.0.0.1:8780/live/` からそのまま観戦できます。
+
+MCP 経由で AI が操作している画面（CUI / 2D / 3D）・入力ログ・戦闘メッセージ（`logWaitMode` で調整可）をリアルタイムに観戦できます。
 
 - **過去セッション履歴 ＆ 保護**: セッション開始ごとに直前の履歴が `.hizardry-live/sessions/` へ自動アーカイブ（未保護の直近 50 件を保持）。重要な回は **「☆ 保護」**（任意ラベル付き）で自動削除から保護できます。
 - **検索・フィルタ**: 画面テキスト・メッセージ・入力・場所のキーワード検索と、`戦闘` / `迷宮` / `会話/イベント` / `街` / `入力のみ` のクイックフィルタに対応。

@@ -8,7 +8,7 @@
 ## 1. GUI エディタ（Hizardry Studio）の使い方
 
 ### 起動方法
-- **Windows ポータブル版**: `Hizardry-Editor.bat` をダブルクリックして起動します。
+- **Windows ポータブル版**: **`Hizardry-Editor.exe`** をダブルクリックして起動します。
 - **開発環境 / Linux / macOS**: `stack exec -- hizardry-web --port 8780` を起動し、ブラウザで `http://127.0.0.1:8780/editor/` を開く。
 
 ### 主な機能

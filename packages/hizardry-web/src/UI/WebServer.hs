@@ -85,6 +85,12 @@ import UI.Bridge
   , handleRpc
   )
 import UI.EditorBridge (handleEditorRpc)
+import UI.LiveViewer
+  ( LiveViewerEnv
+  , handleLiveViewerHttp
+  , newLiveViewerEnv
+  , stopLiveViewerPoller
+  )
 
 -- ==========================================================================
 -- Configuration & Runtime State
@@ -99,6 +105,8 @@ data WebServerConfig = WebServerConfig
   , wscDefaultScenario :: !FilePath
   , wscDefaultKey      :: !(Maybe String)
   , wscRootDir         :: !(Maybe FilePath)
+  , wscLiveDir         :: !(Maybe FilePath)
+  , wscLiveOnly        :: !Bool
   , wscServerVer       :: !String
   , wscOnListening     :: !(Maybe (Int -> IO ()))
   }
@@ -110,6 +118,8 @@ defaultWebServerConfig = WebServerConfig
   , wscDefaultScenario = defaultScenarioPath
   , wscDefaultKey      = Nothing
   , wscRootDir         = Nothing
+  , wscLiveDir         = Nothing
+  , wscLiveOnly        = False
   , wscServerVer       = "0.1.0.0"
   , wscOnListening     = Nothing
   }
@@ -129,6 +139,7 @@ data ServerEnv = ServerEnv
   { seConfig       :: !WebServerConfig
   , seRootDir      :: !FilePath
   , sePublicDir    :: !FilePath
+  , seLiveViewer   :: !LiveViewerEnv
   , seEditorLock   :: !(MVar ())
   , seHttpGameLock :: !(MVar (Maybe HttpGameState))
   , seActivePack   :: !(TVar (Maybe PackStore))
@@ -213,6 +224,8 @@ runWebServer cfg = do
     _                         -> return ()
   rootDir <- canonicalizePath =<< getCurrentDirectory
   publicDir <- resolvePublicDir rootDir
+  let liveDir = rootDir </> fromMaybe ".hizardry-live" (wscLiveDir cfg)
+  liveEnv <- newLiveViewerEnv liveDir
 
   edLock   <- newMVar ()
   httpLock <- newMVar Nothing
@@ -224,6 +237,7 @@ runWebServer cfg = do
         { seConfig       = cfg
         , seRootDir      = rootDir
         , sePublicDir    = publicDir
+        , seLiveViewer   = liveEnv
         , seEditorLock   = edLock
         , seHttpGameLock = httpLock
         , seActivePack   = packVar
@@ -240,18 +254,24 @@ runWebServer cfg = do
           $ Warp.setBeforeMainLoop (do
               let baseUrl = "http://" ++ wscHost cfg ++ ":" ++ show actualPort ++ "/"
               putStrLn $ "HIZARDRY_READY " ++ baseUrl
-              putStrLn $ "hizardry Native Haskell Web Server listening on " ++ baseUrl
-              putStrLn $ "hizardry Scenario Editor listening on " ++ baseUrl ++ "editor/"
+              if wscLiveOnly cfg
+                then do
+                  putStrLn $ "Hizardry MCP Live Viewer listening on " ++ baseUrl
+                  putStrLn $ "Watching: " ++ liveDir
+                else do
+                  putStrLn $ "hizardry Native Haskell Web Server listening on " ++ baseUrl
+                  putStrLn $ "hizardry Scenario Editor listening on " ++ baseUrl ++ "editor/"
+                  putStrLn $ "hizardry MCP Live Viewer listening on " ++ baseUrl ++ "live/"
+                  putStrLn $ "Default scenario: " ++ wscDefaultScenario cfg
               putStrLn $ "Root directory: " ++ rootDir
               putStrLn $ "Public directory: " ++ publicDir
-              putStrLn $ "Default scenario: " ++ wscDefaultScenario cfg
               hFlush stdout
               case wscOnListening cfg of
                 Just cb -> cb actualPort
                 Nothing -> return ()
             )
           $ Warp.defaultSettings
-    Warp.runSettingsSocket settings sock app `finally` killThread pollerTid
+    Warp.runSettingsSocket settings sock app `finally` (killThread pollerTid >> stopLiveViewerPoller liveEnv)
 
 -- | Locate static web assets: prefers repo layout `web/public`, falls back to portable ZIP layout `bin/web/public`.
 resolvePublicDir :: FilePath -> IO FilePath
@@ -357,7 +377,7 @@ httpApp env req respond = do
       corsHdrs = case mOrigin of
         Just o | isLocalOrigin o ->
           [ ("Access-Control-Allow-Origin", o)
-          , ("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+          , ("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
           , ("Access-Control-Allow-Headers", "Content-Type")
           ]
         _ -> []
@@ -376,108 +396,112 @@ httpApp env req respond = do
 
   if method == HTTP.methodOptions && not (null corsHdrs)
     then respond $ Wai.responseLBS HTTP.status204 corsHdrs LBS.empty
-    else case (method, rawPath) of
-      ("GET", "/api/health") ->
-        replyJson HTTP.status200 $ JObj
-          [ "ok"              .= JBool True
-          , "server"          .= JStr "hizardry-web"
-          , "exe"             .= JStr "hizardry-web (native Haskell)"
-          , "defaultScenario" .= JStr (wscDefaultScenario (seConfig env))
-          ]
-
-      ("GET", "/api/scenarios") -> do
-        scs <- listAvailableScenarios root
-        mLast0 <- readLastScenario root
-        let availPaths = case scs of
-              JArr xs -> [ p | x <- xs, Just p <- [jLookupStr "path" x] ]
-              _       -> []
-            mLastValid = case mLast0 of
-              Just p | p `elem` availPaths -> Just p
-              _                            -> Nothing
-        replyJson HTTP.status200 $ JObj
-          [ "scenarios"       .= scs
-          , "defaultScenario" .= JStr (wscDefaultScenario (seConfig env))
-          , "lastScenario"    .= maybe JNull JStr mLastValid
-          ]
-
-      ("POST", "/api/editor/rpc") -> do
-        rawBody <- Wai.strictRequestBody req
-        let txt = T.unpack (TE.decodeUtf8 (LBS.toStrict rawBody))
-        case parseJson (if null txt then "{}" else txt) of
-          Left err ->
-            replyJson HTTP.status400 $ JObj
-              [ "jsonrpc" .= JStr "2.0"
-              , "id"      .= jIntVal 1
-              , "error"   .= JObj ["code" .= jIntVal (-32700), "message" .= JStr ("Invalid JSON: " ++ err)]
+    else do
+      mLiveResp <- handleLiveViewerHttp (seLiveViewer env) (sePublicDir env) (wscLiveOnly (seConfig env)) req corsHdrs respond
+      case mLiveResp of
+        Just received -> return received
+        Nothing -> case (method, rawPath) of
+          ("GET", "/api/health") ->
+            replyJson HTTP.status200 $ JObj
+              [ "ok"              .= JBool True
+              , "server"          .= JStr "hizardry-web"
+              , "exe"             .= JStr "hizardry-web (native Haskell)"
+              , "defaultScenario" .= JStr (wscDefaultScenario (seConfig env))
               ]
-          Right bodyJ ->
-            case jLookupStr "method" bodyJ of
-              Just m | "editor/" `isPrefixOf` m -> do
-                eResp <- try (withMVar (seEditorLock env) (\() -> handleEditorRpc bodyJ))
-                          :: IO (Either SomeException JValue)
-                case eResp of
-                  Right respJ -> replyJson HTTP.status200 respJ
-                  Left ex ->
-                    replyJson HTTP.status500 $ JObj
-                      [ "jsonrpc" .= JStr "2.0"
-                      , "id"      .= fromMaybe (jIntVal 1) (jLookup "id" bodyJ)
-                      , "error"   .= JObj ["code" .= jIntVal (-32000), "message" .= JStr (show ex)]
-                      ]
-              _ ->
+
+          ("GET", "/api/scenarios") -> do
+            scs <- listAvailableScenarios root
+            mLast0 <- readLastScenario root
+            let availPaths = case scs of
+                  JArr xs -> [ p | x <- xs, Just p <- [jLookupStr "path" x] ]
+                  _       -> []
+                mLastValid = case mLast0 of
+                  Just p | p `elem` availPaths -> Just p
+                  _                            -> Nothing
+            replyJson HTTP.status200 $ JObj
+              [ "scenarios"       .= scs
+              , "defaultScenario" .= JStr (wscDefaultScenario (seConfig env))
+              , "lastScenario"    .= maybe JNull JStr mLastValid
+              ]
+
+          ("POST", "/api/editor/rpc") -> do
+            rawBody <- Wai.strictRequestBody req
+            let txt = T.unpack (TE.decodeUtf8 (LBS.toStrict rawBody))
+            case parseJson (if null txt then "{}" else txt) of
+              Left err ->
                 replyJson HTTP.status400 $ JObj
                   [ "jsonrpc" .= JStr "2.0"
-                  , "id"      .= fromMaybe (jIntVal 1) (jLookup "id" bodyJ)
-                  , "error"   .= JObj ["code" .= jIntVal (-32600), "message" .= JStr "Editor RPC method must start with 'editor/'"]
+                  , "id"      .= jIntVal 1
+                  , "error"   .= JObj ["code" .= jIntVal (-32700), "message" .= JStr ("Invalid JSON: " ++ err)]
                   ]
+              Right bodyJ ->
+                case jLookupStr "method" bodyJ of
+                  Just m | "editor/" `isPrefixOf` m -> do
+                    eResp <- try (withMVar (seEditorLock env) (\() -> handleEditorRpc bodyJ))
+                              :: IO (Either SomeException JValue)
+                    case eResp of
+                      Right respJ -> replyJson HTTP.status200 respJ
+                      Left ex ->
+                        replyJson HTTP.status500 $ JObj
+                          [ "jsonrpc" .= JStr "2.0"
+                          , "id"      .= fromMaybe (jIntVal 1) (jLookup "id" bodyJ)
+                          , "error"   .= JObj ["code" .= jIntVal (-32000), "message" .= JStr (show ex)]
+                          ]
+                  _ ->
+                    replyJson HTTP.status400 $ JObj
+                      [ "jsonrpc" .= JStr "2.0"
+                      , "id"      .= fromMaybe (jIntVal 1) (jLookup "id" bodyJ)
+                      , "error"   .= JObj ["code" .= jIntVal (-32600), "message" .= JStr "Editor RPC method must start with 'editor/'"]
+                      ]
 
-      ("POST", "/api/rpc") -> do
-        rawBody <- Wai.strictRequestBody req
-        let txt = T.unpack (TE.decodeUtf8 (LBS.toStrict rawBody))
-        case parseJson (if null txt then "{}" else txt) of
-          Left err -> replyJson HTTP.status400 $ JObj ["error" .= JStr ("Invalid JSON: " ++ err)]
-          Right bodyJ -> do
-            eResp <- try (handleHttpGameRpc env bodyJ) :: IO (Either SomeException JValue)
-            case eResp of
-              Right respJ -> replyJson HTTP.status200 respJ
-              Left ex     -> replyJson HTTP.status500 $ JObj ["error" .= JStr (show ex)]
+          ("POST", "/api/rpc") -> do
+            rawBody <- Wai.strictRequestBody req
+            let txt = T.unpack (TE.decodeUtf8 (LBS.toStrict rawBody))
+            case parseJson (if null txt then "{}" else txt) of
+              Left err -> replyJson HTTP.status400 $ JObj ["error" .= JStr ("Invalid JSON: " ++ err)]
+              Right bodyJ -> do
+                eResp <- try (handleHttpGameRpc env bodyJ) :: IO (Either SomeException JValue)
+                case eResp of
+                  Right respJ -> replyJson HTTP.status200 respJ
+                  Left ex     -> replyJson HTTP.status500 $ JObj ["error" .= JStr (show ex)]
 
-      ("GET", p) | "/api/pack-asset/" `isPrefixOf` p -> do
-        let rel = normalizeRelPath (drop (length ("/api/pack-asset/" :: String)) p)
-        if ".." `isInfixOf` rel
-          then replyText HTTP.status403 "Forbidden"
-          else do
-            mStore <- readTVarIO (seActivePack env)
-            case mStore of
-              Nothing -> replyText HTTP.status404 "No active scenario pack session"
-              Just store -> do
-                res <- packReadFile store rel
-                case res of
-                  Left err -> replyText HTTP.status404 err
-                  Right bs ->
-                    let mime = mimeTypeFor rel
-                    in serveBytesWithRange req corsHdrs mime bs respond
+          ("GET", p) | "/api/pack-asset/" `isPrefixOf` p -> do
+            let rel = normalizeRelPath (drop (length ("/api/pack-asset/" :: String)) p)
+            if ".." `isInfixOf` rel
+              then replyText HTTP.status403 "Forbidden"
+              else do
+                mStore <- readTVarIO (seActivePack env)
+                case mStore of
+                  Nothing -> replyText HTTP.status404 "No active scenario pack session"
+                  Just store -> do
+                    res <- packReadFile store rel
+                    case res of
+                      Left err -> replyText HTTP.status404 err
+                      Right bs ->
+                        let mime = mimeTypeFor rel
+                        in serveBytesWithRange req corsHdrs mime bs respond
 
-      ("GET", p) | "/res/" `isPrefixOf` p ->
-        serveFileSafe (root </> "res") (drop 5 p) req corsHdrs respond
+          ("GET", p) | "/res/" `isPrefixOf` p ->
+            serveFileSafe (root </> "res") (drop 5 p) req corsHdrs respond
 
-      ("GET", p) | "/scenarios/" `isPrefixOf` p ->
-        serveFileSafe (root </> "scenarios") (drop 11 p) req corsHdrs respond
+          ("GET", p) | "/scenarios/" `isPrefixOf` p ->
+            serveFileSafe (root </> "scenarios") (drop 11 p) req corsHdrs respond
 
-      ("GET", "/editor") ->
-        respond $ Wai.responseLBS HTTP.status302 (corsHdrs ++ [("Location", "/editor/")]) LBS.empty
+          ("GET", "/editor") ->
+            respond $ Wai.responseLBS HTTP.status302 (corsHdrs ++ [("Location", "/editor/")]) LBS.empty
 
-      ("GET", p) | "/editor/" `isPrefixOf` p ->
-        let sub = drop 8 p
-            rel = if null sub then "index.html" else sub
-        in serveFileSafe (sePublicDir env </> "editor") rel req corsHdrs respond
+          ("GET", p) | "/editor/" `isPrefixOf` p ->
+            let sub = drop 8 p
+                rel = if null sub then "index.html" else sub
+            in serveFileSafe (sePublicDir env </> "editor") rel req corsHdrs respond
 
-      ("GET", p) ->
-        let rel = if p == "/" || null p then "index.html" else dropWhile (== '/') p
-        in serveFileSafe (sePublicDir env) rel req corsHdrs respond
+          ("GET", p) ->
+            let rel = if p == "/" || null p then "index.html" else dropWhile (== '/') p
+            in serveFileSafe (sePublicDir env) rel req corsHdrs respond
 
-      _ ->
-        let (st, hdrs, b) = addCors (HTTP.status404, [("Content-Type", "text/plain")], "Not Found")
-        in respond $ Wai.responseLBS st hdrs b
+          _ ->
+            let (st, hdrs, b) = addCors (HTTP.status404, [("Content-Type", "text/plain")], "Not Found")
+            in respond $ Wai.responseLBS st hdrs b
 
 isLocalOrigin :: BS.ByteString -> Bool
 isLocalOrigin bs =

@@ -14,7 +14,8 @@ ZIP を任意のフォルダに展開したら、フォルダ内の以下を実�
 | ファイル | 用途 |
 |---|---|
 | **`Hizardry.exe`** | **メインアプリ起動**（2D / 3D / CUI 切替対応の専用ウィンドウが開きます） |
-| `Hizardry-Editor.bat` | シナリオエディタ（Hizardry Studio）を直接開く |
+| `Hizardry-Editor.exe` | シナリオエディタ（Hizardry Studio）を専用ウィンドウで直接開く |
+| `Hizardry-LiveViewer.exe` | MCP 経由の AI テストプレイを観戦する Live Viewer を専用ウィンドウで開く |
 | `Hizardry-CUI.bat` | 昔ながらの端末コンソール（CUI 版）で直接遊ぶ |
 
 - 起動時は**前回遊んでいたシナリオ**が自動で選択されます（別のシナリオへ切り替える場合はタイトル画面の `S) Select Scenario（シナリオ切替）` から選択できます）。

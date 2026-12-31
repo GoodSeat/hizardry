@@ -14,6 +14,13 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace Hizardry.Desktop
 {
+    internal enum AppMode
+    {
+        Game,
+        Editor,
+        LiveViewer
+    }
+
     internal static class Program
     {
         [STAThread]
@@ -22,11 +29,12 @@ namespace Hizardry.Desktop
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
-            bool startEditor = args.Any(a => string.Equals(a, "--editor", StringComparison.OrdinalIgnoreCase));
+            AppMode mode = ResolveMode(args);
             string portArg = ParseFlag(args, "--port") ?? "0";
             string rootArg = ParseFlag(args, "--root");
             string scenarioArg = ParseFlag(args, "--scenario");
             string keyArg = ParseFlag(args, "--key");
+            string liveDirArg = ParseFlag(args, "--dir") ?? ParseFlag(args, "--live-dir");
 
             string rootDir = ResolveRootDir(rootArg);
             string backendExe = FindBackendExe(rootDir);
@@ -43,7 +51,7 @@ namespace Hizardry.Desktop
                 return;
             }
 
-            using (var host = new BackendHost(rootDir, backendExe, portArg, scenarioArg, keyArg))
+            using (var host = new BackendHost(rootDir, backendExe, mode, portArg, scenarioArg, keyArg, liveDirArg))
             {
                 string baseUrl;
                 try
@@ -61,12 +69,12 @@ namespace Hizardry.Desktop
                     return;
                 }
 
-                string initialUrl = startEditor ? baseUrl + "editor/" : baseUrl;
+                string initialUrl = mode == AppMode.Editor ? baseUrl + "editor/" : baseUrl;
                 if (!IsWebView2Available())
                 {
                     MessageBox.Show(
                         "Microsoft Edge WebView2 ランタイムが見つからないため、既定のブラウザで開きます。\n" +
-                        "ゲームを終了するときは OK を押してください。",
+                        "終了するときは OK を押してください。",
                         "Hizardry",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Information
@@ -75,11 +83,26 @@ namespace Hizardry.Desktop
                     return;
                 }
 
-                using (var form = new MainForm(baseUrl, initialUrl, startEditor))
+                using (var form = new MainForm(baseUrl, initialUrl, mode))
                 {
                     Application.Run(form);
                 }
             }
+        }
+
+        private static AppMode ResolveMode(string[] args)
+        {
+            if (args.Any(a => string.Equals(a, "--live", StringComparison.OrdinalIgnoreCase)))
+                return AppMode.LiveViewer;
+            if (args.Any(a => string.Equals(a, "--editor", StringComparison.OrdinalIgnoreCase)))
+                return AppMode.Editor;
+
+            string exeName = Path.GetFileNameWithoutExtension(Application.ExecutablePath) ?? "";
+            if (exeName.IndexOf("Live", StringComparison.OrdinalIgnoreCase) >= 0)
+                return AppMode.LiveViewer;
+            if (exeName.IndexOf("Editor", StringComparison.OrdinalIgnoreCase) >= 0)
+                return AppMode.Editor;
+            return AppMode.Game;
         }
 
         private static bool IsWebView2Available()
@@ -166,14 +189,16 @@ namespace Hizardry.Desktop
         private readonly List<Form> _childForms = new List<Form>();
         private CoreWebView2Environment _wvEnv;
 
-        public MainForm(string baseUrl, string initialUrl, bool startEditor)
+        public MainForm(string baseUrl, string initialUrl, AppMode mode)
         {
             _baseUrl = baseUrl;
             _initialUrl = initialUrl;
 
-            Text = startEditor ? "Hizardry Studio" : "Hizardry";
-            Width = 1320;
-            Height = 860;
+            Text = mode == AppMode.LiveViewer
+                ? "Hizardry MCP Live Viewer"
+                : (mode == AppMode.Editor ? "Hizardry Studio" : "Hizardry");
+            Width = mode == AppMode.LiveViewer ? 1360 : 1320;
+            Height = mode == AppMode.LiveViewer ? 880 : 860;
             MinimumSize = new Size(900, 620);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.FromArgb(11, 13, 19);
@@ -258,38 +283,60 @@ namespace Hizardry.Desktop
     {
         private readonly string _rootDir;
         private readonly string _exePath;
+        private readonly AppMode _mode;
         private readonly string _portArg;
         private readonly string _scenarioArg;
         private readonly string _keyArg;
+        private readonly string _liveDirArg;
         private Process _proc;
         private ChildJobObject _job;
 
-        public BackendHost(string rootDir, string exePath, string portArg, string scenarioArg, string keyArg)
+        public BackendHost(
+            string rootDir,
+            string exePath,
+            AppMode mode,
+            string portArg,
+            string scenarioArg,
+            string keyArg,
+            string liveDirArg)
         {
             _rootDir = rootDir;
             _exePath = exePath;
+            _mode = mode;
             _portArg = portArg;
             _scenarioArg = scenarioArg;
             _keyArg = keyArg;
+            _liveDirArg = liveDirArg;
         }
 
         public string StartAndWaitReady(TimeSpan timeout)
         {
             var argList = new List<string>
             {
-                "--web",
+                _mode == AppMode.LiveViewer ? "--live" : "--web",
                 "--port", _portArg,
                 "--root", QuoteArg(_rootDir)
             };
-            if (!string.IsNullOrWhiteSpace(_scenarioArg))
+            if (_mode == AppMode.LiveViewer)
             {
-                argList.Add("--scenario");
-                argList.Add(QuoteArg(_scenarioArg));
+                if (!string.IsNullOrWhiteSpace(_liveDirArg))
+                {
+                    argList.Add("--dir");
+                    argList.Add(QuoteArg(_liveDirArg));
+                }
             }
-            if (!string.IsNullOrWhiteSpace(_keyArg))
+            else
             {
-                argList.Add("--key");
-                argList.Add(QuoteArg(_keyArg));
+                if (!string.IsNullOrWhiteSpace(_scenarioArg))
+                {
+                    argList.Add("--scenario");
+                    argList.Add(QuoteArg(_scenarioArg));
+                }
+                if (!string.IsNullOrWhiteSpace(_keyArg))
+                {
+                    argList.Add("--key");
+                    argList.Add(QuoteArg(_keyArg));
+                }
             }
 
             var psi = new ProcessStartInfo

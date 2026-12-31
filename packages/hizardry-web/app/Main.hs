@@ -24,6 +24,7 @@ main = do
     ("-h"     : _) -> printHelp >> exitSuccess
     ("--cui"  : rest) -> runCuiCli rest
     ("--mcp"  : rest) -> runMcpCli rest
+    ("--live" : rest) -> runLiveCli rest
     ("--web"  : rest) -> runWebCli rest
     (flag : _)
       | flag `elem` ["--pack", "--validate", "--list-models", "--test-ai", "--ui-bridge"] ->
@@ -32,9 +33,10 @@ main = do
 
 printHelp :: IO ()
 printHelp = do
-  putStrLn "Hizardry Unified Core (Web/WS Server, CUI Game, MCP Server)"
+  putStrLn "Hizardry Unified Core (Web/WS Server, MCP Live Viewer, CUI Game, MCP Server)"
   putStrLn "Usage:"
   putStrLn "  hizardry-web [--web] [--port PORT] [--host ADDR] [--scenario PATH] [--key KEY] [--root DIR]"
+  putStrLn "  hizardry-web --live [--port PORT] [--host ADDR] [--dir LIVE_DIR] [--root DIR]"
   putStrLn "  hizardry-web --cui [--scenario PATH] [--key KEY]"
   putStrLn "  hizardry-web --mcp [--scenario PATH] [--key KEY] [--live-dir DIR | --no-live]"
   putStrLn "  hizardry-web --pack SRC_DIR DST_HIZPACK [KEY]"
@@ -57,6 +59,25 @@ runWebCli args = do
     , wscDefaultKey      = mKey
     , wscRootDir         = mRoot
     , wscServerVer       = showVersion version
+    }
+
+runLiveCli :: [String] -> IO ()
+runLiveCli args = do
+  envPort <- lookupEnv "HIZARDRY_VIEWER_PORT"
+  envDir  <- lookupEnv "HIZARDRY_LIVE_DIR"
+  let mArgPort = parseFlag "--port" args >>= readMaybe
+      mEnvPort = envPort >>= readMaybe
+      port     = fromMaybe 8765 (mArgPort `orElse` mEnvPort)
+      host     = fromMaybe "127.0.0.1" (parseFlag "--host" args)
+      mDir     = parseFlag "--dir" args `orElse` parseFlag "--live-dir" args `orElse` envDir
+      mRoot    = parseFlag "--root" args
+  runWebServer defaultWebServerConfig
+    { wscPort      = port
+    , wscHost      = host
+    , wscRootDir   = mRoot
+    , wscLiveDir   = mDir
+    , wscLiveOnly  = True
+    , wscServerVer = showVersion version
     }
 
 runMcpCli :: [String] -> IO ()

@@ -21,7 +21,7 @@ CUI（端末アスキーアート）・2D GUI（クラシック 2D パース）�
 ## 主な特徴
 
 - **マルチ UI・マルチ入力**: CUI 端末版・2D GUI 版・WebGL 3D GUI 版を単一の Haskell コア（`GameAuto Input Event`）で駆動。キー直押し・カーソル選択・マウスクリックに対応。
-- **Node.js 不要のネイティブ統合サーバー＋極小デスクトップアプリ**: 単一の Haskell バイナリ（`hizardry-web` / `hizardry-core.exe`）にゲーム GUI サーバー・エディタサーバー・CUI 版・MCP サーバーを集約。Windows では約 800 KB の極小 WebView2 殻（`Hizardry.exe`）でネイティブウィンドウ動作し、Linux / macOS では任意のブラウザから利用可能。
+- **Node.js 不要のネイティブ統合サーバー＋極小デスクトップアプリ**: 単一の Haskell バイナリ（`hizardry-web` / `hizardry-core.exe`）にゲーム GUI サーバー・エディタサーバー・MCP Live Viewer・CUI 版・MCP サーバーを集約。Windows では約 800 KB の極小 WebView2 殻（`Hizardry.exe` / `Hizardry-Editor.exe` / `Hizardry-LiveViewer.exe`）でネイティブウィンドウ動作し、Linux / macOS では任意のブラウザから利用可能。
 - **GUI シナリオエディタ内蔵（Hizardry Studio）**: 迷宮 2D/3D/CUI プレビュー＆即テストプレイ、敵/アイテム/呪文/職業/種族/イベント/計算式の GUI 編集、内蔵 AI アシスタント、MCP とのリアルタイム Live 同期に対応。
 - **1-ID 共通の素材配置規約**: `PictureID`（宝箱 `1`〜`2`・街背景 `101`〜`108`・敵 `1001`〜`2999`・シナリオ独自 `3000+`）を 1 か所指定するだけで、CUI の AA と GUI の画像を統一管理。
 - **ネタバレ防止の `.hizpack` 配布 ＆ 後方互換 JSON セーブ**: アセット一式を 1 ファイルに難読化梱包可能。セーブデータは ID 参照＋スキーマバージョン管理＋アトミック保存に対応。
@@ -41,10 +41,10 @@ CUI（端末アスキーアート）・2D GUI（クラシック 2D パース）�
 | `packages/hizardry-editor-core` | シナリオ編集・検証・履歴・同期コア（`Data.ScenarioEditor`） | `hizardry` |
 | `packages/hizardry-editor` | エディタ RPC ＆ 内蔵 AI アシスタントライブラリ ＋ テスト（`hizardry-editor-test`） | `hizardry`, `hizardry-editor-core` |
 | `packages/hizardry-mcp` | MCP サーバーライブラリ ＋ 単体 `hizardry-mcp`（プレイ系＋編集系ツール） | `hizardry`, `hizardry-editor-core` |
-| `packages/hizardry-web` | **統合コア `hizardry-web`**（Warp HTTP/WS サーバー＋ゲーム GUI＋エディタ＋`--cui`＋`--mcp`） | 上記すべて |
+| `packages/hizardry-web` | **統合コア `hizardry-web`**（Warp HTTP/WS サーバー＋ゲーム GUI＋エディタ＋`--live`＋`--cui`＋`--mcp`） | 上記すべて |
 | `editor/` | シナリオエディタの React / TypeScript ソース（ビルド出力先: `web/public/editor/`） | Node.js（ビルド時のみ） |
-| `web/public/` | ゲーム GUI（`index.html`, `app.js`, `maze2d.js`, `maze3d.js`）およびビルド済みエディタ静的ファイル | なし |
-| `desktop/` | Windows 向け極小 WebView2 デスクトップ殻（`.NET Framework 4.8` → `Hizardry.exe`） | `.NET 8 SDK`（ビルド時のみ） |
+| `web/public/` | ゲーム GUI（`index.html`, `app.js`, `maze2d.js`, `maze3d.js`）・Live Viewer（`live/`）・ビルド済みエディタ静的ファイル | なし |
+| `desktop/` | Windows 向け極小 WebView2 デスクトップ殻（`.NET Framework 4.8` → `Hizardry.exe` / `Hizardry-Editor.exe` / `Hizardry-LiveViewer.exe`） | `.NET 8 SDK`（ビルド時のみ） |
 
 ### 2. 高速ビルド・テスト（Windows PowerShell）
 
@@ -88,10 +88,14 @@ chcp 65001 | stack test
 ### 3. 開発時の起動
 
 ```powershell
-# GUI ゲーム ＆ シナリオエディタ（Node.js 不要）
+# GUI ゲーム ＆ シナリオエディタ ＆ Live Viewer（Node.js 不要）
 stack exec -- hizardry-web --port 8780
 #   ゲーム画面       : http://127.0.0.1:8780/
 #   シナリオエディタ : http://127.0.0.1:8780/editor/
+#   MCP Live Viewer  : http://127.0.0.1:8780/live/
+
+# MCP Live Viewer 単体起動（既定ポート 8765）
+stack exec -- hizardry-web -- --live --port 8765
 
 # CUI 版の直接起動
 stack exec -- hizardry-exe
@@ -101,7 +105,7 @@ stack exec -- hizardry-web -- --cui --scenario scenarios/mini_crypt
 
 ### 4. ポータブル Windows 配布 ZIP の作成
 
-[`scripts/package-zip.ps1`](./scripts/package-zip.ps1) を実行すると、フロントエンドビルド → Haskell 統合コアのビルド＆`strip` → 極小 WebView2 殻（`Hizardry.exe`）ビルド → `dist\Hizardry\` および `dist\Hizardry-win64.zip` の生成まで一括完了します。
+[`scripts/package-zip.ps1`](./scripts/package-zip.ps1) を実行すると、フロントエンドビルド → Haskell 統合コアのビルド＆`strip` → 極小 WebView2 殻（`Hizardry.exe` / `Hizardry-Editor.exe` / `Hizardry-LiveViewer.exe`）ビルド → `dist\Hizardry\` および `dist\Hizardry-win64.zip` の生成まで一括完了します。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\package-zip.ps1

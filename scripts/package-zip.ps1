@@ -4,11 +4,12 @@
 
 .DESCRIPTION
   以下を 1 つの軽量ポータブルフォルダ (dist\Hizardry\) および ZIP (dist\Hizardry-win64.zip) にまとめます:
-    - Hizardry.exe               (極小 WebView2 デスクトップ殻 / .NET Framework 4.8 標準ランタイム動作)
-    - Hizardry-Editor.bat        (エディタ直起動ショートカット)
+    - Hizardry.exe               (ゲーム本体 / 極小 19KB WebView2 殻)
+    - Hizardry-Editor.exe        (シナリオエディタ直起動 / 同一 19KB WebView2 殻)
+    - Hizardry-LiveViewer.exe    (MCP ライブビューワー直起動 / 同一 19KB WebView2 殻)
     - Hizardry-CUI.bat           (CUI 版直起動ショートカット)
-    - bin\hizardry-core.exe      (Haskell 統合バイナリ: --web / --cui / --mcp)
-    - bin\web\public\            (ゲームGUI + エディタの静的フロントエンド)
+    - bin\hizardry-core.exe      (Haskell 統合バイナリ: --web / --live / --cui / --mcp)
+    - bin\web\public\            (ゲームGUI + エディタ + ライブビューワーの静的フロントエンド)
     - res\                       (標準 RTP 素材: 背景 101-108 / 宝箱 1-2 / BGM / SE / テクスチャ)
     - scenarios\                 (シナリオパック群 ※ .hizardry-editor 履歴を除く)
     - ai_config.example.json     (AI 設定サンプル)
@@ -76,16 +77,27 @@ try {
   $zipPath  = Join-Path $distBase "Hizardry-win64.zip"
 
   if (Test-Path $pkgDir) {
+    $runningInPkg = Get-Process | Where-Object {
+      $_.Path -and $_.Path.StartsWith($pkgDir, [System.StringComparison]::OrdinalIgnoreCase)
+    } -ErrorAction SilentlyContinue
+    if ($runningInPkg) {
+      $names = ($runningInPkg | ForEach-Object { "$($_.ProcessName) (PID $($_.Id))" }) -join ", "
+      throw "出力先フォルダ内のアプリが起動中のため上書きできません: $names`n開いている Hizardry ウィンドウを閉じてから再実行してください。"
+    }
     Get-ChildItem $pkgDir -Force | Remove-Item -Recurse -Force
   } else {
     New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
   }
   New-Item -ItemType Directory -Force -Path (Join-Path $pkgDir "bin\web") | Out-Null
 
-  # Copy desktop shell (Hizardry.exe + WebView2 managed/native DLLs)
-  Copy-Item (Join-Path $desktopOut "Hizardry.exe") $pkgDir -Force
-  if (Test-Path (Join-Path $desktopOut "Hizardry.exe.config")) {
-    Copy-Item (Join-Path $desktopOut "Hizardry.exe.config") $pkgDir -Force
+  # Copy desktop shell (19 KB exe reused for Game / Editor / LiveViewer via filename dispatch + WebView2 DLLs)
+  $desktopExeSrc = Join-Path $desktopOut "Hizardry.exe"
+  $desktopCfgSrc = Join-Path $desktopOut "Hizardry.exe.config"
+  foreach ($exeName in @("Hizardry.exe", "Hizardry-Editor.exe", "Hizardry-LiveViewer.exe")) {
+    Copy-Item $desktopExeSrc (Join-Path $pkgDir $exeName) -Force
+    if (Test-Path $desktopCfgSrc) {
+      Copy-Item $desktopCfgSrc (Join-Path $pkgDir ($exeName + ".config")) -Force
+    }
   }
   foreach ($dll in @("Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll")) {
     $p = Join-Path $desktopOut $dll
@@ -169,13 +181,8 @@ try {
     if (Test-Path $dp) { Copy-Item $dp $docsDst -Force }
   }
 
-  # Create convenient launcher .bat files
+  # Create convenient CUI launcher .bat (Editor & LiveViewer now ship as native .exe!)
   $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-  [System.IO.File]::WriteAllText(
-    (Join-Path $pkgDir "Hizardry-Editor.bat"),
-    "@echo off`r`nstart `"`" `"%~dp0Hizardry.exe`" --editor %*`r`n",
-    $utf8NoBom
-  )
   [System.IO.File]::WriteAllText(
     (Join-Path $pkgDir "Hizardry-CUI.bat"),
     "@echo off`r`nchcp 65001 >nul`r`ncd /d `"%~dp0`"`r`n`"%~dp0bin\hizardry-core.exe`" --cui %*`r`npause`r`n",
