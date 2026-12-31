@@ -1607,6 +1607,8 @@ export default function App() {
             />
           ) : centerView?.kind === "meta" && metaDoc ? (
             <ScenarioMetaEditor
+              scenarioPath={activeScenarioPath}
+              assets={assets}
               revision={metaDoc.revision}
               content={metaDoc.content}
               refs={dbRefs}

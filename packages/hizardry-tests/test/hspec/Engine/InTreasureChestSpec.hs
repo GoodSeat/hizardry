@@ -22,6 +22,7 @@ import Engine.GameAuto
   , defaultFormulas
   , defaultCapabilities
   , defaultTownNames
+  , defaultScenarioPictures
   , runGameState
   , stepGame
   , battleCommand
@@ -106,7 +107,7 @@ testScenario :: Scenario
 testScenario = initScenario InitScenario
   { initScenarioName        = "TestScenario"
   , initScenarioVersion     = [1, 0, 0, 0]
-  , initScenarioOption      = ScenarioOption [] [] True True defaultCapabilities defaultTownNames
+  , initScenarioOption      = ScenarioOption [] [] True True defaultCapabilities defaultTownNames defaultScenarioPictures
   , initEnteringMazeMessage = ""
   , initRaces               = [testRace]
   , initJobs                = [testJob]

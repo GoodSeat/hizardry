@@ -245,6 +245,7 @@ encodeScenarioMeta is iw =
   let opt  = initScenarioOption is
       caps = scenarioCapabilities opt
       tn   = scenarioTownNames opt
+      sp   = scenarioPictures opt
       fms  = initScenarioFormulas is
       uiTag UICui   = "cui" :: String
       uiTag UIGui2D = "gui2d"
@@ -284,6 +285,18 @@ encodeScenarioMeta is iw =
         , "temple"          .= encodeLang (townTemple tn)
         , "edgeOfTown"      .= encodeLang (townEdgeOfTown tn)
         , "trainingGrounds" .= encodeLang (townTrainingGrounds tn)
+        ]
+    , "pictures"            .= Aeson.object
+        [ "castle"              .= pictureID (picCastle sp)
+        , "tavern"              .= pictureID (picTavern sp)
+        , "inn"                 .= pictureID (picInn sp)
+        , "tradingPost"         .= pictureID (picTradingPost sp)
+        , "temple"              .= pictureID (picTemple sp)
+        , "edgeOfTown"          .= pictureID (picEdgeOfTown sp)
+        , "trainingGrounds"     .= pictureID (picTrainingGrounds sp)
+        , "annihilation"        .= pictureID (picAnnihilation sp)
+        , "treasureChestClosed" .= pictureID (picTreasureChestClosed sp)
+        , "treasureChestOpened" .= pictureID (picTreasureChestOpened sp)
         ]
     , "formulas"            .= Aeson.object
         [ "invokeTrapInspectProb"   .= show (invokeTrapInspectProb fms)

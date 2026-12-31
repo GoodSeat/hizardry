@@ -6,9 +6,9 @@ import PreludeL
 import Control.CUI (Craphic, clip, diff, translate, xor)
 import Data.Primitive (PictureID(..), PictureInf(..))
 
-import qualified Scenario1.PicturesOfEnemies             as Enemies
-import qualified Scenario1.PicturesOfEnemiesUnidentified as EnemiesUnidentified
-import qualified Scenario1.PicturesOfPrimitives          as Primitives
+import qualified BuiltinPictures.Enemies             as Enemies
+import qualified BuiltinPictures.EnemiesUnidentified as EnemiesUnidentified
+import qualified BuiltinPictures.Primitives          as Primitives
 
 -- | Built-in engine RTP ASCII art lookup (PictureID 0..2999).
 --   Used as the fallback renderer for all scenarios when a scenario does not

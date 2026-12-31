@@ -26,7 +26,6 @@ import qualified Data.Enemies as Enemy
 import qualified Data.Items as Item
 import UI.CuiRender.DungeonView (dungeonView)
 import UI.CuiRender.MapView (MazeInf, mapView, miniMapView, miniMapViewN)
-import UI.CuiRender.TownArt
 
 -- ========================================================================
 
@@ -163,11 +162,12 @@ rendering rm picOf s mMsg fMsg cMsg cid' picInf ve w = rm (debugMode w) $
     <> t1 (applyOff (veFrameOffset ve) frame)
     <> t1 (applyOff (veEnemyOffset ve) (enemyScene picOf s (place w)))
     <> t1 treasureScene
-    <> t1 (applyOff (veSceneOffset ve) (scene (place w) w (partyLight w > 0) (partyLight' w > 0) (thd3 $ mazeInf s w)))
+    <> t1 (applyOff (veSceneOffset ve) (scene picOf sp (place w) w (partyLight w > 0) (partyLight' w > 0) (thd3 $ mazeInf s w)))
   where
     applyOff (0, 0) = id
     applyOff off    = translate off
     t1    = translate (1, 1)
+    sp    = scenarioPictures (scenarioOption s)
     ps    = flip Map.lookup (allCharacters w) <$> party w
     cs    = allCharacters w
     ess   = case place w of InBattle _ ess' -> ess'
@@ -178,8 +178,8 @@ rendering rm picOf s mMsg fMsg cMsg cid' picInf ve w = rm (debugMode w) $
                                    _                         -> False
     isOnTreasure = case place w of FindTreasureChest {} -> True
                                    _                    -> False
-    treasureScene = case place w of FindTreasureChest _ False -> picOf (Just (Single (PictureID 1)))
-                                    FindTreasureChest _ True  -> picOf (Just (Single (PictureID 2)))
+    treasureScene = case place w of FindTreasureChest _ False -> picOf (Just (Single (picTreasureChestClosed sp)))
+                                    FindTreasureChest _ True  -> picOf (Just (Single (picTreasureChestOpened sp)))
                                     _                         -> mempty
     statusScene   = case cid' of Nothing         -> mempty
                                  Just (cid, his) -> statusView s w mMsg cMsg his itemDefOf (cs Map.! cid)
@@ -501,29 +501,31 @@ statusViewPlaceHolderJPN =
 --           1         2         3         4         5         6      
 
 
-scene :: Place
+scene :: (Maybe PictureInf -> Craphic)
+      -> ScenarioPictures
+      -> Place
       -> World
       -> Bool       -- ^ light effect.
       -> Bool       -- ^ super light effect.
       -> Maze
       -> Craphic
-scene (InMaze p)              w onLight superLight = dungeonView p w onLight superLight True
-scene (InBattle p _)          w onLight superLight = dungeonView p w onLight superLight False
-scene (FindTreasureChest p _) w onLight superLight = dungeonView p w onLight superLight False
-scene (Camping p _)           w onLight superLight = do
+scene _     _  (InMaze p)              w onLight superLight = dungeonView p w onLight superLight True
+scene _     _  (InBattle p _)          w onLight superLight = dungeonView p w onLight superLight False
+scene _     _  (FindTreasureChest p _) w onLight superLight = dungeonView p w onLight superLight False
+scene _     _  (Camping p _)           w onLight superLight = do
           let txtL = choiceLang w $ EnJp "    Light" "    明かり"
           msg <- const $ if onLight || superLight then partyStatus txtL else mempty
           d   <- dungeonView p w onLight superLight False
           return $ msg <> d
-scene InCastle                _ _       _          = const $ translate (0, 2) city2
-scene Tavern                  _ _       _          = const $ translate (1, 2) tavern
-scene Inn                     _ _       _          = const $ translate (1, 2) inn
-scene TradingPost             _ _       _          = const $ translate (1, 2) tradingPost
-scene Temple                  _ _       _          = const $ translate (1, 2) temple
-scene InEdgeOfTown            _ _       _          = const $ translate (1, 2) edgeOfTown
-scene EnteringMaze            w onLight superLight = scene InEdgeOfTown w onLight superLight
-scene TrainingGrounds         _ _       _          = const $ translate (1, 4) trainingGrounds
-scene TotalAnnihilation       _ _       _          = const $ translate (1, 4) totalAnnihilationBg
+scene picOf sp InCastle                _ _       _          = const $ translate (0, 2) (picOf (Just (Single (picCastle sp))))
+scene picOf sp Tavern                  _ _       _          = const $ translate (1, 2) (picOf (Just (Single (picTavern sp))))
+scene picOf sp Inn                     _ _       _          = const $ translate (1, 2) (picOf (Just (Single (picInn sp))))
+scene picOf sp TradingPost             _ _       _          = const $ translate (1, 2) (picOf (Just (Single (picTradingPost sp))))
+scene picOf sp Temple                  _ _       _          = const $ translate (1, 2) (picOf (Just (Single (picTemple sp))))
+scene picOf sp InEdgeOfTown            _ _       _          = const $ translate (1, 2) (picOf (Just (Single (picEdgeOfTown sp))))
+scene picOf sp EnteringMaze            w onLight superLight = scene picOf sp InEdgeOfTown w onLight superLight
+scene picOf sp TrainingGrounds         _ _       _          = const $ translate (1, 4) (picOf (Just (Single (picTrainingGrounds sp))))
+scene picOf sp TotalAnnihilation       _ _       _          = const $ translate (1, 4) (picOf (Just (Single (picAnnihilation sp))))
 
 -- ========================================================================
 

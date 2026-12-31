@@ -1,65 +1,82 @@
-module UI.CuiRender.TownArt
-  ( city
-  , city2
-  , tavern
-  , inn
-  , tradingPost
-  , temple
-  , edgeOfTown
-  , trainingGrounds
-  , totalAnnihilationBg
-  , treasureChest
-  , treasure
-  ) where
+{-# OPTIONS_GHC -O0 #-}
+module BuiltinPictures.Primitives (picOfPrimitive) where
 
 import PreludeL
 import Control.CUI
 
-city :: Craphic
-city = fromTexts ' '
-  ["HMHk,d$_.     `` ::::_~_ ~::::::~:~~~~~..`   .  ``                                    `  `"   --    1
-  ,"MNHMkkI-``     __~::~_   __:~~~~~~~~~._...                                         ` `   `"   --    2
-  ,"lvMNWHCXk-...   ` ~~_ .  ..~~~~~~...._......    `     `                           ` ``    "   --    3
-  ,"zlldMMMmWkXHHn.   __        `__......````  ````      ` ````                              `"   --    4
-  ,"zz==zTMkNXWkUMkn, `..     `    `.. .`.   ````` `     `     `   `  `  `  `  `  `         ` "   --    5
-  ,"zz1z==1TNHmUNHHNkU&.         `  `              ``                             ..  `  `   ."   --    6
-  ,"Nc1=?1??1TMMHMmZWNgU&.          `                 `        `             ` ._``  ` -..~~_."   --    7
-  ,"vTnvzl?1z+?WMNVS?YKWWczmn.XC```                                      `  `` ...`  -_~~~_  ."   --    8
-  ,"NgwzOz1++?+>?WMsdNJWqdUd?T4>`    `                  `         `  `  ``` ``.`..__~:;:~__   "   --    9
-  ,"NMMMNmzzz+???<?WNdNZTHHZUGwXy,``          `            `  `           ``.  .....~~:~~~____"   --   10
-  ,"NHMMMMMMNszvz>><?HHHmlr1TGJ<74A(.   ` `    `` ` `            `  ` ``  ..   .~~__~__:::<~` "   --   11
-  ,"MHMN<(HdHMMMNmaJIv7TWHr(_ <(+(?Ww-.` ````      _  `  ``    `  ``      ..   ..~_   .``.__~~"   --   12
-  ,"MHMM~-Sd$WM.._?HMMHmazz-(-.JdG_wz(wC_  `` `` .--..  .. `        ```    _.``..___ ``  -_.._"   --   13
-  ,"VTUHkJkdmW#.._ wJM!(VVHHm&+v4WdXww+z+-._.   .1<<-__JO1. .   ```   ```  ``. . .`.`.__~~...`"   --   14
-  ,"XjVJdjRdVTURa+.kJM`(XOXI_(?UHAZVXku+1+Tz.. (<<<<<jJv<(1i.`  _    `..........~~~~~~~~(__```"   --   15
-  ,"KU0dhJRXI==dzdzXVU6dGzXl >..:_(USdvv++<<-?1<X(-+<II++__?zi(O1+<<(~   ....___....`` .WWHWkQ"   --   16
-  ,"HHkHWWSXRUWVSWdAkd10??R(jO-.}- z0d1<?<vIaJ+-.(II1zo(+zwZtwXX>+(.(Gu_``.-...&dp3.` .WWWWWWk"   --   17
-  ,"F(MNJHZXdZO7TkHkXAAXVOk-u1<(1zzInCz1vv+JdZI<zC<7WWyz+vOVOwVUo+wI(oJo(jOzUmJ+OU+. .VWkHbbHH"   --   18
-  ,"bdM#(WId9H0`.#(HHdM`.Z0_??7OwGnc(+???<<??6l<?(vOCXWWAxJ<~(<<+;+<<dyOUwvSyvHHHH8WWVfWWWWbHH"   --   19
-  ,"bdMNjdkdIdr..MdMHdH ,OI_ - ( _`(dd-(<_?<zzl(<(<vj0??7TTXfzk?:~<(<v0OdXXWX0XZSXXyXXXWXHkWHg"   --   20
-  ,"YT#HyJRd0VWU#W9XHUWJJun/.; . _ (?vC?0><jlc>(_-<<jI+>((<+?1v1+-((jkXXXWqWWWWXXWWXHHkWqHggHH"   --   21
-  ,"hWuMbg#?OwdRKuHyXOddzz$(J1vrC1>>_._.._:11z>(-(i+JD=711ju+(A-<<<jWWKXWXWHWkHNHHWHHMHHmHH@NH"   --   22
-  ,"MMMMWgMHHWHHMHHHWkWfYTHk+<<<<<<?:++.._(JI+><<??<dfI$++1J76VC<++jkV'''7THHHMMMNWNNHMHHHNMMH"   --   23
-  ,"99VOTUWX<<MQkc(gmozJkD~jkknJ.(J-_dv=(r?zzku(>.(>dCC0CXQd>Xm<ukHuWIXbNddkdW#HHXJMHHMMMdMHMM"   --   24
-  ,"MMMMHNHXdG&dK0MMHRzdbR:(MMMNr-gk_vz. (jXzZd??jJ<dAOXwHHWIWMz1wUkJoaAzkddwwvM9M#WNMMMMH#MMN"   --   25
-  ,"HXMNHMHWdXHd#kNM#HvzH0_(HMNNl-HbTUI+JO&4MtJOz(6<?WykwC7Oms.(jwwdyXWU0WddWXWHHNMHMH#HMMMMMM"   --   26
-  ,"NWMM@M#NNTMHdbyMMEwwkZl(HMMMM5++(SXvWOy1C0OIJMHR/Xhgs-_?XHjgHNMMMMMMMHMMNH9VUHMMMMMHHWgqmq"   --   27
-  ,"MHMMMNNNHHHMHWHHWWmsXyyzWDTM8<X+XWX-P<r`(HzA.(T9!d&WMh(AHWMMMMMMMMMMMkWNuNmg+WppppbkbHqqqq"   --   28
-  ,"NNMNHHMNMMHNHHHHWW#UVY'!(% .jAdzXs1++n-<J@I(<v<<+JdWHXXmgHfVWW0WHHBUQmNNgNNMmAXWbbkkbkkkqk"   --   29
-  ,"MMHWBHkXMHH9YTVO<jP<<~_.(L(&JVM9MMNNmZq2V8XWkXW0VwIdWkwUwXuXZVzOZ=!`_7>jMMMWWpWXXUVUWkHkHq"   --   30
-  ,"UWkv+1<_Hi-(_(i(_(hJzY'1j@I7iJW?3udMMR(&dUUXUOAQnxzdHWwkVXOwIz?~~ -.~++XVXIwUUUUOOwUXWUUWH"   --   31
-  ,"                                                                                          "   --   32
-  ,"                                                                                          "   --   33
-  ,"                                                                                          "   --   34
-  ,"                                                                                          "   --   35
-  ,"                                                                                          "   --   36
-  ,"                                                                                          "   --   37
-  ,"                                                                                          "   --   38
-  ,"                                                                                          "   --   39
-  ,"                                                                                          "]  --   40
---  123456789012345678901234567890123456789012345678901234567890123456789012345
---           1         2         3         4         5         6         7
---
+-- | Built-in engine RTP primitive & town/facility ASCII art (PictureID 0..999).
+--   IDs:
+--     0   : Blank mask
+--     1   : Treasure chest (closed)
+--     2   : Treasure chest (opened)
+--     51  : Event picture frame
+--     101 : Castle (city)
+--     102 : Tavern
+--     103 : Inn
+--     104 : Trading Post
+--     105 : Temple
+--     106 : Edge of Town
+--     107 : Training Grounds
+--     108 : Total Annihilation
+picOfPrimitive :: Int -> Craphic
+picOfPrimitive 0   = fromTexts 'X' $ replicate 100 (replicate 100 ' ')
+picOfPrimitive 1   = treasureChest
+picOfPrimitive 2   = treasure
+picOfPrimitive 51  = fromTextsA '#' 'w' frame51
+picOfPrimitive 101 = city2
+picOfPrimitive 102 = tavern
+picOfPrimitive 103 = inn
+picOfPrimitive 104 = tradingPost
+picOfPrimitive 105 = temple
+picOfPrimitive 106 = edgeOfTown
+picOfPrimitive 107 = trainingGrounds
+picOfPrimitive 108 = totalAnnihilationBg
+picOfPrimitive _   = mempty
+
+frame51 :: [String]
+frame51 =
+  ["###########################################################################"   --   1
+  ,"###########################################################################"   --   2
+  ,"###########################################################################"   --   3
+  ,"###########################################################################"   --   4
+  ,"###########################################################################"   --   5
+  ,"###########################################################################"   --   6
+  ,"###########################################################################"   --   7
+  ,"###########################################################################"   --   8
+  ,"#############+-----------------------------------------------+#############"   --   9
+  ,"#############|                                               |#############"   --   10
+  ,"#############|                                               |#############"   --   11
+  ,"#############|                                               |#############"   --   12
+  ,"#############|                                               |#############"   --   13
+  ,"#############|                                               |#############"   --   14
+  ,"#############|                                               |#############"   --   15
+  ,"#############|                                               |#############"   --   16
+  ,"#############|                                               |#############"   --   17
+  ,"#############|                                               |#############"   --   18
+  ,"#############|                                               |#############"   --   19
+  ,"#############|                                               |#############"   --   20
+  ,"#############|                                               |#############"   --   21
+  ,"#############|                                               |#############"   --   22
+  ,"#############|                                               |#############"   --   23
+  ,"#############|                                               |#############"   --   24
+  ,"#############|                                               |#############"   --   25
+  ,"#############|                                               |#############"   --   26
+  ,"#############|                                               |#############"   --   27
+  ,"#############|                                               |#############"   --   28
+  ,"#############+-----------------------------------------------+#############"   --   29
+  ,"###########################################################################"   --   30
+  ,"###########################################################################"   --   31
+  ,"###########################################################################"   --   32
+  ,"###########################################################################"   --   33
+  ,"###########################################################################"   --   34
+  ,"###########################################################################"   --   35
+  ,"###########################################################################"   --   36
+  ,"###########################################################################"   --   37
+  ,"###########################################################################"   --   38
+  ,"###########################################################################"   --   39
+  ,"###########################################################################"   --   40
+  ,"###########################################################################"]  --   41
+
 
 city2 :: Craphic
 city2 = fromTextsA ' ' 'B'

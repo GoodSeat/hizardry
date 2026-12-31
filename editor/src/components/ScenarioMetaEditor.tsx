@@ -1,9 +1,13 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import type { FormulaScope } from "../formulaCatalog";
+import type { ScenarioAssetsCatalog } from "../types";
 import type { DbReferenceBundle } from "./DatabaseEditorPane";
 import { FormulaInput } from "./FormulaInput";
+import { PictureInspectModal } from "./PictureAaViewer";
 
 interface ScenarioMetaEditorProps {
+  scenarioPath: string;
+  assets: ScenarioAssetsCatalog | null;
   revision: string;
   content: Record<string, unknown>;
   refs: DbReferenceBundle;
@@ -156,6 +160,23 @@ const TOWN_FACILITIES: Array<{
   { key: "trainingGrounds", label: "訓練場", defJp: "訓練場", defEn: "Training Grounds" }
 ];
 
+const SCENARIO_PICTURE_SLOTS: Array<{
+  key: string;
+  label: string;
+  defId: number;
+}> = [
+  { key: "castle", label: "城 / 拠点", defId: 101 },
+  { key: "tavern", label: "酒場", defId: 102 },
+  { key: "inn", label: "宿屋", defId: 103 },
+  { key: "tradingPost", label: "商店", defId: 104 },
+  { key: "temple", label: "寺院", defId: 105 },
+  { key: "edgeOfTown", label: "町外れ", defId: 106 },
+  { key: "trainingGrounds", label: "訓練場", defId: 107 },
+  { key: "annihilation", label: "全滅", defId: 108 },
+  { key: "treasureChestClosed", label: "宝箱（閉）", defId: 1 },
+  { key: "treasureChestOpened", label: "宝箱（開）", defId: 2 }
+];
+
 interface InnPlanDraft {
   key: string;
   name: { en: string; jp: string };
@@ -272,6 +293,8 @@ function normalizeInitialChar(raw: Record<string, unknown>, refs: DbReferenceBun
 }
 
 export const ScenarioMetaEditor: React.FC<ScenarioMetaEditorProps> = ({
+  scenarioPath,
+  assets,
   revision,
   content,
   refs,
@@ -285,6 +308,15 @@ export const ScenarioMetaEditor: React.FC<ScenarioMetaEditorProps> = ({
   const [origStr, setOrigStr] = useState<string>(JSON.stringify(content));
   const [addShopItemId, setAddShopItemId] = useState<string>("");
   const [selectedCharIdx, setSelectedCharIdx] = useState<number>(0);
+  const [inspectPic, setInspectPic] = useState<{ id: number; label: string; imageUrl?: string | null } | null>(null);
+
+  const pictureUrlMap = useMemo(() => {
+    const m = new Map<number, string>();
+    for (const p of assets?.pictures || []) {
+      if (p.numericId !== null && p.effectiveUrl) m.set(p.numericId, p.effectiveUrl);
+    }
+    return m;
+  }, [assets]);
 
   useEffect(() => {
     const clone = JSON.parse(JSON.stringify(content)) as Record<string, unknown>;
@@ -327,6 +359,9 @@ export const ScenarioMetaEditor: React.FC<ScenarioMetaEditorProps> = ({
     : ["Disable", "Normal", "AlwaysN"];
   const townNames = (draft.townNames && typeof draft.townNames === "object"
     ? draft.townNames
+    : {}) as Record<string, unknown>;
+  const pictures = (draft.pictures && typeof draft.pictures === "object"
+    ? draft.pictures
     : {}) as Record<string, unknown>;
   const shopItems = (draft.shopItems && typeof draft.shopItems === "object"
     ? draft.shopItems
@@ -629,6 +664,117 @@ export const ScenarioMetaEditor: React.FC<ScenarioMetaEditorProps> = ({
                         value={pair.en}
                         onChange={(e) => setFac("en", e.target.value)}
                       />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="form-card">
+              <div className="panel-title">城・各施設・宝箱の絵 ID 設定 (pictures, 空欄で既定 ID)</div>
+              <div className="muted-note" style={{ marginBottom: 8 }}>
+                GUI 画像（<code>pictures/&lt;id&gt;.jpg|png</code> → <code>res/pictures/&lt;id&gt;.*</code>）と
+                CUI AA（<code>pictures/&lt;id&gt;.txt</code> → エンジン組込 AA）を共通の PictureID で指定できます。
+              </div>
+              <datalist id="scenario-picture-ids">
+                {(assets?.pictures || [])
+                  .filter((p) => p.numericId !== null)
+                  .map((p) => (
+                    <option key={p.slot} value={String(p.numericId)} />
+                  ))}
+              </datalist>
+              <div className="sublist">
+                {SCENARIO_PICTURE_SLOTS.map((sl) => {
+                  const rawVal = pictures[sl.key];
+                  const hasOverride = typeof rawVal === "number" && Number.isInteger(rawVal);
+                  const effectiveId = hasOverride ? rawVal : sl.defId;
+                  const imgUrl = pictureUrlMap.get(effectiveId) ?? null;
+                  const setPicId = (rawText: string) => {
+                    const trimmed = rawText.trim();
+                    update((c) => {
+                      const nextPics = { ...pictures };
+                      if (!trimmed) {
+                        delete nextPics[sl.key];
+                      } else {
+                        const n = Number(trimmed);
+                        if (Number.isInteger(n) && n >= 0) {
+                          nextPics[sl.key] = n;
+                        }
+                      }
+                      const out = { ...c };
+                      if (Object.keys(nextPics).length === 0) delete out.pictures;
+                      else out.pictures = nextPics;
+                      return out;
+                    });
+                  };
+                  return (
+                    <div
+                      key={sl.key}
+                      className="town-name-row"
+                      style={{ gridTemplateColumns: "180px 56px 140px auto", alignItems: "center" }}
+                    >
+                      <span className="town-name-label">
+                        {sl.label} <code className="muted-code">{sl.key}</code>
+                      </span>
+                      <div
+                        style={{
+                          width: 48,
+                          height: 36,
+                          borderRadius: 4,
+                          border: "1px solid var(--border)",
+                          background: "#0d0f14",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          overflow: "hidden",
+                          cursor: "pointer"
+                        }}
+                        title={`クリックで画像 & AA を確認 (#${effectiveId})`}
+                        onClick={() =>
+                          setInspectPic({ id: effectiveId, label: `${sl.label} (#${effectiveId})`, imageUrl: imgUrl })
+                        }
+                      >
+                        {imgUrl ? (
+                          <img
+                            src={imgUrl}
+                            alt={`#${effectiveId}`}
+                            style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                          />
+                        ) : (
+                          <span className="muted-note" style={{ fontSize: 10 }}>
+                            #{effectiveId}
+                          </span>
+                        )}
+                      </div>
+                      <input
+                        type="number"
+                        min={0}
+                        list="scenario-picture-ids"
+                        className="text-input mono-input"
+                        placeholder={`既定: ${sl.defId}`}
+                        value={hasOverride ? String(rawVal) : ""}
+                        onChange={(e) => setPicId(e.target.value)}
+                      />
+                      <div className="inline-field">
+                        <button
+                          type="button"
+                          className="mini-btn"
+                          onClick={() =>
+                            setInspectPic({
+                              id: effectiveId,
+                              label: `${sl.label} (#${effectiveId})`,
+                              imageUrl: imgUrl
+                            })
+                          }
+                        >
+                          画像 / AA 確認
+                        </button>
+                        {hasOverride && (
+                          <button type="button" className="mini-btn" onClick={() => setPicId("")}>
+                            既定 ({sl.defId}) に戻す
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -1417,6 +1563,15 @@ export const ScenarioMetaEditor: React.FC<ScenarioMetaEditorProps> = ({
           </div>
         )}
       </div>
+      {inspectPic && (
+        <PictureInspectModal
+          scenarioPath={scenarioPath}
+          pictureId={inspectPic.id}
+          imageUrl={inspectPic.imageUrl}
+          title={inspectPic.label}
+          onClose={() => setInspectPic(null)}
+        />
+      )}
     </div>
   );
 };

@@ -575,6 +575,7 @@ serializeDatabase s w category mId = case category of
   "summary" ->
     let caps = GA.scenarioCapabilities (GA.scenarioOption s)
         tn   = GA.scenarioTownNames (GA.scenarioOption s)
+        sp   = GA.scenarioPictures (GA.scenarioOption s)
     in JObj
     [ "scenarioName" .= JStr (scenarioName s)
     , "scenarioVersion" .= JArr (map jIntVal (scenarioVersion s))
@@ -594,6 +595,18 @@ serializeDatabase s w category mId = case category of
         , "temple"          .= JStr (langText w (townTemple tn))
         , "edgeOfTown"      .= JStr (langText w (townEdgeOfTown tn))
         , "trainingGrounds" .= JStr (langText w (townTrainingGrounds tn))
+        ]
+    , "pictures" .= JObj
+        [ "castle"              .= jIntVal (pictureID (GA.picCastle sp))
+        , "tavern"              .= jIntVal (pictureID (GA.picTavern sp))
+        , "inn"                 .= jIntVal (pictureID (GA.picInn sp))
+        , "tradingPost"         .= jIntVal (pictureID (GA.picTradingPost sp))
+        , "temple"              .= jIntVal (pictureID (GA.picTemple sp))
+        , "edgeOfTown"          .= jIntVal (pictureID (GA.picEdgeOfTown sp))
+        , "trainingGrounds"     .= jIntVal (pictureID (GA.picTrainingGrounds sp))
+        , "annihilation"        .= jIntVal (pictureID (GA.picAnnihilation sp))
+        , "treasureChestClosed" .= jIntVal (pictureID (GA.picTreasureChestClosed sp))
+        , "treasureChestOpened" .= jIntVal (pictureID (GA.picTreasureChestOpened sp))
         ]
     , "capabilities" .= JObj
         [ "supportedUIModes"    .= jStrList (map show (GA.supportedUIModes caps))

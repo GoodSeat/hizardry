@@ -87,10 +87,12 @@ import Engine.GameAuto
   , Scenario(..)
   , ScenarioCapabilities(..)
   , ScenarioOption(..)
+  , ScenarioPictures(..)
   , applyEventBgmIfAmbient
   , isInteractiveEvent
   , nextInputType
   , placeDisplayName
+  , placePictureId
   , resolveInputMode
   , resolveUIMode
   , runGameState
@@ -114,7 +116,6 @@ import MCP.Serialize
   , serializeWorld
   , serializeWorldOption
   )
-import UI.CuiRender.TownArt (treasure, treasureChest)
 
 -- ==========================================================================
 -- Configuration & Session State
@@ -734,9 +735,11 @@ serializeUiFrame cfg sess = do
       mTreasureOpened = case (mEventPic, place w) of
         (Nothing, FindTreasureChest _ opened) -> Just opened
         _                                     -> Nothing
+      sp          = scenarioPictures (scenarioOption s)
+      treasurePid opened = if opened then picTreasureChestOpened sp else picTreasureChestClosed sp
       picAscii    = case mTreasureOpened of
         Just opened ->
-          let txt = craphicToText (75, 41) (picFn (Just (Single (PictureID (if opened then 2 else 1)))))
+          let txt = craphicToText (75, 41) (picFn (Just (Single (treasurePid opened))))
           in if null (filter (\c -> c /= ' ' && c /= '\n') txt) then Nothing else Just txt
         Nothing -> renderPicAscii picFn mEventPic
       statusJ     = case ev of
@@ -749,11 +752,11 @@ serializeUiFrame cfg sess = do
             Nothing -> JNull
         _ -> JNull
   mazeJ <- buildMazeViewJson mStore (bcScenarioPath cfg) s w am ev
-  bgAsset0 <- resolvePlaceBackgroundUrl mStore (bcScenarioPath cfg) am (place w)
+  bgAsset0 <- resolvePlaceBackgroundUrl mStore (bcScenarioPath cfg) am sp (place w)
   picImagePath <- case mEventPic of
     Just pi0 -> resolvePictureImageUrl mStore (bcScenarioPath cfg) pi0
     Nothing  -> case mTreasureOpened of
-      Just opened -> resolvePictureImageUrl mStore (bcScenarioPath cfg) (Single (PictureID (if opened then 2 else 1)))
+      Just opened -> resolvePictureImageUrl mStore (bcScenarioPath cfg) (Single (treasurePid opened))
       Nothing     -> return Nothing
   let audioEv = applyEventBgmIfAmbient (bsActiveEventBgm sess) ev
   (bgmJ, seJ) <- resolveAudioFrame mStore (bcScenarioPath cfg) audM (place w) audioEv
@@ -931,17 +934,18 @@ resolvePlaceBackground scM pl = do
 
 -- | Resolve town/facility background URL:
 --   1. Explicit override in scenario `assets.json` (`amVisuals scM`)
---   2. PictureID convention (101..108): scenario `pictures/<id>.ext` -> `res/pictures/<id>.ext`
-resolvePlaceBackgroundUrl :: Maybe PackStore -> Maybe FilePath -> AssetManifest -> Place -> IO (Maybe FilePath)
-resolvePlaceBackgroundUrl mStore mScPath scM pl = case placeVisualAssetId pl of
+--   2. Configured PictureID from scenario `pictures` (defaults 101..108):
+--      scenario `pictures/<id>.ext` -> `res/pictures/<id>.ext`
+resolvePlaceBackgroundUrl :: Maybe PackStore -> Maybe FilePath -> AssetManifest -> ScenarioPictures -> Place -> IO (Maybe FilePath)
+resolvePlaceBackgroundUrl mStore mScPath scM sp pl = case placeVisualAssetId pl of
   Nothing  -> return Nothing
   Just vid -> case Map.lookup vid (amVisuals scM) >>= vaImagePath of
     Just explicitPath -> Just <$> resolveAssetUrl mStore mScPath explicitPath
-    Nothing           -> case bgPictureId vid of
-      Just pid -> resolvePictureImageUrl mStore mScPath (Single (PictureID pid))
-      Nothing  -> case Map.lookup vid (amVisuals defaultAssetManifest) >>= vaImagePath of
-        Just defPath -> Just <$> resolveAssetUrl mStore mScPath defPath
-        Nothing      -> return Nothing
+    Nothing           -> case placePictureId sp pl of
+      Just pid -> resolvePictureImageUrl mStore mScPath (Single pid)
+      Nothing  -> case bgPictureId vid of
+        Just pid -> resolvePictureImageUrl mStore mScPath (Single (PictureID pid))
+        Nothing  -> return Nothing
 
 serializeEnemyVisuals :: (Maybe PictureInf -> Craphic)
                       -> Maybe PackStore

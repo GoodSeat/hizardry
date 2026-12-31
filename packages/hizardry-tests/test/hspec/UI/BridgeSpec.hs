@@ -16,6 +16,7 @@ import Data.ScenarioPack (PackStore(..), defaultPackKey)
 import Data.World (InputMode(..), Language(..), UIMode(..), Place(..), World(..), WorldOption(..))
 import qualified BuiltinPictures
 import qualified Data.Characters as Chara
+import Engine.GameAuto (Scenario(..), ScenarioOption(..), ScenarioPictures(..))
 import Engine.InCastle (inCastle)
 import MCP.Json (JValue(..), jIntVal, jLookup, jLookupArr, jLookupBool, jLookupInt, jLookupStr)
 import MCP.Serialize (serializeCharacter)
@@ -275,6 +276,30 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
     jLookupStr "pictureImagePath" fOpened `shouldBe` Just "res/pictures/2.png"
     jLookupStr "pictureAscii" fClosed `shouldSatisfy` (/= Nothing)
     jLookupStr "pictureAscii" fOpened `shouldSatisfy` (/= Nothing)
+
+  it "respects custom scenarioPictures IDs for town backgrounds and treasure chests" $
+    withTempSaveDir "savedata_bridge_spec_tmp" $ do
+    let cfg = miniCryptBridgeConfig { bcPicOf = BuiltinPictures.pic }
+    s0 <- initBridgeSession cfg [UIGui2D] [CursorMenu] (Just 42) False (Just JPN)
+    let sc0 = bsScenario s0
+        opt0 = scenarioOption sc0
+        sp0 = scenarioPictures opt0
+        customSp = sp0
+          { picCastle              = PictureID 105
+          , picTreasureChestClosed = PictureID 2
+          , picTreasureChestOpened = PictureID 1
+          }
+        scCustom = sc0 { scenarioOption = opt0 { scenarioPictures = customSp } }
+        sCastle  = s0 { bsScenario = scCustom }
+        pos0     = Position N 0 0 0
+        sChest   = sCastle
+          { bsWorld        = (bsWorld sCastle) { place = FindTreasureChest pos0 False }
+          , bsCurrentEvent = battleCommand "^I)調べる"
+          }
+    fCastle <- serializeUiFrame cfg sCastle
+    fChest  <- serializeUiFrame cfg sChest
+    (jLookup "visual" fCastle >>= jLookupStr "backgroundPath") `shouldBe` Just "res/pictures/105.jpg"
+    jLookupStr "pictureImagePath" fChest `shouldBe` Just "res/pictures/2.png"
 
   it "centers ShowMap localCells on scrolled viewOffset (dx, dy) and preserves visited flags" $
     withTempSaveDir "savedata_bridge_spec_tmp" $ do

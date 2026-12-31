@@ -98,6 +98,46 @@ placeDisplayName tn lang pl = case pl of
     pick (Jp a)      = a
     pick (EnJp e j)  = if lang == ENG then e else j
 
+data ScenarioPictures = ScenarioPictures {
+      picCastle              :: !PictureID
+    , picTavern              :: !PictureID
+    , picInn                 :: !PictureID
+    , picTradingPost         :: !PictureID
+    , picTemple              :: !PictureID
+    , picEdgeOfTown          :: !PictureID
+    , picTrainingGrounds     :: !PictureID
+    , picAnnihilation        :: !PictureID
+    , picTreasureChestClosed :: !PictureID
+    , picTreasureChestOpened :: !PictureID
+    } deriving (Show, Eq)
+
+defaultScenarioPictures :: ScenarioPictures
+defaultScenarioPictures = ScenarioPictures {
+      picCastle              = PictureID 101
+    , picTavern              = PictureID 102
+    , picInn                 = PictureID 103
+    , picTradingPost         = PictureID 104
+    , picTemple              = PictureID 105
+    , picEdgeOfTown          = PictureID 106
+    , picTrainingGrounds     = PictureID 107
+    , picAnnihilation        = PictureID 108
+    , picTreasureChestClosed = PictureID 1
+    , picTreasureChestOpened = PictureID 2
+    }
+
+placePictureId :: ScenarioPictures -> Place -> Maybe PictureID
+placePictureId sp pl = case pl of
+    InCastle          -> Just (picCastle sp)
+    Tavern            -> Just (picTavern sp)
+    Inn               -> Just (picInn sp)
+    TradingPost       -> Just (picTradingPost sp)
+    Temple            -> Just (picTemple sp)
+    InEdgeOfTown      -> Just (picEdgeOfTown sp)
+    EnteringMaze      -> Just (picEdgeOfTown sp)
+    TrainingGrounds   -> Just (picTrainingGrounds sp)
+    TotalAnnihilation -> Just (picAnnihilation sp)
+    _                 -> Nothing
+
 data ScenarioOption = ScenarioOption {
       enableEffectDumapic   :: [Spell.CheckLocationType]
     , enableMinimapType     :: [MiniMapType]
@@ -105,6 +145,7 @@ data ScenarioOption = ScenarioOption {
     , enableEnemyCompendium :: !Bool
     , scenarioCapabilities  :: !ScenarioCapabilities
     , scenarioTownNames     :: !TownNames
+    , scenarioPictures      :: !ScenarioPictures
     }
       
 

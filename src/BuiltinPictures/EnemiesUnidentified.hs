@@ -1,5 +1,5 @@
 {-# OPTIONS_GHC -O0 #-}
-module Scenario1.PicturesOfEnemiesUnidentified (picOfEnemiesUnidentified) where
+module BuiltinPictures.EnemiesUnidentified (picOfEnemiesUnidentified) where
 
 import PreludeL
 import Control.CUI

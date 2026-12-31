@@ -12,7 +12,7 @@ import Data.Maybe (fromJust)
 import Data.String (IsString(..))
 import System.Random (mkStdGen)
 
-import Engine.GameAuto (GameState, Scenario(..), ScenarioOption(..), InitScenario(..), initScenario, GameMachine, defaultFormulas, defaultCapabilities, defaultTownNames, stepGameEither, Event(None))
+import Engine.GameAuto (GameState, Scenario(..), ScenarioOption(..), InitScenario(..), initScenario, GameMachine, defaultFormulas, defaultCapabilities, defaultTownNames, defaultScenarioPictures, stepGameEither, Event(None))
 import Engine.BattleAction (cast, verbForSpell)
 import Data.World
 import Data.Primitive
@@ -114,7 +114,7 @@ testScenario :: Scenario
 testScenario = initScenario (InitScenario {
       initScenarioName     = "TestScenario"
     , initScenarioVersion  = [1,0,0,0]
-    , initScenarioOption   = ScenarioOption [] [] True True defaultCapabilities defaultTownNames
+    , initScenarioOption   = ScenarioOption [] [] True True defaultCapabilities defaultTownNames defaultScenarioPictures
     , initEnteringMazeMessage = ""
     , initRaces            = [testRace]
     , initJobs             = [testJob]
