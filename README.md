@@ -373,8 +373,8 @@ scenarios/<シナリオ名>/
 ```json
 {
   "backgrounds": {
-    "castle": { "image": "res/backgrounds/inCastle.jpg" },
-    "tavern": { "image": "res/backgrounds/inTavern.jpg" }
+    "castle": { "image": "res/pictures/101.jpg" },
+    "tavern": { "image": "res/pictures/102.jpg" }
   },
   "dungeonThemes": {
     "crypt_stone": {

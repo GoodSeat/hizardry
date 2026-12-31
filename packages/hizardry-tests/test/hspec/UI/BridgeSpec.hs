@@ -14,6 +14,7 @@ import Data.SaveSlot (GameStartMode(..))
 import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath)
 import Data.ScenarioPack (PackStore(..), defaultPackKey)
 import Data.World (InputMode(..), Language(..), UIMode(..), Place(..), World(..), WorldOption(..))
+import qualified BuiltinPictures
 import qualified Data.Characters as Chara
 import Engine.InCastle (inCastle)
 import MCP.Json (JValue(..), jIntVal, jLookup, jLookupArr, jLookupBool, jLookupInt, jLookupStr)
@@ -65,11 +66,11 @@ spec :: Spec
 spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
   it "resolves Engine RTP backgrounds for town places when scenario manifest is empty" $ do
     resolvePlaceBackground emptyAssetManifest InCastle
-      `shouldBe` Just "res/backgrounds/inCastle.jpg"
+      `shouldBe` Just "res/pictures/101.jpg"
     resolvePlaceBackground emptyAssetManifest Tavern
-      `shouldBe` Just "res/backgrounds/inTavern.jpg"
+      `shouldBe` Just "res/pictures/102.jpg"
     resolvePlaceBackground emptyAssetManifest TotalAnnihilation
-      `shouldBe` Just "res/backgrounds/annihilation.jpg"
+      `shouldBe` Just "res/pictures/108.jpg"
 
   it "parses client special keys and raw text phrases accurately" $ do
     parseClientInput False "ESC"    `shouldBe` Key "\ESC"
@@ -88,7 +89,7 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
     f0 <- serializeUiFrame miniCryptBridgeConfig s0Pref
     (jLookup "resolved" f0 >>= jLookupStr "activeUI")    `shouldBe` Just "gui2d"
     (jLookup "resolved" f0 >>= jLookupStr "activeInput") `shouldBe` Just "cursor_menu"
-    (jLookup "visual" f0   >>= jLookupStr "backgroundPath") `shouldBe` Just "res/backgrounds/inCastle.jpg"
+    (jLookup "visual" f0   >>= jLookupStr "backgroundPath") `shouldBe` Just "res/pictures/101.jpg"
     (jLookup "audio" f0 >>= jLookup "bgm" >>= jLookupStr "path") `shouldBe` Just "res/bgm/inCastle.mp3"
 
     -- Form 3-member party (g -> a -> 1 -> 1 -> 1 -> l) and enter B1F Maze (e -> m -> l)
@@ -257,7 +258,8 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
 
   it "resolves treasure chest image & ASCII art for FindTreasureChest (closed and opened)" $
     withTempSaveDir "savedata_bridge_spec_tmp" $ do
-    s0 <- initBridgeSession miniCryptBridgeConfig [UIGui2D] [CursorMenu] (Just 42) False (Just JPN)
+    let cfg = miniCryptBridgeConfig { bcPicOf = BuiltinPictures.pic }
+    s0 <- initBridgeSession cfg [UIGui2D] [CursorMenu] (Just 42) False (Just JPN)
     let pos0 = Position N 0 0 0
         sClosed = s0
           { bsWorld        = (bsWorld s0) { place = FindTreasureChest pos0 False }
@@ -267,8 +269,8 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
           { bsWorld        = (bsWorld s0) { place = FindTreasureChest pos0 True }
           , bsCurrentEvent = message "100 G.P. を手に入れた！"
           }
-    fClosed <- serializeUiFrame miniCryptBridgeConfig sClosed
-    fOpened <- serializeUiFrame miniCryptBridgeConfig sOpened
+    fClosed <- serializeUiFrame cfg sClosed
+    fOpened <- serializeUiFrame cfg sOpened
     jLookupStr "pictureImagePath" fClosed `shouldBe` Just "res/pictures/1.png"
     jLookupStr "pictureImagePath" fOpened `shouldBe` Just "res/pictures/2.png"
     jLookupStr "pictureAscii" fClosed `shouldSatisfy` (/= Nothing)

@@ -141,7 +141,7 @@ export const AssetsManifestEditor: React.FC<{
                 <input
                   className="text-input mono-input"
                   list="assets-bg-files"
-                  placeholder="画像パス (例: res/backgrounds/inCastle.jpg)"
+                  placeholder="画像パス (例: res/pictures/101.jpg)"
                   value={img}
                   onChange={(e) => updateBg(e.target.value, cui)}
                 />

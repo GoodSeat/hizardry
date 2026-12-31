@@ -14,6 +14,14 @@ res/pictures/*.jpeg
 res/pictures/*.webp
 !res/pictures/1.png
 !res/pictures/2.png
+!res/pictures/101.jpg
+!res/pictures/102.jpg
+!res/pictures/103.jpg
+!res/pictures/104.jpg
+!res/pictures/105.jpg
+!res/pictures/106.jpg
+!res/pictures/107.jpg
+!res/pictures/108.jpg
 hizardry.cabal
 packages/*/*.cabal
 tags

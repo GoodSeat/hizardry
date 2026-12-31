@@ -9,6 +9,7 @@ module Data.Manifest
   , defaultAssetManifest
   , defaultAudioManifest
   , resolveVisualAsset
+  , bgPictureId
   , resolveDungeonTheme
   , resolveDungeonThemeName
   , emptyDungeonTheme
@@ -90,23 +91,35 @@ data AssetManifest = AssetManifest
 emptyAssetManifest :: AssetManifest
 emptyAssetManifest = AssetManifest Map.empty Map.empty Map.empty
 
--- | Engine default RTP visual asset manifest matching res/backgrounds/*.jpg.
+-- | Engine default RTP visual asset manifest matching res/pictures/101..108.jpg.
 defaultAssetManifest :: AssetManifest
 defaultAssetManifest = AssetManifest
   { amVisuals = Map.fromList
-      [ (BgCastle,          VisualAssetEntry Nothing (Just "res/backgrounds/inCastle.jpg")        [])
-      , (BgTavern,          VisualAssetEntry Nothing (Just "res/backgrounds/inTavern.jpg")        [])
-      , (BgInn,             VisualAssetEntry Nothing (Just "res/backgrounds/inAdventuresInn.jpg") [])
-      , (BgTradingPost,     VisualAssetEntry Nothing (Just "res/backgrounds/inPost.jpg")          [])
-      , (BgTemple,          VisualAssetEntry Nothing (Just "res/backgrounds/inTemple.jpg")        [])
-      , (BgEdgeOfTown,      VisualAssetEntry Nothing (Just "res/backgrounds/inEdgeOfTown.jpg")    [])
-      , (BgTrainingGrounds, VisualAssetEntry Nothing (Just "res/backgrounds/trainingGrounds.jpg") [])
-      , (BgAnnihilation,    VisualAssetEntry Nothing (Just "res/backgrounds/annihilation.jpg")    [])
+      [ (BgCastle,          VisualAssetEntry Nothing (Just "res/pictures/101.jpg") [])
+      , (BgTavern,          VisualAssetEntry Nothing (Just "res/pictures/102.jpg") [])
+      , (BgInn,             VisualAssetEntry Nothing (Just "res/pictures/103.jpg") [])
+      , (BgTradingPost,     VisualAssetEntry Nothing (Just "res/pictures/104.jpg") [])
+      , (BgTemple,          VisualAssetEntry Nothing (Just "res/pictures/105.jpg") [])
+      , (BgEdgeOfTown,      VisualAssetEntry Nothing (Just "res/pictures/106.jpg") [])
+      , (BgTrainingGrounds, VisualAssetEntry Nothing (Just "res/pictures/107.jpg") [])
+      , (BgAnnihilation,    VisualAssetEntry Nothing (Just "res/pictures/108.jpg") [])
       ]
   , amDungeonThemes = Map.fromList
       [ ("default", emptyDungeonTheme "#0b0d13" 1.2 5.5) ]
   , amFloorThemes = Map.empty
   }
+
+-- | Standard PictureID mapping for town/facility backgrounds (101..108).
+bgPictureId :: VisualAssetId -> Maybe Int
+bgPictureId BgCastle          = Just 101
+bgPictureId BgTavern          = Just 102
+bgPictureId BgInn             = Just 103
+bgPictureId BgTradingPost     = Just 104
+bgPictureId BgTemple          = Just 105
+bgPictureId BgEdgeOfTown      = Just 106
+bgPictureId BgTrainingGrounds = Just 107
+bgPictureId BgAnnihilation    = Just 108
+bgPictureId _                 = Nothing
 
 -- | Resolve a visual asset using Scenario manifest first, falling back to Engine RTP.
 resolveVisualAsset :: AssetManifest -> AssetManifest -> VisualAssetId -> Maybe VisualAssetEntry

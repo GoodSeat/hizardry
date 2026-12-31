@@ -1709,9 +1709,12 @@ listScenarioAssets rawDir = do
       rtpSe    <- map (\f -> Aeson.object ["file" .= ("res/se/" ++ f), "name" .= f, "scope" .= ("rtp" :: String), "kind" .= ("se" :: String), "url" .= ("/res/se/" ++ f)])
                   . filter (hasExtIn assetAudioExts) . sort <$> safeListDir "res/se"
 
-      -- 4. Backgrounds (res/backgrounds/)
-      rtpBgs   <- map (\f -> Aeson.object ["file" .= ("res/backgrounds/" ++ f), "name" .= f, "url" .= ("/res/backgrounds/" ++ f)])
-                  . filter (hasExtIn assetImgExts) . sort <$> safeListDir "res/backgrounds"
+      -- 4. Town/facility backgrounds (res/pictures/101..108.*)
+      let isBgFile fn = case reads (fst (dropFileExt fn)) :: [(Int, String)] of
+            [(n, "")] -> n >= 101 && n <= 108 && hasExtIn assetImgExts fn
+            _         -> False
+      rtpBgs   <- map (\f -> Aeson.object ["file" .= ("res/pictures/" ++ f), "name" .= f, "url" .= ("/res/pictures/" ++ f)])
+                  . filter isBgFile . sort <$> safeListDir "res/pictures"
 
       return $ Right $ Aeson.object
         [ "scenarioPath" .= scDir

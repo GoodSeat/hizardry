@@ -1,28 +1,28 @@
 {
   "backgrounds": {
     "annihilation": {
-      "image": "res/backgrounds/annihilation.jpg"
+      "image": "res/pictures/108.jpg"
     },
     "castle": {
-      "image": "res/backgrounds/inCastle.jpg"
+      "image": "res/pictures/101.jpg"
     },
     "edge_of_town": {
-      "image": "res/backgrounds/inEdgeOfTown.jpg"
+      "image": "res/pictures/106.jpg"
     },
     "inn": {
-      "image": "res/backgrounds/inAdventuresInn.jpg"
+      "image": "res/pictures/103.jpg"
     },
     "tavern": {
-      "image": "res/backgrounds/inTavern.jpg"
+      "image": "res/pictures/102.jpg"
     },
     "temple": {
-      "image": "res/backgrounds/inTemple.jpg"
+      "image": "res/pictures/105.jpg"
     },
     "trading_post": {
-      "image": "res/backgrounds/inPost.jpg"
+      "image": "res/pictures/104.jpg"
     },
     "training_grounds": {
-      "image": "res/backgrounds/trainingGrounds.jpg"
+      "image": "res/pictures/107.jpg"
     }
   },
   "dungeonThemes": {
