@@ -689,7 +689,7 @@
         elMazeCanvas.classList.add("hidden");
         elMaze3dCanvas.classList.remove("hidden");
         const mv = frame.mazeView;
-        const leftBadge = mv.superLight ? `<span style="color:#8ce0ff">✦ LOMILWA</span>` : (mv.onLight ? `<span style="color:#ffe29e">☀ MILWA</span>` : `<span></span>`);
+        const leftBadge = mv.superLight ? `<span style="color:#8ce0ff">✦ TRUE LIGHT</span>` : (mv.onLight ? `<span style="color:#ffe29e">☀ LIGHT</span>` : `<span></span>`);
         const rightBadge = mv.isInfinite ? `<span style="color:#c4b5fd">∞ ENDLESS FLOOR · 3D</span>` : `<span style="color:#9aa8c7">3D WebGL</span>`;
         const centerMsg = mv.inStone ? `<div class="hud3d-center-msg" style="color:#e05252">IN SOLID ROCK !!</div>`
                         : mv.inDark  ? `<div class="hud3d-center-msg">— 暗闇 (DARK ZONE) —</div>`

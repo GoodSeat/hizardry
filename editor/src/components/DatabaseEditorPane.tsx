@@ -2306,7 +2306,7 @@ const SpellForm: React.FC<{
                   checked={Boolean(effect.super)}
                   onChange={(e) => setEffect({ ...effect, super: e.target.checked })}
                 />
-                <span>上位灯り (super: ロミルワ相当・隠し扉透視＆長距離)</span>
+                <span>上位灯り (super: ダークゾーン無視・隠し扉可視化)</span>
               </label>
             </div>
           </div>

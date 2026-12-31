@@ -1859,7 +1859,7 @@ const EventNodeFields: React.FC<{
           )}
           {effKind === "AddLight" && (
             <label className="form-field">
-              <span>歩数 (time) / 上位(super)</span>
+              <span>持続歩数 (time) / 上位灯り (super)</span>
               <div className="inline-field">
                 <input
                   type="number"
@@ -1868,13 +1868,13 @@ const EventNodeFields: React.FC<{
                   value={Number(eff.time ?? 30)}
                   onChange={(e) => onChange({ ...node, effect: { ...eff, time: Number(e.target.value) } })}
                 />
-                <label className="chk-label">
+                <label className="chk-label" title="ダークゾーンを無視して表示し、隠し扉も可視化する">
                   <input
                     type="checkbox"
                     checked={Boolean(eff.super)}
                     onChange={(e) => onChange({ ...node, effect: { ...eff, super: e.target.checked } })}
                   />
-                  <span>super</span>
+                  <span>ダークゾーン無視・隠し扉可視化</span>
                 </label>
               </div>
             </label>

@@ -4,7 +4,6 @@ import type { Direction, EditableMaze } from "../types";
 import { buildPreviewMazeView, stepCamera, turnDir } from "../utils/mazeViewBuilder";
 
 type PreviewMode = "3d" | "2d" | "cui";
-type LightMode = "off" | "milwa" | "lomilwa";
 
 interface MazePreviewPaneProps {
   scenarioPath: string;
@@ -30,15 +29,14 @@ export const MazePreviewPane: React.FC<MazePreviewPaneProps> = ({
   const [mode, setMode] = useState<PreviewMode>(() =>
     window.HizardryMaze3D?.isSupported() ? "3d" : "2d"
   );
-  // 3 mutually exclusive Wizardry light levels so every click has a clear, faithful effect:
-  //   off     -> onLight=false, superLight=false (1-tile dark vision)
-  //   milwa   -> onLight=true,  superLight=false (3-tile torchlight; dark zones dark; secret doors hidden)
-  //   lomilwa -> onLight=true,  superLight=true  (3-tile true light; dark zones cleared; secret doors revealed)
-  const [lightMode, setLightMode] = useState<LightMode>("milwa");
+  // Preview visibility toggles matching engine flags (onLight / superLight):
+  //   onLight        -> extends vision depth from 1 tile to 3 tiles
+  //   ignoreDarkZone -> ignores dark zones and reveals secret doors (engine-original super light)
+  const [onLight, setOnLight] = useState<boolean>(true);
+  const [ignoreDarkZone, setIgnoreDarkZone] = useState<boolean>(false);
   const [cuiAscii, setCuiAscii] = useState<string>("");
 
-  const onLight = lightMode === "milwa" || lightMode === "lomilwa";
-  const superLight = lightMode === "lomilwa";
+  const superLight = ignoreDarkZone;
 
   const canvas2dRef = useRef<HTMLCanvasElement | null>(null);
   const canvas3dRef = useRef<HTMLCanvasElement | null>(null);
@@ -171,7 +169,7 @@ export const MazePreviewPane: React.FC<MazePreviewPaneProps> = ({
         <pre className={`preview-cui ${mode === "cui" ? "" : "hidden"}`}>{cuiAscii}</pre>
         <div className="preview-hud">
           ({camX}, {camY}) B{maze.z + 1}F [{camDir}] ·{" "}
-          {lightMode === "off" ? "消灯" : lightMode === "milwa" ? "ミルワ" : "ロミルワ"}
+          {ignoreDarkZone ? "暗闇無視・隠し扉可視" : onLight ? "灯りON" : "消灯"}
         </div>
       </div>
 
@@ -183,28 +181,23 @@ export const MazePreviewPane: React.FC<MazePreviewPaneProps> = ({
           <button type="button" className="mini-btn" title="後退" onClick={() => move(false)}>▼ 後退</button>
         </div>
 
-        <div className="seg-group" title="灯りレベル（消灯:視界1マス / ミルワ:視界3マス / ロミルワ:暗闇解除＋隠し扉可視化）">
-          <button
-            type="button"
-            className={`seg-btn ${lightMode === "off" ? "active" : ""}`}
-            onClick={() => setLightMode("off")}
-          >
-            消灯
-          </button>
-          <button
-            type="button"
-            className={`seg-btn ${lightMode === "milwa" ? "active" : ""}`}
-            onClick={() => setLightMode("milwa")}
-          >
-            ミルワ
-          </button>
-          <button
-            type="button"
-            className={`seg-btn ${lightMode === "lomilwa" ? "active" : ""}`}
-            onClick={() => setLightMode("lomilwa")}
-          >
-            ロミルワ
-          </button>
+        <div className="light-toggles">
+          <label className="chk-label" title="視界を広げる（OFF: 1マス / ON: 3マス）">
+            <input
+              type="checkbox"
+              checked={onLight}
+              onChange={(e) => setOnLight(e.target.checked)}
+            />
+            <span>灯り</span>
+          </label>
+          <label className="chk-label" title="ダークゾーンを無視して表示し、隠し扉も可視化する（上位灯り効果）">
+            <input
+              type="checkbox"
+              checked={ignoreDarkZone}
+              onChange={(e) => setIgnoreDarkZone(e.target.checked)}
+            />
+            <span>ダークゾーンを無視</span>
+          </label>
         </div>
       </div>
 

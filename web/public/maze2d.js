@@ -458,10 +458,10 @@
     ctx.textAlign = "left";
     if (mazeView.superLight) {
       ctx.fillStyle = "#8ce0ff";
-      ctx.fillText("✦ LOMILWA", 10, 18);
+      ctx.fillText("✦ TRUE LIGHT", 10, 18);
     } else if (mazeView.onLight) {
       ctx.fillStyle = "#ffe29e";
-      ctx.fillText("☀ MILWA", 10, 18);
+      ctx.fillText("☀ LIGHT", 10, 18);
     }
     if (mazeView.isInfinite) {
       ctx.textAlign = "right";
