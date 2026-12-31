@@ -138,10 +138,60 @@
       }
     }
 
-    // 0: Stone Masonry Wall
+    // Helper: hand-drawn wobbly ink line
+    function inkLine(x0, y0, x1, y1, seed, amp) {
+      const dx = x1 - x0;
+      const dy = y1 - y0;
+      const len = Math.hypot(dx, dy);
+      if (len < 4) {
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+        return;
+      }
+      const nx = -dy / len;
+      const ny = dx / len;
+      const steps = Math.max(3, Math.round(len / 20));
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        const off = (hash2(seed + i * 11.3, seed * 0.7) - 0.5) * 2 * amp;
+        ctx.lineTo(x0 + dx * t + nx * off, y0 + dy * t + ny * off);
+      }
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    }
+
+    function inkRect(x, y, w, h, seed, amp) {
+      inkLine(x, y, x + w, y, seed + 1, amp);
+      inkLine(x + w, y, x + w, y + h, seed + 2, amp);
+      inkLine(x + w, y + h, x, y + h, seed + 3, amp);
+      inkLine(x, y + h, x, y, seed + 4, amp);
+    }
+
+    function hatchRegion(x, y, w, h, spacing, seed, alpha) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, w, h);
+      ctx.clip();
+      ctx.strokeStyle = `rgba(12,10,9,${alpha})`;
+      ctx.lineWidth = 1;
+      for (let d = -h; d < w + h; d += spacing) {
+        const j = (hash2(seed + d, d * 0.3) - 0.5) * 2.2;
+        ctx.beginPath();
+        ctx.moveTo(x + d + j, y);
+        ctx.lineTo(x + d - h * 0.45 + j, y + h);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 0: Hand-drawn Stone Masonry Wall
     {
       const ox = 0;
-      ctx.fillStyle = "#5c5956";
+      ctx.fillStyle = "#3a3531";
       ctx.fillRect(ox, 0, S, S);
       const rows = 4;
       const rh = S / rows;
@@ -152,59 +202,62 @@
         const shift = (r % 2) * (cw * 0.5);
         for (let c = -1; c <= cols; c++) {
           const x = ox + c * cw + shift;
-          const v = Math.floor(82 + hash2(r + 7, c + 13) * 28);
-          ctx.fillStyle = `rgb(${v + 4},${v + 1},${v - 2})`;
-          ctx.fillRect(Math.max(ox, x + 2), y + 2, cw - 4, rh - 4);
-          // Bevel highlight & shadow
-          ctx.fillStyle = "rgba(255,250,240,0.12)";
-          ctx.fillRect(Math.max(ox, x + 2), y + 2, cw - 4, 2);
-          ctx.fillStyle = "rgba(0,0,0,0.28)";
-          ctx.fillRect(Math.max(ox, x + 2), y + rh - 4, cw - 4, 2);
+          const v = Math.floor(74 + hash2(r + 7, c + 13) * 26);
+          const bx = Math.max(ox, x + 2);
+          const bw = cw - 4;
+          const bh = rh - 4;
+          ctx.fillStyle = `rgb(${v + 6},${v + 1},${v - 5})`;
+          ctx.fillRect(bx, y + 2, bw, bh);
+          // Hand-inked inner cross-hatching on lower portion of each stone
+          hatchRegion(bx, y + bh * 0.62, bw, bh * 0.42, 7, r * 31 + c * 17, 0.22);
+          // Subtle parchment/watercolor highlight on top
+          ctx.fillStyle = "rgba(235,220,195,0.10)";
+          ctx.fillRect(bx, y + 2, bw, 3);
+          // Wobbly black ink outline
+          ctx.strokeStyle = "#161311";
+          ctx.lineWidth = 2.2;
+          inkRect(bx, y + 2, bw, bh, r * 19 + c * 7 + 5, 1.6);
         }
       }
-      // Mortar seams
-      ctx.strokeStyle = "#2b2928";
-      ctx.lineWidth = 2;
-      for (let r = 0; r <= rows; r++) {
-        ctx.beginPath();
-        ctx.moveTo(ox, r * rh);
-        ctx.lineTo(ox + S, r * rh);
-        ctx.stroke();
-      }
-      speckle(ox, 260, 0.08);
+      speckle(ox, 280, 0.08);
     }
 
-    // 1: Heavy Dungeon Wooden & Iron Door set in Stone Frame
+    // 1: Heavy Hand-drawn Wooden & Iron Door set in Stone Frame
     {
       const ox = S;
       ctx.drawImage(cvs, 0, 0, S, S, ox, 0, S, S);
       const dw = S * 0.62, dh = S * 0.84;
       const dx = ox + (S - dw) / 2, dy = S - dh;
       // Stone lintel frame
-      ctx.fillStyle = "#48443f";
-      ctx.fillRect(dx - 6, dy - 6, dw + 12, dh + 6);
+      ctx.fillStyle = "#453e38";
+      ctx.fillRect(dx - 8, dy - 8, dw + 16, dh + 8);
+      ctx.strokeStyle = "#14110f";
+      ctx.lineWidth = 2.6;
+      inkRect(dx - 8, dy - 8, dw + 16, dh + 8, 91, 1.8);
       // Wood planks
-      ctx.fillStyle = "#5f3b21";
+      ctx.fillStyle = "#5b3820";
       ctx.fillRect(dx, dy, dw, dh);
-      ctx.strokeStyle = "#2f1b0d";
+      hatchRegion(dx, dy + dh * 0.65, dw, dh * 0.35, 6, 113, 0.26);
+      ctx.strokeStyle = "#1e120a";
       ctx.lineWidth = 2;
       for (let p = 1; p < 5; p++) {
         const px = dx + (dw * p) / 5;
-        ctx.beginPath();
-        ctx.moveTo(px, dy);
-        ctx.lineTo(px, dy + dh);
-        ctx.stroke();
+        inkLine(px, dy, px, dy + dh, 130 + p * 11, 1.4);
       }
       // Iron cross bands & rivets
-      ctx.fillStyle = "#353942";
-      ctx.fillRect(dx, dy + dh * 0.22, dw, 7);
-      ctx.fillRect(dx, dy + dh * 0.72, dw, 7);
-      ctx.strokeStyle = "#b5904e";
+      ctx.fillStyle = "#30333a";
+      ctx.fillRect(dx, dy + dh * 0.22, dw, 8);
+      ctx.fillRect(dx, dy + dh * 0.72, dw, 8);
+      ctx.strokeStyle = "#12100e";
       ctx.lineWidth = 2;
-      ctx.strokeRect(dx, dy, dw, dh);
+      inkRect(dx, dy + dh * 0.22, dw, 8, 201, 0.9);
+      inkRect(dx, dy + dh * 0.72, dw, 8, 202, 0.9);
+      ctx.strokeStyle = "#9c7c44";
+      ctx.lineWidth = 2.2;
+      inkRect(dx, dy, dw, dh, 203, 1.2);
       // Brass ring handle
       ctx.beginPath();
-      ctx.arc(dx + dw * 0.78, dy + dh * 0.5, 5, 0, Math.PI * 2);
+      ctx.arc(dx + dw * 0.78, dy + dh * 0.5, 5.5, 0, Math.PI * 2);
       ctx.stroke();
       speckle(ox, 160, 0.06);
     }
@@ -230,38 +283,40 @@
       ctx.stroke();
     }
 
-    // 3: Flagstone Floor
+    // 3: Hand-drawn Flagstone Floor
     {
       const ox = S * 3;
-      ctx.fillStyle = "#413e3b";
+      ctx.fillStyle = "#35312d";
       ctx.fillRect(ox, 0, S, S);
       const n = 2;
       const sz = S / n;
       for (let r = 0; r < n; r++) {
         for (let c = 0; c < n; c++) {
-          const v = Math.floor(62 + hash2(r + 31, c + 17) * 20);
-          ctx.fillStyle = `rgb(${v + 2},${v},${v - 2})`;
-          ctx.fillRect(ox + c * sz + 2, r * sz + 2, sz - 4, sz - 4);
+          const v = Math.floor(58 + hash2(r + 31, c + 17) * 20);
+          const bx = ox + c * sz + 3;
+          const by = r * sz + 3;
+          ctx.fillStyle = `rgb(${v + 4},${v + 1},${v - 3})`;
+          ctx.fillRect(bx, by, sz - 6, sz - 6);
+          hatchRegion(bx, by + sz * 0.65, sz - 6, sz * 0.3, 8, 300 + r * 17 + c * 9, 0.2);
+          ctx.strokeStyle = "#171412";
+          ctx.lineWidth = 2.2;
+          inkRect(bx, by, sz - 6, sz - 6, 350 + r * 13 + c * 7, 1.5);
         }
       }
-      ctx.strokeStyle = "#201e1c";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(ox + 1, 1, S - 2, S - 2);
       speckle(ox, 280, 0.09);
     }
 
-    // 4: Vaulted Stone Ceiling
+    // 4: Hand-drawn Vaulted Stone Ceiling
     {
       const ox = S * 4;
-      ctx.fillStyle = "#363842";
+      ctx.fillStyle = "#2d2e35";
       ctx.fillRect(ox, 0, S, S);
-      ctx.strokeStyle = "#20222a";
+      hatchRegion(ox, 0, S, S, 11, 410, 0.14);
+      ctx.strokeStyle = "#14151a";
       ctx.lineWidth = 3;
-      ctx.strokeRect(ox + 3, 3, S - 6, S - 6);
-      ctx.beginPath();
-      ctx.moveTo(ox, 0); ctx.lineTo(ox + S, S);
-      ctx.moveTo(ox + S, 0); ctx.lineTo(ox, S);
-      ctx.stroke();
+      inkRect(ox + 3, 3, S - 6, S - 6, 420, 1.8);
+      inkLine(ox, 0, ox + S, S, 421, 1.8);
+      inkLine(ox + S, 0, ox, S, 422, 1.8);
       speckle(ox, 180, 0.07);
     }
 

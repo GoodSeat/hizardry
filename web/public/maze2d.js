@@ -69,16 +69,43 @@
     return { x, y, w, h };
   }
 
+  function hash1(n) {
+    const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return s - Math.floor(s);
+  }
+
+  function sketchMoveLine(ctx, x0, y0, x1, y1, seed, amp) {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const len = Math.hypot(dx, dy);
+    if (len < 4) {
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      return;
+    }
+    const nx = -dy / len;
+    const ny = dx / len;
+    const steps = Math.max(2, Math.min(6, Math.round(len / 28)));
+    ctx.moveTo(x0, y0);
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const off = (hash1(seed + i * 17.3) - 0.5) * 2 * amp;
+      ctx.lineTo(x0 + dx * t + nx * off, y0 + dy * t + ny * off);
+    }
+    ctx.lineTo(x1, y1);
+  }
+
   function drawBrickPattern(ctx, x, y, w, h, lineColor, rows) {
     if (w < 8 || h < 8) return;
     ctx.strokeStyle = lineColor;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.25;
     const stepY = h / rows;
+    const amp = Math.min(1.6, Math.max(0.5, stepY * 0.045));
+    const seedBase = Math.round(x * 0.3 + y * 0.7 + w * 0.1);
     ctx.beginPath();
     for (let r = 1; r < rows; r++) {
       const yy = y + r * stepY;
-      ctx.moveTo(x, yy);
-      ctx.lineTo(x + w, yy);
+      sketchMoveLine(ctx, x, yy, x + w, yy, seedBase + r * 31, amp);
     }
     const cols = Math.max(2, Math.round(w / Math.max(18, stepY * 1.6)));
     for (let r = 0; r < rows; r++) {
@@ -88,9 +115,18 @@
       for (let c = 1; c < cols; c++) {
         const xx = x + ((c + shift) / cols) * w;
         if (xx > x + 2 && xx < x + w - 2) {
-          ctx.moveTo(xx, y0);
-          ctx.lineTo(xx, y1);
+          sketchMoveLine(ctx, xx, y0, xx, y1, seedBase + r * 53 + c * 19, amp * 0.8);
         }
+      }
+    }
+    // Subtle hand-drawn cross-hatching along bottom shadow edge
+    if (w > 24 && h > 24) {
+      const hxStep = Math.max(5, Math.min(9, w / 28));
+      const hatchH = Math.min(stepY * 0.7, h * 0.18);
+      for (let hx = x + 3; hx < x + w - 3; hx += hxStep) {
+        const jitter = hash1(seedBase + hx) * 0.6 + 0.4;
+        ctx.moveTo(hx, y + h);
+        ctx.lineTo(hx - hatchH * 0.45, y + h - hatchH * jitter);
       }
     }
     ctx.stroke();
