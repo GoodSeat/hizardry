@@ -16,12 +16,11 @@
 
 .EXAMPLE
   .\scripts\package-zip.ps1
-  .\scripts\package-zip.ps1 -Fast -SkipFrontend
+  .\scripts\package-zip.ps1 -SkipFrontend
   .\scripts\package-zip.ps1 -IncludeAllPictures
 #>
 [CmdletBinding()]
 param(
-  [switch]$Fast,
   [switch]$SkipHaskellBuild,
   [switch]$SkipFrontend,
   [switch]$IncludeAllPictures,
@@ -47,12 +46,10 @@ try {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   }
 
-  # 2. Unified Haskell core binary (hizardry-web)
+  # 2. Unified Haskell core binary (hizardry-web) — ALWAYS Release (-O1) for smooth runtime speed!
   if (-not $SkipHaskellBuild) {
-    Write-Host "[2/5] Building Haskell unified core (hizardry-web)..." -ForegroundColor Cyan
-    $stackArgs = @("build", "--ghc-options=-j", "hizardry-web:exe:hizardry-web")
-    if ($Fast) { $stackArgs = @("build", "--fast", "--ghc-options=-j", "hizardry-web:exe:hizardry-web") }
-    & stack @stackArgs
+    Write-Host "[2/5] Building Haskell unified core (hizardry-web, Release -O1)..." -ForegroundColor Cyan
+    & stack build --ghc-options=-j hizardry-web:exe:hizardry-web
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   }
 
@@ -78,8 +75,11 @@ try {
   $pkgDir   = Join-Path $distBase "Hizardry"
   $zipPath  = Join-Path $distBase "Hizardry-win64.zip"
 
-  if (Test-Path $pkgDir) { Remove-Item -Recurse -Force $pkgDir }
-  New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
+  if (Test-Path $pkgDir) {
+    Get-ChildItem $pkgDir -Force | Remove-Item -Recurse -Force
+  } else {
+    New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
+  }
   New-Item -ItemType Directory -Force -Path (Join-Path $pkgDir "bin\web") | Out-Null
 
   # Copy desktop shell (Hizardry.exe + WebView2 managed/native DLLs)

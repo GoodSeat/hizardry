@@ -44,7 +44,6 @@
   const elVolBgm = $("volBgm");
   const elBtnSave = $("btnSave");
   const elBtnTitle = $("btnTitle");
-  const elBtnScenarios = $("btnScenarios");
 
   const elGuiWorkspace = $("guiWorkspace");
   const elCuiWorkspace = $("cuiWorkspace");
@@ -182,7 +181,7 @@
     wsSend({ type: "input", key, raw });
   }
 
-  function openTitleForScenario(scenarioPath) {
+  function openTitleForScenario(scenarioPath, remember = false) {
     clearWaitTimer();
     state.inFlight = false;
     state.pendingSkip = null;
@@ -231,7 +230,7 @@
     elConfirmBar.classList.add("hidden");
     renderPartyBar([]);
 
-    wsSend({ type: "check_saves", scenarioPath });
+    wsSend({ type: "check_saves", scenarioPath, remember });
   }
 
   function renderTitleScreen(info) {
@@ -291,7 +290,7 @@
   function chooseTitleOption(mode) {
     const info = state.titleInfo || {};
     if (mode === "select") {
-      elBtnScenarios.click();
+      openScenarioModal();
       return;
     }
     if (mode === "resume") {
@@ -371,11 +370,16 @@
         state.scenarios = data.scenarios || [];
         const urlParams = new URLSearchParams(location.search);
         const urlScenario = urlParams.get("scenario");
+        const lastScenario = data.lastScenario && state.scenarios.some((s) => s.path === data.lastScenario)
+          ? data.lastScenario
+          : null;
         const initial = urlScenario
           ? urlScenario
-          : (data.defaultScenario !== null && data.defaultScenario !== undefined
-            ? data.defaultScenario
-            : (state.scenarios.find((s) => s.uiModes && s.uiModes.includes("gui2d"))?.path ?? null));
+          : (lastScenario
+            ? lastScenario
+            : (data.defaultScenario !== null && data.defaultScenario !== undefined
+              ? data.defaultScenario
+              : (state.scenarios.find((s) => s.uiModes && s.uiModes.includes("gui2d"))?.path ?? null)));
         if (urlParams.get("playtest") === "1" && initial) {
           const flags = {};
           const rawFlags = urlParams.get("flags") || "";
@@ -1513,7 +1517,7 @@
     cancelTitleConfirm();
   });
 
-  elBtnScenarios.addEventListener("click", async () => {
+  async function openScenarioModal() {
     try {
       const resp = await fetch("/api/scenarios");
       const data = await resp.json();
@@ -1533,12 +1537,12 @@
       `;
       btn.addEventListener("click", () => {
         elModal.classList.add("hidden");
-        openTitleForScenario(sc.path);
+        openTitleForScenario(sc.path, true);
       });
       elScenarioList.appendChild(btn);
     }
     elModal.classList.remove("hidden");
-  });
+  }
 
   $("btnCloseModal").addEventListener("click", () => elModal.classList.add("hidden"));
 

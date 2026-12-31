@@ -105,9 +105,8 @@ stack exec -- hizardry-web -- --cui --scenario scenarios/mini_crypt
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\package-zip.ps1
-# 開発ビルド済みバイナリを使って素早く試す場合:
-powershell -ExecutionPolicy Bypass -File .\scripts\package-zip.ps1 -Fast -SkipFrontend
 ```
+（ポータブル配布 ZIP は常に Release 最適化 `-O1` でビルドされます。）
 
 ### 5. Linux / macOS でのビルドと利用
 

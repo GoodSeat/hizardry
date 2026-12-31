@@ -179,7 +179,6 @@ namespace Hizardry.Desktop
             BackColor = Color.FromArgb(11, 13, 19);
             ForeColor = Color.FromArgb(226, 232, 240);
 
-            var menu = BuildMenuStrip();
             _webView = new WebView2
             {
                 Dock = DockStyle.Fill,
@@ -187,8 +186,6 @@ namespace Hizardry.Desktop
             };
 
             Controls.Add(_webView);
-            Controls.Add(menu);
-            MainMenuStrip = menu;
 
             Load += async (s, e) => await InitWebViewAsync();
             FormClosing += (s, e) =>
@@ -198,47 +195,6 @@ namespace Hizardry.Desktop
                     try { if (!cf.IsDisposed) cf.Close(); } catch { }
                 }
             };
-        }
-
-        private MenuStrip BuildMenuStrip()
-        {
-            var strip = new MenuStrip
-            {
-                BackColor = Color.FromArgb(17, 22, 34),
-                ForeColor = Color.FromArgb(226, 232, 240),
-                Renderer = new DarkMenuRenderer(),
-                Padding = new Padding(4, 1, 4, 1)
-            };
-
-            var btnGame = new ToolStripMenuItem("ゲーム画面") { ForeColor = Color.FromArgb(226, 232, 240) };
-            btnGame.Click += (s, e) => NavigateTo(_baseUrl, "Hizardry");
-
-            var btnEditor = new ToolStripMenuItem("シナリオエディタ") { ForeColor = Color.FromArgb(226, 232, 240) };
-            btnEditor.Click += (s, e) => NavigateTo(_baseUrl + "editor/", "Hizardry Studio");
-
-            var btnReload = new ToolStripMenuItem("再読み込み") { ForeColor = Color.FromArgb(180, 196, 218) };
-            btnReload.Click += (s, e) => _webView.CoreWebView2?.Reload();
-
-            var btnBrowser = new ToolStripMenuItem("外部ブラウザで開く") { ForeColor = Color.FromArgb(180, 196, 218) };
-            btnBrowser.Click += (s, e) =>
-            {
-                string target = _webView.Source != null ? _webView.Source.ToString() : _baseUrl;
-                Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
-            };
-
-            strip.Items.Add(btnGame);
-            strip.Items.Add(btnEditor);
-            strip.Items.Add(new ToolStripSeparator());
-            strip.Items.Add(btnReload);
-            strip.Items.Add(btnBrowser);
-            return strip;
-        }
-
-        private void NavigateTo(string url, string title)
-        {
-            Text = title;
-            if (_webView.CoreWebView2 != null)
-                _webView.CoreWebView2.Navigate(url);
         }
 
         private async Task InitWebViewAsync()
@@ -296,21 +252,6 @@ namespace Hizardry.Desktop
             _childForms.Add(child);
             child.Show(this);
         }
-    }
-
-    internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
-    {
-        public DarkMenuRenderer() : base(new DarkColorTable()) { }
-    }
-
-    internal sealed class DarkColorTable : ProfessionalColorTable
-    {
-        public override Color MenuStripGradientBegin => Color.FromArgb(17, 22, 34);
-        public override Color MenuStripGradientEnd => Color.FromArgb(17, 22, 34);
-        public override Color MenuItemSelected => Color.FromArgb(37, 50, 74);
-        public override Color MenuItemBorder => Color.FromArgb(60, 82, 118);
-        public override Color MenuItemPressedGradientBegin => Color.FromArgb(30, 41, 59);
-        public override Color MenuItemPressedGradientEnd => Color.FromArgb(30, 41, 59);
     }
 
     internal sealed class BackendHost : IDisposable

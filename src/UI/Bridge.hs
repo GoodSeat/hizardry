@@ -768,7 +768,10 @@ serializeUiFrame cfg sess = do
   let audioEv = applyEventBgmIfAmbient (bsActiveEventBgm sess) ev
   (bgmJ, seJ) <- resolveAudioFrame mStore (bcScenarioPath cfg) audM (place w) audioEv
   enemyVisJ   <- serializeEnemyVisuals picFn mStore (bcScenarioPath cfg) am w (place w)
-  (cuiScreen, cuiScreenSgr) <- renderEventTextAndStyle s picFn ev w
+  (cuiScreen, cuiScreenSgr) <-
+    if activeUI == UICui
+      then renderEventTextAndStyle s picFn ev w
+      else return ("", "")
   return $ JObj
     [ "protocolVersion" .= jIntVal 1
     , "serverVersion"   .= JStr (bcServerVer cfg)

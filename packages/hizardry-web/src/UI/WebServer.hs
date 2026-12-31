@@ -26,7 +26,7 @@ import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BSC
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.CaseInsensitive as CI
-import Data.Char (isDigit, toLower)
+import Data.Char (isDigit, isSpace, toLower)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, sortOn)
 import qualified Data.Map.Strict as Map
@@ -44,6 +44,7 @@ import qualified Network.Wai.Handler.WebSockets as WaiWS
 import qualified Network.WebSockets as WS
 import System.Directory
   ( canonicalizePath
+  , createDirectoryIfMissing
   , doesDirectoryExist
   , doesFileExist
   , getCurrentDirectory
@@ -140,6 +141,35 @@ normalizeScenarioPath Nothing  defSc = defSc
 normalizeScenarioPath (Just p) defSc
   | null p || p == "builtin" = defSc
   | otherwise                = p
+
+lastScenarioFile :: FilePath -> FilePath
+lastScenarioFile rootDir = rootDir </> "savedata" </> "last_scenario.txt"
+
+readLastScenario :: FilePath -> IO (Maybe FilePath)
+readLastScenario rootDir = do
+  let fp = lastScenarioFile rootDir
+  ex <- doesFileExist fp
+  if not ex
+    then return Nothing
+    else do
+      eBs <- try (BS.readFile fp) :: IO (Either SomeException BS.ByteString)
+      case eBs of
+        Left _ -> return Nothing
+        Right bs ->
+          let s = trimSpaces (T.unpack (TE.decodeUtf8 bs))
+          in if null s then return Nothing else return (Just s)
+  where
+    trimSpaces = dropWhile isSpace . reverse . dropWhile isSpace . reverse
+
+writeLastScenario :: FilePath -> FilePath -> IO ()
+writeLastScenario rootDir scPath = do
+  let saveDir = rootDir </> "savedata"
+      fp      = lastScenarioFile rootDir
+  _ <- (try (do
+          createDirectoryIfMissing True saveDir
+          BS.writeFile fp (TE.encodeUtf8 (T.pack scPath))
+        ) :: IO (Either SomeException ()))
+  return ()
 
 makeBridgeConfig :: ServerEnv -> FilePath -> Maybe String -> BridgeConfig
 makeBridgeConfig env rawSc mKey =
@@ -357,9 +387,17 @@ httpApp env req respond = do
 
       ("GET", "/api/scenarios") -> do
         scs <- listAvailableScenarios root
+        mLast0 <- readLastScenario root
+        let availPaths = case scs of
+              JArr xs -> [ p | x <- xs, Just p <- [jLookupStr "path" x] ]
+              _       -> []
+            mLastValid = case mLast0 of
+              Just p | p `elem` availPaths -> Just p
+              _                            -> Nothing
         replyJson HTTP.status200 $ JObj
           [ "scenarios"       .= scs
           , "defaultScenario" .= JStr (wscDefaultScenario (seConfig env))
+          , "lastScenario"    .= maybe JNull JStr mLastValid
           ]
 
       ("POST", "/api/editor/rpc") -> do
@@ -715,8 +753,10 @@ handleGameWsMsg env conn stateRef ensureSession msg = do
       defK  = wscDefaultKey (seConfig env)
   case mType of
     Just "check_saves" -> do
-      let scPath = normalizeScenarioPath (jLookupStr "scenarioPath" msg) defSc
-          mKey   = case jLookupStr "key" msg of { Just k -> Just k; Nothing -> defK }
+      let scPath   = normalizeScenarioPath (jLookupStr "scenarioPath" msg) defSc
+          mKey     = case jLookupStr "key" msg of { Just k -> Just k; Nothing -> defK }
+          remember = fromMaybe False (jLookupBool "remember" msg)
+      when remember (writeLastScenario (seRootDir env) scPath)
       st <- ensureSession (Just scPath) mKey
       info <- checkBridgeSaves (hgsConfig st)
       wsSendJson conn $ JObj
@@ -729,6 +769,11 @@ handleGameWsMsg env conn stateRef ensureSession msg = do
     Just "start" -> do
       let scPath = normalizeScenarioPath (jLookupStr "scenarioPath" msg) defSc
           mKey   = case jLookupStr "key" msg of { Just k -> Just k; Nothing -> defK }
+          isPlaytest = case jLookup "playtest" msg of
+            Just JNull -> False
+            Just _     -> True
+            Nothing    -> False
+      when (not isPlaytest) (writeLastScenario (seRootDir env) scPath)
       st <- ensureSession (Just scPath) mKey
       let loadSave = fromMaybe False (jLookupBool "loadSave" msg)
           startMode = fromMaybe (if loadSave then "load" else "new") (jLookupStr "startMode" msg)
