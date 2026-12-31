@@ -46,7 +46,11 @@ CUI（端末アスキーアート）・2D GUI（クラシック2Dパース）・
 # エディタのみ（ゲーム本体を再リンクせず高速ビルド）
 .\scripts\build.ps1 editor
 
-# 3段目: すべて（ゲーム + MCP + エディタ）
+# Native Haskell Web/WS サーバー（Node.js 不要でゲームGUI＋エディタを一本化起動）
+.\scripts\build.ps1 web
+stack exec hizardry-web -- --port 8780
+
+# 3段目: すべて（ゲーム + MCP + エディタ + Webサーバー）
 .\scripts\build.ps1 all
 
 # リリース向けの最適化ビルド (-O1)

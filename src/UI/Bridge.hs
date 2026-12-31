@@ -3,6 +3,7 @@ module UI.Bridge
   , BridgeScenarioData(..)
   , BridgeSession(..)
   , runUiBridge
+  , handleRpc
   , initBridgeSession
   , initBridgeSessionWithMode
   , checkBridgeSaves

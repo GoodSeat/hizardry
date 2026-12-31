@@ -19,7 +19,7 @@
 [CmdletBinding()]
 param(
   [Parameter(Position = 0)]
-  [ValidateSet("game", "mcp", "editor", "all")]
+  [ValidateSet("game", "mcp", "editor", "web", "all")]
   [string]$Target = "game",
 
   [switch]$Release,
@@ -96,10 +96,14 @@ try {
       "editor" {
         $stackArgs += "hizardry-editor:exe:hizardry-editor"
       }
+      "web" {
+        $stackArgs += "hizardry-web:exe:hizardry-web"
+      }
       "all" {
         $stackArgs += "hizardry:exe:hizardry-exe"
         $stackArgs += "hizardry-mcp:exe:hizardry-mcp"
         $stackArgs += "hizardry-editor:exe:hizardry-editor"
+        $stackArgs += "hizardry-web:exe:hizardry-web"
       }
     }
   }

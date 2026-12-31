@@ -1,0 +1,43 @@
+name:                hizardry-web
+version:             0.1.0.0
+license:             BSD3
+author:              "GoodSeat"
+copyright:           "2019-2026 GoodSeat"
+
+default-extensions:
+- NoImplicitPrelude
+
+dependencies:
+- base >= 4.7 && < 5
+- aeson
+- bytestring
+- case-insensitive
+- containers
+- directory
+- filepath
+- http-types
+- stm
+- text
+- time
+- wai
+- wai-websockets
+- warp
+- websockets
+- hizardry
+- hizardry-editor-core
+- hizardry-editor
+
+library:
+  source-dirs:
+  - src
+
+executables:
+  hizardry-web:
+    main:                Main.hs
+    source-dirs:         app
+    ghc-options:
+    - -threaded
+    - -rtsopts
+    - '"-with-rtsopts=-N --io-manager=native"'
+    dependencies:
+    - hizardry-web
