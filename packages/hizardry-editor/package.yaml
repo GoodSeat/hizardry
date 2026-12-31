@@ -21,18 +21,6 @@ library:
   source-dirs:
   - src
 
-executables:
-  hizardry-editor:
-    main:                Main.hs
-    source-dirs:         app
-    ghc-options:
-    - -threaded
-    - -rtsopts
-    - -with-rtsopts
-    - --io-manager=native
-    dependencies:
-    - hizardry-editor
-
 tests:
   hizardry-editor-test:
     main:                HspecRunner.hs

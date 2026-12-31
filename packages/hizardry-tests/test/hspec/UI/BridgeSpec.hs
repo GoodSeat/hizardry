@@ -158,9 +158,11 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
     f0 <- serializeUiFrame sc1Cfg s0Pref
     (jLookup "resolved" f0 >>= jLookupStr "activeUI") `shouldBe` Just "gui3d"
     (jLookup "resolved" f0 >>= jLookupBool "cuiOnly") `shouldBe` Just False
-    -- Verify cuiScreen and cuiScreenSgr have 1-to-1 character alignment and carry ANSI/SGR highlight codes
-    let mScr = jLookupStr "cuiScreen" f0
-        mSgr = jLookupStr "cuiScreenSgr" f0
+    -- Verify cuiScreen and cuiScreenSgr have 1-to-1 character alignment and carry ANSI/SGR highlight codes in CUI mode
+    let s0Cui = s0 { bsWorld = w0 { worldOption = (worldOption w0) { preferredUI = UICui, preferredInput = CursorMenu } } }
+    fCui <- serializeUiFrame sc1Cfg s0Cui
+    let mScr = jLookupStr "cuiScreen" fCui
+        mSgr = jLookupStr "cuiScreenSgr" fCui
     (length <$> mScr) `shouldBe` (length <$> mSgr)
     (maybe False ('W' `elem`) mSgr) `shouldBe` True
 

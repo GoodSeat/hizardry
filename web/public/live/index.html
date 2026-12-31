@@ -1,288 +1,4 @@
-#!/usr/bin/env node
-"use strict";
-
-const http = require("http");
-const fs = require("fs");
-const path = require("path");
-
-function parseArg(flag, fallback) {
-  const idx = process.argv.indexOf(flag);
-  if (idx !== -1 && idx + 1 < process.argv.length) return process.argv[idx + 1];
-  return fallback;
-}
-
-const PORT = parseInt(parseArg("--port", process.env.HIZARDRY_VIEWER_PORT || "8765"), 10);
-const LIVE_DIR = path.resolve(parseArg("--dir", process.env.HIZARDRY_LIVE_DIR || ".hizardry-live"));
-const REPO_ROOT = path.resolve(__dirname, "..");
-const WEB_PUBLIC_DIR = path.join(REPO_ROOT, "web", "public");
-const FRAMES_FILE = path.join(LIVE_DIR, "frames.jsonl");
-const SESSIONS_DIR = path.join(LIVE_DIR, "sessions");
-const META_FILE = path.join(SESSIONS_DIR, "meta.json");
-
-const MIME_TYPES = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "application/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".gif": "image/gif",
-  ".svg": "image/svg+xml"
-};
-
-function serveStaticFile(res, baseDir, relPath) {
-  const safeRel = String(relPath || "").replace(/^\/+/, "");
-  const resolved = path.resolve(baseDir, safeRel);
-  const normBase = path.resolve(baseDir) + path.sep;
-  if (resolved !== path.resolve(baseDir) && !resolved.startsWith(normBase)) {
-    res.writeHead(403);
-    res.end("Forbidden");
-    return;
-  }
-  fs.stat(resolved, (err, st) => {
-    if (err || !st.isFile()) {
-      res.writeHead(404);
-      res.end("Not found");
-      return;
-    }
-    const ext = path.extname(resolved).toLowerCase();
-    res.writeHead(200, {
-      "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
-      "Cache-Control": "no-cache"
-    });
-    fs.createReadStream(resolved).pipe(res);
-  });
-}
-
-let frames = [];
-let status = "待機中";
-let liveReason = "";
-let readOffset = 0;
-let partialLine = "";
-const clients = new Set();
-const sessionSummaryCache = new Map(); // filename -> { sig, summary }
-
-fs.mkdirSync(SESSIONS_DIR, { recursive: true });
-
-function broadcast(eventName, data) {
-  const payload = `event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`;
-  for (const res of clients) {
-    try { res.write(payload); } catch {}
-  }
-}
-
-// ============================================================================
-// Sessions Metadata (Pin / Protect & Custom Labels)
-// ============================================================================
-
-function readMeta() {
-  try {
-    if (!fs.existsSync(META_FILE)) return { pinned: [], labels: {} };
-    const parsed = JSON.parse(fs.readFileSync(META_FILE, "utf8"));
-    return {
-      pinned: Array.isArray(parsed.pinned) ? parsed.pinned : [],
-      labels: (parsed.labels && typeof parsed.labels === "object") ? parsed.labels : {}
-    };
-  } catch {
-    return { pinned: [], labels: {} };
-  }
-}
-
-function writeMeta(meta) {
-  fs.mkdirSync(SESSIONS_DIR, { recursive: true });
-  const tmp = META_FILE + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify({
-    pinned: Array.from(new Set(meta.pinned || [])),
-    labels: meta.labels || {}
-  }, null, 2) + "\n", "utf8");
-  fs.renameSync(tmp, META_FILE);
-}
-
-function isSafeSessionFilename(id) {
-  return typeof id === "string"
-    && id.endsWith(".jsonl")
-    && !id.includes("/")
-    && !id.includes("\\")
-    && !id.includes("..");
-}
-
-function parseJsonlFrames(filePath) {
-  const raw = fs.readFileSync(filePath, "utf8");
-  const lines = raw.split(/\r?\n/);
-  const parsedFrames = [];
-  let reason = "";
-  let timestamp = "";
-  for (const line of lines) {
-    const t = line.trim();
-    if (!t) continue;
-    try {
-      const rec = JSON.parse(t);
-      if (rec.type === "reset") {
-        if (rec.reason) reason = rec.reason;
-        if (rec.timestamp) timestamp = rec.timestamp;
-      } else if (rec.type === "frame") {
-        parsedFrames.push(rec);
-      }
-    } catch {}
-  }
-  return { reason, timestamp, frames: parsedFrames };
-}
-
-function summarizeSessionFile(filename) {
-  const full = path.join(SESSIONS_DIR, filename);
-  let stat;
-  try { stat = fs.statSync(full); } catch { return null; }
-  const sig = `${stat.size}:${stat.mtimeMs}`;
-  const cached = sessionSummaryCache.get(filename);
-  if (cached && cached.sig === sig) return cached.summary;
-
-  const { reason, timestamp, frames: sesFrames } = parseJsonlFrames(full);
-  const last = sesFrames.length ? sesFrames[sesFrames.length - 1] : null;
-  // Extract scenario name from "start_game:MiniCrypt" or filename
-  let scenario = "";
-  if (reason && reason.includes(":")) scenario = reason.split(":").slice(1).join(":");
-  if (!scenario) {
-    const m = /^\d{8}_\d{6}_(.+?)(?:_\d+)?\.jsonl$/.exec(filename);
-    if (m) scenario = m[1].replace(/^start_game_/, "");
-  }
-  const summary = {
-    id: filename,
-    createdAt: timestamp || new Date(stat.mtimeMs).toISOString(),
-    reason: reason || "session",
-    scenario: scenario || "session",
-    frameCount: sesFrames.length,
-    lastPlace: last ? (last.place || "") : "",
-    sizeBytes: stat.size
-  };
-  sessionSummaryCache.set(filename, { sig, summary });
-  return summary;
-}
-
-function listAllSessions() {
-  const meta = readMeta();
-  const pinnedSet = new Set(meta.pinned);
-  let entries = [];
-  try {
-    entries = fs.readdirSync(SESSIONS_DIR).filter((f) => f.endsWith(".jsonl"));
-  } catch {}
-  entries.sort().reverse(); // Newest timestamp prefix first
-
-  const archived = [];
-  for (const f of entries) {
-    const sum = summarizeSessionFile(f);
-    if (!sum) continue;
-    archived.push({
-      ...sum,
-      pinned: pinnedSet.has(f),
-      label: meta.labels[f] || ""
-    });
-  }
-
-  // Sort pinned sessions first? Keep chronological newest-first, with pinned clearly marked (UI also offers filter)
-  return {
-    live: {
-      id: "live",
-      status,
-      reason: liveReason,
-      frameCount: frames.length,
-      lastPlace: frames.length ? (frames[frames.length - 1].place || "") : ""
-    },
-    sessions: archived
-  };
-}
-
-// ============================================================================
-// Live Tail Polling for frames.jsonl
-// ============================================================================
-
-function handleRecord(rec) {
-  if (!rec || typeof rec !== "object") return;
-  if (rec.type === "reset") {
-    frames = [];
-    liveReason = rec.reason || "";
-    status = rec.reason ? `プレイ中 (${rec.reason})` : "プレイ中";
-    broadcast("reset", { status, reason: liveReason });
-    broadcast("sessions_updated", listAllSessions());
-    return;
-  }
-  if (rec.type === "frame") {
-    frames.push(rec);
-    status = rec.exited ? "終了" : `プレイ中 (${rec.place || ""})`;
-    broadcast("frame", rec);
-    broadcast("status", { status });
-  }
-}
-
-function resetState() {
-  frames = [];
-  liveReason = "";
-  readOffset = 0;
-  partialLine = "";
-  status = "待機中";
-}
-
-function pollFramesFile() {
-  let stat;
-  try {
-    stat = fs.statSync(FRAMES_FILE);
-  } catch {
-    return;
-  }
-
-  if (stat.size < readOffset) {
-    resetState();
-    broadcast("reset", { status: "新セッション開始" });
-    broadcast("sessions_updated", listAllSessions());
-  }
-  if (stat.size === readOffset) return;
-
-  try {
-    const fd = fs.openSync(FRAMES_FILE, "r");
-    const len = stat.size - readOffset;
-    const buf = Buffer.alloc(len);
-    const bytesRead = fs.readSync(fd, buf, 0, len, readOffset);
-    fs.closeSync(fd);
-    if (bytesRead <= 0) return;
-
-    readOffset += bytesRead;
-    const chunk = partialLine + buf.subarray(0, bytesRead).toString("utf8");
-    const lines = chunk.split(/\r?\n/);
-    partialLine = lines.pop() || "";
-
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-      try {
-        handleRecord(JSON.parse(trimmed));
-      } catch {}
-    }
-  } catch {}
-}
-
-let lastSessionsSignature = "";
-function checkSessionsChanged() {
-  try {
-    const list = fs.readdirSync(SESSIONS_DIR).filter((f) => f.endsWith(".jsonl")).sort().join("|");
-    if (list !== lastSessionsSignature) {
-      lastSessionsSignature = list;
-      broadcast("sessions_updated", listAllSessions());
-    }
-  } catch {}
-}
-
-pollFramesFile();
-checkSessionsChanged();
-try { fs.watch(LIVE_DIR, () => pollFramesFile()); } catch {}
-try { fs.watch(SESSIONS_DIR, () => checkSessionsChanged()); } catch {}
-setInterval(() => { pollFramesFile(); checkSessionsChanged(); }, 250);
-
-// ============================================================================
-// HTML Frontend (Multi-Session History + Pin/Delete + Search & Filter)
-// ============================================================================
-
-const html = `<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
@@ -945,7 +661,7 @@ const html = `<!DOCTYPE html>
         <span class="badge" id="statusBadge">接続中...</span>
         <span class="badge badge-live-alert hidden" id="liveUpdateAlert" title="クリックで進行中のLIVEセッションに戻る">🔴 LIVE更新あり（戻る）</span>
       </h1>
-      <div class="meta">監視中: ${LIVE_DIR.replace(/\\/g, "\\\\")}</div>
+      <div class="meta" id="liveDirMeta">監視中: .hizardry-live</div>
     </div>
     <div class="kv" id="summary">Frame: 0 / 0</div>
   </header>
@@ -1192,8 +908,8 @@ const html = `<!DOCTYPE html>
   }
 
   function renderGridHtml(text, sgrText) {
-    const rows = String(text || "").split("\\n");
-    const sgrRows = sgrText ? String(sgrText).split("\\n") : null;
+    const rows = String(text || "").split("\n");
+    const sgrRows = sgrText ? String(sgrText).split("\n") : null;
     return rows.map((row, rIdx) => {
       if (!row) return '<span class="row"> </span>';
       const chars = Array.from(row);
@@ -1226,7 +942,7 @@ const html = `<!DOCTYPE html>
   function normUrl(p) {
     if (!p) return "";
     if (p.startsWith("http://") || p.startsWith("https://") || p.startsWith("/")) return p;
-    return "/" + p.replace(/^\\/+/, "");
+    return "/" + p.replace(/^\/+/, "");
   }
 
   function renderGuiPanel(f) {
@@ -1311,7 +1027,7 @@ const html = `<!DOCTYPE html>
         const tot = grp.count ?? 0;
         const act = (grp.activeCount !== undefined && grp.activeCount !== null) ? grp.activeCount : (grp.aliveCount ?? tot);
         const dimCls = act === 0 ? " enemy-roster-dim" : "";
-        return \`<div class="enemy-roster-row\${dimCls}"><span class="er-line">\${ln})</span><span class="er-total">\${tot}</span><span class="er-name">\${esc(grp.displayName || "")}</span><span class="er-active">(\${act})</span></div>\`;
+        return `<div class="enemy-roster-row${dimCls}"><span class="er-line">${ln})</span><span class="er-total">${tot}</span><span class="er-name">${esc(grp.displayName || "")}</span><span class="er-active">(${act})</span></div>`;
       }).join("");
       elRoster.innerHTML = rows;
       elRoster.classList.remove("hidden");
@@ -1355,9 +1071,9 @@ const html = `<!DOCTYPE html>
     const sy = Number(sOff[1]) || 0;
 
     const elFrame = $("guiStageFrame");
-    elFrame.style.transform = (fx || fy) ? \`translate(\${fx * 7}px, \${fy * 7}px)\` : "";
+    elFrame.style.transform = (fx || fy) ? `translate(${fx * 7}px, ${fy * 7}px)` : "";
     elFrame.classList.toggle("hit-flash", pName === "InBattle" && (fx !== 0 || fy !== 0));
-    elBattle.style.transform = (ex || ey) ? \`translate(\${ex * 10}px, \${ey * 10}px)\` : "";
+    elBattle.style.transform = (ex || ey) ? `translate(${ex * 10}px, ${ey * 10}px)` : "";
     elBattle.classList.toggle("enemy-hit", ex !== 0 || ey !== 0);
 
     const activeCanvas = (use3d && inDungeon && mv) ? elM3 : elM2;
@@ -1369,11 +1085,11 @@ const html = `<!DOCTYPE html>
       const pxY = Math.round((stairsY / 20) * 400);
       if (Math.abs(stairsY - lastGuiSceneY) > 15) {
         activeCanvas.style.transition = "none";
-        activeCanvas.style.transform = \`translateY(\${pxY}px)\`;
+        activeCanvas.style.transform = `translateY(${pxY}px)`;
         void activeCanvas.offsetHeight;
       } else {
         activeCanvas.style.transition = "transform 55ms linear";
-        activeCanvas.style.transform = stairsY === 0 ? "" : \`translateY(\${pxY}px)\`;
+        activeCanvas.style.transform = stairsY === 0 ? "" : `translateY(${pxY}px)`;
       }
     } else {
       activeCanvas.style.transition = "";
@@ -1396,13 +1112,13 @@ const html = `<!DOCTYPE html>
     if (ev.type === "ShowStatus" && g && g.statusScreen && g.statusScreen.character) {
       const c = g.statusScreen.character;
       const bp = c.baseParam || {};
-      const itemsStr = (c.items || []).map(it => \`\${it.slot}) \${it.equipped ? "★" : ""}\${it.identified ? it.name : it.nameUndetermined}\`).join("\\n") || "(なし)";
+      const itemsStr = (c.items || []).map(it => `${it.slot}) ${it.equipped ? "★" : ""}${it.identified ? it.name : it.nameUndetermined}`).join("\n") || "(なし)";
       elStOv.innerHTML =
-        \`<div class="overlay-title">\${esc(c.name)} — \${esc(c.alignment)} \${esc(c.race)} \${esc(c.job)} LV \${c.lv}</div>\` +
-        \`<div style="font-family:Consolas,monospace;font-size:12px;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px;">\` +
-        \`<div>HP: \${c.hp}/\${c.maxhp}  AC: \${c.ac}<br>EXP: \${c.exp} / Next: \${c.nextLvExp}<br>GOLD: \${c.gold} GP<br>STR:\${bp.str} IQ:\${bp.iq} PIE:\${bp.pie}<br>VIT:\${bp.vit} AGI:\${bp.agi} LUK:\${bp.luk}</div>\` +
-        \`<pre style="margin:0;white-space:pre-wrap;font-size:11px;color:#dce4f7;">\${esc(itemsStr)}</pre>\` +
-        \`</div>\`;
+        `<div class="overlay-title">${esc(c.name)} — ${esc(c.alignment)} ${esc(c.race)} ${esc(c.job)} LV ${c.lv}</div>` +
+        `<div style="font-family:Consolas,monospace;font-size:12px;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px;">` +
+        `<div>HP: ${c.hp}/${c.maxhp}  AC: ${c.ac}<br>EXP: ${c.exp} / Next: ${c.nextLvExp}<br>GOLD: ${c.gold} GP<br>STR:${bp.str} IQ:${bp.iq} PIE:${bp.pie}<br>VIT:${bp.vit} AGI:${bp.agi} LUK:${bp.luk}</div>` +
+        `<pre style="margin:0;white-space:pre-wrap;font-size:11px;color:#dce4f7;">${esc(itemsStr)}</pre>` +
+        `</div>`;
       elStOv.classList.remove("hidden");
     } else {
       elStOv.classList.add("hidden");
@@ -1414,7 +1130,7 @@ const html = `<!DOCTYPE html>
     for (let i = 0; i < 6; i++) {
       const p = party[i];
       if (!p) {
-        rowsHtml.push(\`<div class="gui-party-row empty"><span class="gp-num">\${i + 1}</span><span class="gp-name">—</span><span></span><span></span><span></span><span></span><span></span></div>\`);
+        rowsHtml.push(`<div class="gui-party-row empty"><span class="gp-num">${i + 1}</span><span class="gp-name">—</span><span></span><span></span><span></span><span></span><span></span></div>`);
       } else {
         const ratio = p.maxhp > 0 ? Math.max(0, Math.min(100, (p.hp / p.maxhp) * 100)) : 0;
         const hpCol = ratio > 50 ? "#3fb950" : ratio > 22 ? "#d29922" : "#f85149";
@@ -1422,18 +1138,18 @@ const html = `<!DOCTYPE html>
         if (p.battleCommand) { stTxt = p.battleCommand; stCls = "gp-st-cmd"; }
         else if (p.statusText) { stTxt = p.statusText; stCls = "gp-st-bad"; }
         else if (p.status) { stTxt = p.status; stCls = "gp-st-bad"; }
-        const clsText = p.alignment ? \`\${p.alignment}-\${p.job}\` : (p.job || "");
+        const clsText = p.alignment ? `${p.alignment}-${p.job}` : (p.job || "");
         const acText = (p.ac !== undefined && p.ac !== null) ? p.ac : "—";
         rowsHtml.push(
-          \`<div class="gui-party-row">\` +
-          \`<span class="gp-num">\${i + 1}</span>\` +
-          \`<span class="gp-name">\${esc(p.name)}</span>\` +
-          \`<span class="gp-class">\${esc(clsText)}</span>\` +
-          \`<span class="gp-lv">\${p.lv}</span>\` +
-          \`<span class="gp-ac">\${acText}</span>\` +
-          \`<span class="gp-hp"><span class="gp-hp-nums">\${p.hp}/\${p.maxhp}</span><span class="gp-hp-track"><span class="gp-hp-fill" style="width:\${ratio}%;background:\${hpCol};"></span></span></span>\` +
-          \`<span class="gp-st \${stCls}">\${esc(stTxt)}</span>\` +
-          \`</div>\`
+          `<div class="gui-party-row">` +
+          `<span class="gp-num">${i + 1}</span>` +
+          `<span class="gp-name">${esc(p.name)}</span>` +
+          `<span class="gp-class">${esc(clsText)}</span>` +
+          `<span class="gp-lv">${p.lv}</span>` +
+          `<span class="gp-ac">${acText}</span>` +
+          `<span class="gp-hp"><span class="gp-hp-nums">${p.hp}/${p.maxhp}</span><span class="gp-hp-track"><span class="gp-hp-fill" style="width:${ratio}%;background:${hpCol};"></span></span></span>` +
+          `<span class="gp-st ${stCls}">${esc(stTxt)}</span>` +
+          `</div>`
         );
       }
     }
@@ -1447,11 +1163,11 @@ const html = `<!DOCTYPE html>
 
     // Message & Command Box
     const msgParts = [];
-    if (disp.flashBox && (ev.type === "ShowStatus" || disp.flashBox.includes("\\n"))) msgParts.push(disp.flashBox.trim());
+    if (disp.flashBox && (ev.type === "ShowStatus" || disp.flashBox.includes("\n"))) msgParts.push(disp.flashBox.trim());
     if (disp.messageBox) msgParts.push(disp.messageBox);
     if (ev.type === "ShowMap" && ev.message) msgParts.push(ev.message);
     if (!msgParts.length && f.note) msgParts.push(f.note);
-    $("guiMsgContent").textContent = msgParts.join("\\n\\n") || (pName === "InMaze" ? "(迷宮探索中)" : "");
+    $("guiMsgContent").textContent = msgParts.join("\n\n") || (pName === "InMaze" ? "(迷宮探索中)" : "");
 
     const elCmd = $("guiCmdContent");
     if (disp.commandBox) {
@@ -1468,7 +1184,7 @@ const html = `<!DOCTYPE html>
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return iso;
     const pad = n => String(n).padStart(2, "0");
-    return \`\${pad(d.getMonth() + 1)}/\${pad(d.getDate())} \${pad(d.getHours())}:\${pad(d.getMinutes())}\`;
+    return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
   function activeSessionMeta() {
@@ -1479,13 +1195,13 @@ const html = `<!DOCTYPE html>
   function refreshSessionControls() {
     const sel = $("sessionSelect");
     const prevVal = activeSessionId;
-    const liveOptText = \`🔴 LIVE — 現在のセッション (\${liveFrames.length} frames)\`;
-    let htmlOpts = \`<option value="live">\${esc(liveOptText)}</option>\`;
+    const liveOptText = `🔴 LIVE — 現在のセッション (${liveFrames.length} frames)`;
+    let htmlOpts = `<option value="live">${esc(liveOptText)}</option>`;
     for (const s of sessionsList) {
       const icon = s.pinned ? "★ [保護]" : "📼";
-      const title = s.label ? \`\${s.label} (\${s.scenario})\` : s.scenario;
-      const text = \`\${icon} \${formatDate(s.createdAt)} — \${title} (\${s.frameCount} frames)\`;
-      htmlOpts += \`<option value="\${esc(s.id)}">\${esc(text)}</option>\`;
+      const title = s.label ? `${s.label} (${s.scenario})` : s.scenario;
+      const text = `${icon} ${formatDate(s.createdAt)} — ${title} (${s.frameCount} frames)`;
+      htmlOpts += `<option value="${esc(s.id)}">${esc(text)}</option>`;
     }
     sel.innerHTML = htmlOpts;
     if ([...sel.options].some(o => o.value === prevVal)) {
@@ -1512,7 +1228,7 @@ const html = `<!DOCTYPE html>
     }
 
     const dlId = encodeURIComponent(activeSessionId);
-    $("btnDownload").href = \`/api/sessions/\${dlId}/download\`;
+    $("btnDownload").href = `/api/sessions/${dlId}/download`;
     $("btnDownload").download = activeSessionId === "live" ? "hizardry-live.jsonl" : activeSessionId;
     $("btnLive").disabled = false;
   }
@@ -1521,7 +1237,7 @@ const html = `<!DOCTYPE html>
     const raw = currentRawFrames();
     const view = visibleFrames();
     const totalRaw = raw.length;
-    $("matchBadge").textContent = \`\${view.length} / \${totalRaw} 件\`;
+    $("matchBadge").textContent = `${view.length} / ${totalRaw} 件`;
 
     if (!view.length) {
       $("log").innerHTML = "<div style='color:#8b949e;padding:6px;'>該当するフレームがありません。</div>";
@@ -1539,10 +1255,10 @@ const html = `<!DOCTYPE html>
     const rowsHtml = [];
     for (let k = end - 1; k >= start; k--) {
       const { f: item, rawIndex } = view[k];
-      const msg = item.note ? \` — \${esc(item.note)}\` : "";
+      const msg = item.note ? ` — ${esc(item.note)}` : "";
       const cls = ["log-row", item.isWait ? "wait-row" : "", rawIndex === idx ? "current" : ""].filter(Boolean).join(" ");
       const tag = item.isWait ? "<span class='tag-wait'>WAIT</span>" : "";
-      rowsHtml.push(\`<div class="\${cls}" data-raw-idx="\${rawIndex}">#\${rawIndex + 1} \${tag}[<b>\${esc(item.input)}</b>] \${esc(item.place)}\${msg}</div>\`);
+      rowsHtml.push(`<div class="${cls}" data-raw-idx="${rawIndex}">#${rawIndex + 1} ${tag}[<b>${esc(item.input)}</b>] ${esc(item.place)}${msg}</div>`);
     }
     $("log").innerHTML = rowsHtml.join("");
   }
@@ -1587,29 +1303,29 @@ const html = `<!DOCTYPE html>
       $("screen").innerHTML = renderGridHtml(f.screen || "", f.screenSgr || "");
     }
     const modeTag = activeSessionId === "live" ? "LIVE" : "履歴";
-    $("summary").textContent = \`[\${modeTag}] Frame: \${idx + 1} / \${totalRaw}  |  Inputs: \${f.inputCount ?? 0}\`;
+    $("summary").textContent = `[${modeTag}] Frame: ${idx + 1} / ${totalRaw}  |  Inputs: ${f.inputCount ?? 0}`;
     $("scrubber").max = Math.max(0, totalRaw - 1);
     $("scrubber").value = idx;
 
-    const place = esc(f.place) + (f.pos ? \` (\${esc(f.pos)})\` : "");
+    const place = esc(f.place) + (f.pos ? ` (${esc(f.pos)})` : "");
     const partyHtml = (f.party || []).map(p => {
       const cls = p.hp <= 0 ? "dead" : (p.status ? "warn" : "ok");
-      const st = p.status ? \` [\${esc(p.status)}]\` : "";
-      return \`<div class="party-row \${cls}"><span>\${esc(p.name)} Lv\${p.lv} \${esc(p.job)}</span><span>HP \${p.hp}/\${p.maxhp}\${st}</span></div>\`;
+      const st = p.status ? ` [${esc(p.status)}]` : "";
+      return `<div class="party-row ${cls}"><span>${esc(p.name)} Lv${p.lv} ${esc(p.job)}</span><span>HP ${p.hp}/${p.maxhp}${st}</span></div>`;
     }).join("") || "<div style='color:#8b949e'>なし</div>";
 
     const enemyHtml = (f.enemies || []).length
-      ? f.enemies.map(g => \`<div style="font-family:Consolas,monospace;font-size:12px;">L\${g.line}: \${g.count}体 (活動:\${g.active}) \${esc(g.detail)}</div>\`).join("")
+      ? f.enemies.map(g => `<div style="font-family:Consolas,monospace;font-size:12px;">L${g.line}: ${g.count}体 (活動:${g.active}) ${esc(g.detail)}</div>`).join("")
       : "<div style='color:#8b949e'>なし</div>";
 
     const waitTag = f.isWait ? "<span class='tag-wait'>WAIT</span>" : "";
     $("info").innerHTML =
-      \`<div><b>Input:</b> \${waitTag}<code>\${esc(f.input)}</code></div>\` +
-      \`<div><b>Place:</b> \${place} | <b>Time:</b> \${f.time ?? 0}</div>\` +
-      \`<div><b>Event:</b> \${esc(f.eventType || "")}</div>\` +
-      (f.note ? \`<div style="color:#d29922;font-size:12px;margin-top:2px;">\${esc(f.note)}</div>\` : "") +
-      \`<div style='margin-top:6px'><b>Party:</b>\${partyHtml}</div>\` +
-      \`<div style='margin-top:6px'><b>Enemies:</b>\${enemyHtml}</div>\`;
+      `<div><b>Input:</b> ${waitTag}<code>${esc(f.input)}</code></div>` +
+      `<div><b>Place:</b> ${place} | <b>Time:</b> ${f.time ?? 0}</div>` +
+      `<div><b>Event:</b> ${esc(f.eventType || "")}</div>` +
+      (f.note ? `<div style="color:#d29922;font-size:12px;margin-top:2px;">${esc(f.note)}</div>` : "") +
+      `<div style='margin-top:6px'><b>Party:</b>${partyHtml}</div>` +
+      `<div style='margin-top:6px'><b>Enemies:</b>${enemyHtml}</div>`;
 
     renderLogList();
   }
@@ -1658,7 +1374,7 @@ const html = `<!DOCTYPE html>
     liveMode = false;
     $("btnLive").classList.remove("active");
     try {
-      const res = await fetch(\`/api/sessions/\${encodeURIComponent(sessionId)}\`);
+      const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}`);
       const data = await res.json();
       archivedFrames = data.frames || [];
       const meta = activeSessionMeta();
@@ -1686,7 +1402,7 @@ const html = `<!DOCTYPE html>
     const meta = activeSessionMeta();
     if (!meta) return;
     const nextPinned = !meta.pinned;
-    await fetch(\`/api/sessions/\${encodeURIComponent(meta.id)}/pin\`, {
+    await fetch(`/api/sessions/${encodeURIComponent(meta.id)}/pin`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ pinned: nextPinned })
@@ -1702,7 +1418,7 @@ const html = `<!DOCTYPE html>
     if (!meta) return;
     const nextLabel = window.prompt("このセッションに付けるメモ・ラベルを入力（空欄で解除）:", meta.label || "");
     if (nextLabel === null) return;
-    await fetch(\`/api/sessions/\${encodeURIComponent(meta.id)}/pin\`, {
+    await fetch(`/api/sessions/${encodeURIComponent(meta.id)}/pin`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ pinned: meta.pinned, label: nextLabel.trim() })
@@ -1713,8 +1429,8 @@ const html = `<!DOCTYPE html>
   $("btnDelete").onclick = async () => {
     const meta = activeSessionMeta();
     if (!meta || meta.pinned) return;
-    if (!window.confirm(\`セッション「\${meta.label || meta.scenario}」を削除しますか？\`)) return;
-    const r = await fetch(\`/api/sessions/\${encodeURIComponent(meta.id)}\`, { method: "DELETE" });
+    if (!window.confirm(`セッション「${meta.label || meta.scenario}」を削除しますか？`)) return;
+    const r = await fetch(`/api/sessions/${encodeURIComponent(meta.id)}`, { method: "DELETE" });
     if (r.ok) {
       await fetchSessions();
       switchSession("live");
@@ -1727,7 +1443,7 @@ const html = `<!DOCTYPE html>
       window.alert("削除できる未保護セッションはありません。");
       return;
     }
-    if (!window.confirm(\`未保護の過去セッション \${unpinnedCount} 件をすべて削除しますか？\\n（★保護中のセッションは残ります）\`)) return;
+    if (!window.confirm(`未保護の過去セッション ${unpinnedCount} 件をすべて削除しますか？\n（★保護中のセッションは残ります）`)) return;
     await fetch("/api/sessions", { method: "DELETE" });
     await fetchSessions();
     if (activeSessionId !== "live" && !sessionsList.some(s => s.id === activeSessionId)) {
@@ -1810,6 +1526,7 @@ const html = `<!DOCTYPE html>
   ]).then(([stData, sesData]) => {
     liveFrames = stData.frames || [];
     liveStatus = stData.status || "待機中";
+    if (stData.liveDir) $("liveDirMeta").textContent = "監視中: " + stData.liveDir;
     sessionsList = sesData.sessions || [];
     $("statusBadge").textContent = liveStatus;
     refreshSessionControls();
@@ -1830,7 +1547,7 @@ const html = `<!DOCTYPE html>
       renderFrame(liveFrames.length - 1);
     } else {
       $("scrubber").max = Math.max(0, liveFrames.length - 1);
-      $("summary").textContent = \`[LIVE] Frame: \${idx + 1} / \${liveFrames.length}  |  Inputs: \${(liveFrames[idx] && liveFrames[idx].inputCount) ?? 0}\`;
+      $("summary").textContent = `[LIVE] Frame: ${idx + 1} / ${liveFrames.length}  |  Inputs: ${(liveFrames[idx] && liveFrames[idx].inputCount) ?? 0}`;
       renderLogList();
     }
   });
@@ -1869,209 +1586,4 @@ const html = `<!DOCTYPE html>
   };
 </script>
 </body>
-</html>`;
-
-// ============================================================================
-// HTTP Server
-// ============================================================================
-
-function readBody(req) {
-  return new Promise((resolve, reject) => {
-    let body = "";
-    req.on("data", c => { body += c.toString("utf8"); });
-    req.on("end", () => resolve(body));
-    req.on("error", reject);
-  });
-}
-
-function sendJson(res, code, obj) {
-  res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-  res.end(JSON.stringify(obj));
-}
-
-const server = http.createServer(async (req, res) => {
-  const urlObj = new URL(req.url || "/", `http://127.0.0.1:${PORT}`);
-  const urlPath = urlObj.pathname;
-
-  if (urlPath === "/" || urlPath === "/index.html") {
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-    res.end(html);
-    return;
-  }
-
-  // Static renderer modules & game visual assets for GUI 2D/3D mode
-  if (urlPath === "/assets/maze2d.js") {
-    serveStaticFile(res, WEB_PUBLIC_DIR, "maze2d.js");
-    return;
-  }
-  if (urlPath === "/assets/maze3d.js") {
-    serveStaticFile(res, WEB_PUBLIC_DIR, "maze3d.js");
-    return;
-  }
-  if (urlPath.startsWith("/res/")) {
-    serveStaticFile(res, path.join(REPO_ROOT, "res"), decodeURIComponent(urlPath.slice("/res/".length)));
-    return;
-  }
-  if (urlPath.startsWith("/scenarios/")) {
-    serveStaticFile(res, path.join(REPO_ROOT, "scenarios"), decodeURIComponent(urlPath.slice("/scenarios/".length)));
-    return;
-  }
-
-  if (urlPath === "/state") {
-    sendJson(res, 200, { status, frames, framesFile: FRAMES_FILE });
-    return;
-  }
-
-  if (urlPath === "/frames.jsonl") {
-    if (!fs.existsSync(FRAMES_FILE)) {
-      res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8" });
-      res.end("");
-      return;
-    }
-    res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8" });
-    fs.createReadStream(FRAMES_FILE).pipe(res);
-    return;
-  }
-
-  if (urlPath === "/events") {
-    res.writeHead(200, {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache",
-      "Connection": "keep-alive"
-    });
-    res.write(": connected\n\n");
-    clients.add(res);
-    req.on("close", () => clients.delete(res));
-    return;
-  }
-
-  // Multi-session REST APIs
-  if (urlPath === "/api/sessions" && req.method === "GET") {
-    sendJson(res, 200, listAllSessions());
-    return;
-  }
-
-  if (urlPath === "/api/sessions" && req.method === "DELETE") {
-    const meta = readMeta();
-    const pinnedSet = new Set(meta.pinned);
-    let deleted = 0;
-    try {
-      for (const f of fs.readdirSync(SESSIONS_DIR)) {
-        if (!f.endsWith(".jsonl")) continue;
-        if (pinnedSet.has(f)) continue;
-        try {
-          fs.unlinkSync(path.join(SESSIONS_DIR, f));
-          delete meta.labels[f];
-          sessionSummaryCache.delete(f);
-          deleted++;
-        } catch {}
-      }
-      writeMeta(meta);
-    } catch {}
-    broadcast("sessions_updated", listAllSessions());
-    sendJson(res, 200, { ok: true, deleted });
-    return;
-  }
-
-  const mPin = /^\/api\/sessions\/([^/]+)\/pin$/.exec(urlPath);
-  if (mPin && req.method === "POST") {
-    const id = decodeURIComponent(mPin[1]);
-    if (!isSafeSessionFilename(id) || !fs.existsSync(path.join(SESSIONS_DIR, id))) {
-      sendJson(res, 404, { error: "Session not found" });
-      return;
-    }
-    try {
-      const body = JSON.parse((await readBody(req)) || "{}");
-      const meta = readMeta();
-      const pinnedSet = new Set(meta.pinned);
-      if (body.pinned === true) pinnedSet.add(id);
-      else if (body.pinned === false) pinnedSet.delete(id);
-      meta.pinned = Array.from(pinnedSet);
-      if (typeof body.label === "string") {
-        if (body.label.trim()) meta.labels[id] = body.label.trim();
-        else delete meta.labels[id];
-      }
-      writeMeta(meta);
-      broadcast("sessions_updated", listAllSessions());
-      sendJson(res, 200, { ok: true, id, pinned: pinnedSet.has(id), label: meta.labels[id] || "" });
-    } catch (err) {
-      sendJson(res, 400, { error: err.message });
-    }
-    return;
-  }
-
-  const mDl = /^\/api\/sessions\/([^/]+)\/download$/.exec(urlPath);
-  if (mDl && req.method === "GET") {
-    const id = decodeURIComponent(mDl[1]);
-    const target = id === "live" ? FRAMES_FILE : (isSafeSessionFilename(id) ? path.join(SESSIONS_DIR, id) : null);
-    if (!target || !fs.existsSync(target)) {
-      res.writeHead(404);
-      res.end("Not found");
-      return;
-    }
-    res.writeHead(200, {
-      "Content-Type": "application/x-ndjson; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${id === "live" ? "hizardry-live.jsonl" : id}"`
-    });
-    fs.createReadStream(target).pipe(res);
-    return;
-  }
-
-  const mOne = /^\/api\/sessions\/([^/]+)$/.exec(urlPath);
-  if (mOne) {
-    const id = decodeURIComponent(mOne[1]);
-    if (req.method === "GET") {
-      if (id === "live") {
-        sendJson(res, 200, { id: "live", frames });
-        return;
-      }
-      if (!isSafeSessionFilename(id)) {
-        sendJson(res, 400, { error: "Invalid session id" });
-        return;
-      }
-      const full = path.join(SESSIONS_DIR, id);
-      if (!fs.existsSync(full)) {
-        sendJson(res, 404, { error: "Session not found" });
-        return;
-      }
-      const parsed = parseJsonlFrames(full);
-      sendJson(res, 200, { id, reason: parsed.reason, timestamp: parsed.timestamp, frames: parsed.frames });
-      return;
-    }
-
-    if (req.method === "DELETE") {
-      if (!isSafeSessionFilename(id)) {
-        sendJson(res, 400, { error: "Invalid session id" });
-        return;
-      }
-      const full = path.join(SESSIONS_DIR, id);
-      if (!fs.existsSync(full)) {
-        sendJson(res, 404, { error: "Session not found" });
-        return;
-      }
-      const meta = readMeta();
-      const force = urlObj.searchParams.get("force") === "true";
-      if (!force && meta.pinned.includes(id)) {
-        sendJson(res, 409, { error: "保護中のセッションは削除できません。先に保護を解除してください。" });
-        return;
-      }
-      fs.unlinkSync(full);
-      meta.pinned = meta.pinned.filter(p => p !== id);
-      delete meta.labels[id];
-      writeMeta(meta);
-      sessionSummaryCache.delete(id);
-      broadcast("sessions_updated", listAllSessions());
-      sendJson(res, 200, { ok: true, id });
-      return;
-    }
-  }
-
-  res.writeHead(404);
-  res.end("Not found");
-});
-
-server.listen(PORT, "127.0.0.1", () => {
-  console.log(`Hizardry MCP Live Viewer: http://127.0.0.1:${PORT}`);
-  console.log(`Watching: ${FRAMES_FILE}`);
-  console.log(`Sessions archive: ${SESSIONS_DIR}`);
-});
+</html>
