@@ -154,10 +154,19 @@ try {
     }
   }
 
-  # Copy config templates & README
+  # Copy config templates & audience-specific docs
   foreach ($f in @("ai_config.example.json", "README.md")) {
     $p = Join-Path $repoRoot $f
     if (Test-Path $p) { Copy-Item $p $pkgDir -Force }
+  }
+  if (Test-Path (Join-Path $repoRoot "ai_configs")) {
+    Copy-Item (Join-Path $repoRoot "ai_configs") (Join-Path $pkgDir "ai_configs") -Recurse -Force
+  }
+  $docsDst = Join-Path $pkgDir "docs"
+  New-Item -ItemType Directory -Force -Path $docsDst | Out-Null
+  foreach ($df in @("PLAYER_GUIDE.md", "SCENARIO_AUTHORING.md", "MCP_GUIDE.md")) {
+    $dp = Join-Path $repoRoot ("docs\" + $df)
+    if (Test-Path $dp) { Copy-Item $dp $docsDst -Force }
   }
 
   # Create convenient launcher .bat files
