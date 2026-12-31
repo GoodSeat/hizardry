@@ -1,0 +1,108 @@
+{
+  "events": [
+    {
+      "id": 1,
+      "body": {
+        "kind": "Select",
+        "text": {
+          "en": "Stairs lead up to the castle. Go up?\n^Y)Yes  ^N)No",
+          "jp": "地上へ戻る階段がある。上りますか？\n^Y)はい  ^N)いいえ"
+        },
+        "branches": [
+          { "match": "y", "event": { "kind": "ReturnCastle" } },
+          { "match": "n\n\u001b", "event": { "kind": "Escape" } }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "body": {
+        "kind": "Switch",
+        "cases": [
+          {
+            "when": { "kind": "FormulaCheckParty", "formula": "(evf.1 >= 1) * 100" },
+            "event": {
+              "kind": "Message",
+              "text": { "en": "The north gate stands open.", "jp": "北の門はすでに開かれている。" }
+            }
+          },
+          {
+            "when": "Otherwise",
+            "event": {
+              "kind": "Select",
+              "text": {
+                "en": "A bronze inscription asks: Speak the dawn?\n^Y)Yes  ^N)No",
+                "jp": "青銅の碑文が問いかける。扉の封印を解くか？\n^Y)解く  ^N)やめる"
+              },
+              "branches": [
+                {
+                  "match": "y",
+                  "event": {
+                    "kind": "Events",
+                    "steps": [
+                      { "kind": "ChangeEventFlag", "index": 1, "value": "1" },
+                      {
+                        "kind": "Message",
+                        "text": { "en": "A heavy lock clicks open to the north.", "jp": "北の重い錠前が開く音がした。" }
+                      }
+                    ]
+                  }
+                },
+                { "match": "n\n\u001b", "event": { "kind": "Escape" } }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "body": {
+        "kind": "Select",
+        "text": {
+          "en": "Stairs descend into the Boundless Mist (B2F). Go down?\n(^Y/^N)",
+          "jp": "無限の霧野（B2F）へ降りる階段がある。降りますか？\n(^Y/^N)"
+        },
+        "branches": [
+          { "match": "y", "event": { "kind": "StairsToLower", "coord": [0, 0, 1] } },
+          { "match": "n\n\u001b", "event": { "kind": "Escape" } }
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "body": {
+        "kind": "Select",
+        "text": {
+          "en": "Stairs ascend back to Mini Crypt (B1F). Go up?\n(^Y/^N)",
+          "jp": "試練の小霊廟（B1F）へ戻る階段がある。上りますか？\n(^Y/^N)"
+        },
+        "branches": [
+          { "match": "y", "event": { "kind": "StairsToUpper", "coord": [1, 2, 0] } },
+          { "match": "n\n\u001b", "event": { "kind": "Escape" } }
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "body": {
+        "kind": "StartBattle",
+        "enemyId": "201",
+        "onWin": {
+          "kind": "Message",
+          "text": { "en": "The Crypt Warden falls silent.", "jp": "小霊廟の番人は静かに崩れ落ちた。" }
+        },
+        "onRun": { "kind": "End" }
+      }
+    }
+  ],
+  "eventMap": [
+    { "coord": [0, 0, 0], "eventId": 1 },
+    { "coord": [1, 1, 0], "eventId": 2 },
+    { "coord": [1, 2, 0], "eventId": 3 },
+    { "coord": [0, 0, 1], "eventId": 5 },
+    { "coord": [5, 5, 1], "eventId": 4 }
+  ],
+  "eventMapDir": [],
+  "eventInspect": []
+}

@@ -1,0 +1,1542 @@
+[
+  {
+    "attrLabels": ["mage", "fire"],
+    "effect": {
+      "formula": "(1)d(8)",
+      "kind": "Damage"
+    },
+    "enableIn": ["InBattle"],
+    "id": 11,
+    "information": {
+      "en": "Deals 1-8 fire damage to one enemy.",
+      "jp": "敵1体に1～8ダメージ(火炎)"
+    },
+    "kind": "M",
+    "lv": 1,
+    "name": "halito",
+    "target": "OpponentSingle"
+  },
+  {
+    "attrLabels": ["mage"],
+    "effect": {
+      "adParam": {
+        "ac": "-2",
+        "agi": "0",
+        "iq": "0",
+        "luk": "0",
+        "name": "",
+        "pie": "0",
+        "str": "0",
+        "vit": "0"
+      },
+      "kind": "ChangeParam",
+      "message": {
+        "en": "'s AC decreased by 2.",
+        "jp": " のACが2下がった。"
+      },
+      "term": "OnlyInBattle"
+    },
+    "enableIn": ["InBattle"],
+    "id": 12,
+    "information": {
+      "en": "Lowers the caster's AC by 2 in battle.",
+      "jp": "唱えた者のACを2低下させる"
+    },
+    "kind": "M",
+    "lv": 1,
+    "name": "mogref",
+    "target": "AllyOwn"
+  },
+  {
+    "attrLabels": ["mage", "sleep"],
+    "effect": {
+      "entries": [
+        {
+          "message": {
+            "en": " fell asleep.",
+            "jp": " は眠ってしまった。"
+          },
+          "prob": "50",
+          "status": "Sleep"
+        }
+      ],
+      "kind": "AddStatusError"
+    },
+    "enableIn": ["InBattle"],
+    "id": 13,
+    "information": {
+      "en": "Puts one enemy group to sleep.\nSleeping foes take double melee damage.",
+      "jp": "敵1グループの行動を止める(睡眠)\n眠った敵には直接攻撃のダメージが2倍"
+    },
+    "kind": "M",
+    "lv": 1,
+    "name": "katino",
+    "target": "OpponentGroup"
+  },
+  {
+    "attrLabels": ["mage"],
+    "effect": {
+      "kind": "CheckLocation",
+      "mode": "ViewMap"
+    },
+    "enableIn": ["InCamp", "InBattle"],
+    "id": 14,
+    "information": {
+      "en": "Shows your current location and map.",
+      "jp": "城への階段からの座標を東、北、高さで示す"
+    },
+    "kind": "M",
+    "lv": 1,
+    "name": "dumapic",
+    "target": "AllyAll"
+  },
+  {
+    "attrLabels": ["mage", "ac-attack"],
+    "effect": {
+      "adParam": {
+        "ac": "2",
+        "agi": "0",
+        "iq": "0",
+        "luk": "0",
+        "name": "",
+        "pie": "0",
+        "str": "0",
+        "vit": "0"
+      },
+      "kind": "ChangeParam",
+      "message": {
+        "en": "'s AC increased by 2.",
+        "jp": " のACが2上がった。"
+      },
+      "term": "OnlyInBattle"
+    },
+    "enableIn": ["InBattle"],
+    "id": 21,
+    "information": {
+      "en": "Raises one enemy group's AC by 2.",
+      "jp": "敵1グループのACを2上昇させる"
+    },
+    "kind": "M",
+    "lv": 2,
+    "name": "dilto",
+    "target": "OpponentGroup"
+  },
+  {
+    "attrLabels": ["mage"],
+    "effect": {
+      "adParam": {
+        "ac": "-4",
+        "agi": "0",
+        "iq": "0",
+        "luk": "0",
+        "name": "",
+        "pie": "0",
+        "str": "0",
+        "vit": "0"
+      },
+      "kind": "ChangeParam",
+      "message": {
+        "en": "'s AC decreased by 4.",
+        "jp": " のACが4下がった。"
+      },
+      "term": "OnlyInBattle"
+    },
+    "enableIn": ["InBattle"],
+    "id": 22,
+    "information": {
+      "en": "Lowers the caster's AC by 4 in battle.",
+      "jp": "唱えた者のACを4低下させる"
+    },
+    "kind": "M",
+    "lv": 2,
+    "name": "sopic",
+    "target": "AllyOwn"
+  },
+  {
+    "attrLabels": ["mage", "fire"],
+    "effect": {
+      "formula": "(4)d(6)",
+      "kind": "Damage"
+    },
+    "enableIn": ["InBattle"],
+    "id": 31,
+    "information": {
+      "en": "Deals 4-24 fire damage to one enemy group.",
+      "jp": "敵1グループに4～24ダメージ(火炎)"
+    },
+    "kind": "M",
+    "lv": 3,
+    "name": "mahalito",
+    "target": "OpponentGroup"
+  },
+  {
+    "attrLabels": ["mage", "non-elemental"],
+    "effect": {
+      "formula": "(3)d(6)",
+      "kind": "Damage"
+    },
+    "enableIn": ["InBattle"],
+    "id": 32,
+    "information": {
+      "en": "Deals 3-18 damage to one enemy group.",
+      "jp": "敵1グループに3～18ダメージ"
+    },
+    "kind": "M",
+    "lv": 3,
+    "name": "molito",
+    "target": "OpponentGroup"
+  },
+  {
+    "attrLabels": ["mage", "ac-attack"],
+    "effect": {
+      "adParam": {
+        "ac": "4",
+        "agi": "0",
+        "iq": "0",
+        "luk": "0",
+        "name": "",
+        "pie": "0",
+        "str": "0",
+        "vit": "0"
+      },
+      "kind": "ChangeParam",
+      "message": {
+        "en": "'s AC increased by 4.",
+        "jp": " のACが4上がった。"
+      },
+      "term": "OnlyInBattle"
+    },
+    "enableIn": ["InBattle"],
+    "id": 41,
+    "information": {
+      "en": "Raises one enemy group's AC by 4.",
+      "jp": "敵1グループのACを4上昇させる"
+    },
+    "kind": "M",
+    "lv": 4,
+    "name": "morlis",
+    "target": "OpponentGroup"
+  },
+  {
+    "attrLabels": ["mage", "frost", "ice"],
+    "effect": {
+      "formula": "(6)d(6)",
+      "kind": "Damage"
+    },
+    "enableIn": ["InBattle"],
+    "id": 42,
+    "information": {
+      "en": "Deals 6-36 ice damage to one enemy group.",
+      "jp": "敵1グループに6～36ダメージ(冷気)"
+    },
+    "kind": "M",
+    "lv": 4,
+    "name": "dalto",
+    "target": "OpponentGroup"
+  },
+  {
+    "attrLabels": ["mage", "fire"],
+    "effect": {
+      "formula": "(6)d(6)",
+      "kind": "Damage"
+    },
+    "enableIn": ["InBattle"],
+    "id": 43,
+    "information": {
+      "en": "Deals 6-36 fire damage to one enemy group.",
+      "jp": "敵1グループに6～36ダメージ(火炎)"
+    },
+    "kind": "M",
+    "lv": 4,
+    "name": "lahalito",
+    "target": "OpponentGroup"
+  },
+  {
+    "attrLabels": ["mage", "ac-attack"],
+    "effect": {
+      "adParam": {
+        "ac": "4",
+        "agi": "0",
+        "iq": "0",
+        "luk": "0",
+        "name": "",
+        "pie": "0",
+        "str": "0",
+        "vit": "0"
+      },
+      "kind": "ChangeParam",
+      "message": {
+        "en": "'s AC increased by 4.",
+        "jp": " のACが4上がった。"
+      },
+      "term": "OnlyInBattle"
+    },
+    "enableIn": ["InBattle"],
+    "id": 51,
+    "information": {
+      "en": "Raises all enemies' AC by 4.",
+      "jp": "敵全てのACを4上昇させる"
+    },
+    "kind": "M",
+    "lv": 5,
+    "name": "mamorlis",
+    "target": "OpponentAll"
+  },
+  {
+    "attrLabels": ["mage", "death"],
+    "effect": {
+      "entries": [
+        {
+          "message": {
+            "en": "",
+            "jp": ""
+          },
+          "prob": "((o.lv<=7)*50)",
+          "status": "Dead"
+        }
+      ],
+      "kind": "AddStatusError"
+    },
+    "enableIn": ["InBattle"],
+    "id": 52,
+    "information": {
+      "en": "Instantly slays all enemies Lv 7 or lower (except undead).",
+      "jp": "レベル7以下の敵全てを即死させる。ただし不死系には無効"
+    },
+    "kind": "M",
+    "lv": 5,
+    "name": "makanito",
+    "target": "OpponentAll"
+  },
+  {
+    "attrLabels": ["mage", "frost", "ice"],
+    "effect": {
+      "formula": "(8)d(8)",
+      "kind": "Damage"
+    },
+    "enableIn": ["InBattle"],
+    "id": 53,
+    "information": {
+      "en": "Deals 8-64 ice damage to one enemy group.",
+      "jp": "敵1グループに8～64ダメージ(冷気)"
+    },
+    "kind": "M",
+    "lv": 5,
+    "name": "madalto",
+    "target": "OpponentGroup"
+  },
+  {
+    "attrLabels": ["mage", "no-air"],
+    "effect": {
+      "entries": [
+        {
+          "message": {
+            "en": "",
+            "jp": ""
+          },
+          "prob": "min(70,(((lv-o.lv)*10)+30))",
+          "status": "Dead"
+        }
+      ],
+      "kind": "AddStatusError"
+    },
+    "enableIn": ["InBattle"],
+    "id": 61,
+    "information": {
+      "en": "Suffocates and slays one enemy group.",
+      "jp": "敵1グループを即死させる"
+    },
+    "kind": "M",
+    "lv": 6,
+    "name": "lakanito",
+    "target": "OpponentGroup"
+  },
+  {
+    "attrLabels": ["mage", "purgation"],
+    "effect": {
+      "entries": [
+        {
+          "message": {
+            "en": " was purged!",
+            "jp": " は浄化された！"
+          },
+          "prob": "(-1*min(80,(((lv-o.lv)*10)+50)))",
+          "status": "Dead"
+        }
+      ],
+      "kind": "AddStatusError"
+    },
+    "enableIn": ["InBattle"],
+    "id": 62,
+    "information": {
+      "en": "Destroys one undead enemy.",
+      "jp": "不死系1体を即死させる"
+    },
+    "kind": "M",
+    "lv": 6,
+    "name": "zilwan",
+    "target": "OpponentSingle"
+  },
+  {
+    "attrLabels": ["mage"],
+    "effect": {
+      "adParam": {
+        "ac": "-4",
+        "agi": "0",
+        "iq": "0",
+        "luk": "0",
+        "name": "",
+        "pie": "0",
+        "str": "0",
+        "vit": "0"
+      },
+      "kind": "ChangeParam",
+      "message": {
+        "en": "'s AC decreased by 4.",
+        "jp": " のACが4下がった。"
+      },
+      "term": "OnlyInBattle"
+    },
+    "enableIn": ["InBattle"],
+    "id": 63,
+    "information": {
+      "en": "Lowers the entire party's AC by 4 in battle.",
+      "jp": "パーティ全員のACを4低下させる"
+    },
+    "kind": "M",
+    "lv": 6,
+    "name": "masopic",
+    "target": "AllyAll"
+  },
+  {
+    "attrLabels": ["mage"],
+    "effect": {
+      "eventId": 10064,
+      "kind": "Event"
+    },
+    "enableIn": ["InBattle"],
+    "id": 64,
+    "information": {
+      "en": "Requires Lv13+. Drains 1 Lv to choose 1 of 3 random miracles.",
+      "jp": "Lv13以上必要。Lvを1下げて3つの奇跡候補から1つを発動する"
+    },
+    "kind": "M",
+    "lv": 6,
+    "name": "haman",
+    "target": "AllyAll"
+  },
+  {
+    "attrLabels": ["mage"],
+    "effect": {
+      "kind": "MoveLocation",
+      "mode": "ViewMap"
+    },
+    "enableIn": ["InBattle", "InCamp"],
+    "id": 71,
+    "information": {
+      "en": "Teleports to chosen coordinates (random in battle).",
+      "jp": "座標指定テレポート。戦闘時はランダムテレポート"
+    },
+    "kind": "M",
+    "lv": 7,
+    "name": "malor",
+    "target": "AllyAll"
+  },
+  {
+    "attrLabels": ["mage"],
+    "effect": {
+      "eventId": 10072,
+      "kind": "Event"
+    },
+    "enableIn": ["InBattle"],
+    "id": 72,
+    "information": {
+      "en": "Requires Lv13+. Drains 1 Lv to choose 1 of 3 greater miracles.",
+      "jp": "Lv13以上必要。Lvを1下げてより強大な3つの奇跡候補から1つを発動する"
+    },
+    "kind": "M",
+    "lv": 7,
+    "name": "mahaman",
+    "target": "AllyAll"
+  },
+  {
+    "attrLabels": ["mage", "non-elemental"],
+    "effect": {
+      "formula": "(10)d(10)",
+      "kind": "Damage"
+    },
+    "enableIn": ["InBattle"],
+    "id": 73,
+    "information": {
+      "en": "Deals 10-100 damage to all enemies.",
+      "jp": "敵全てに10～100ダメージ"
+    },
+    "kind": "M",
+    "lv": 7,
+    "name": "tiltowait",
+    "target": "OpponentAll"
+  },
+  {
+    "attrLabels": ["priest"],
+    "effect": {
+      "adParam": {
+        "ac": "-1",
+        "agi": "0",
+        "iq": "0",
+        "luk": "0",
+        "name": "",
+        "pie": "0",
+        "str": "0",
+        "vit": "0"
+      },
+      "kind": "ChangeParam",
+      "message": {
+        "en": "'s AC decreased by 1.",
+        "jp": " のACが1下がった。"
+      },
+      "term": "OnlyInBattle"
+    },
+    "enableIn": ["InBattle"],
+    "id": 111,
+    "information": {
+      "en": "Lowers the entire party's AC by 1 in battle.",
+      "jp": "パーティ全員のACを1低下させる"
+    },
+    "kind": "P",
+    "lv": 1,
+    "name": "kalki",
+    "target": "AllyAll"
+  },
+  {
+    "attrLabels": ["priest"],
+    "effect": {
+      "cureStatuses": [],
+      "formula": "(1)d(8)",
+      "kind": "Cure"
+    },
+    "enableIn": ["InCamp", "InBattle"],
+    "id": 112,
+    "information": {
+      "en": "Restores 1-8 HP to one ally.",
+      "jp": "味方一人のHPを1～8回復する"
+    },
+    "kind": "P",
+    "lv": 1,
+    "name": "dios",
+    "target": "AllySingle"
+  },
+  {
+    "attrLabels": ["priest", "holy"],
+    "effect": {
+      "formula": "(1)d(8)",
+      "kind": "Damage"
+    },
+    "enableIn": ["InBattle"],
+    "id": 113,
+    "information": {
+      "en": "Deals 1-8 damage to one enemy.",
+      "jp": "敵1体に1～8ダメージ"
+    },
+    "kind": "P",
+    "lv": 1,
+    "name": "badios",
+    "target": "OpponentSingle"
+  },
+  {
+    "attrLabels": ["priest"],
+    "effect": {
+      "kind": "AddLight",
+      "super": false,
+      "time": 30
+    },
+    "enableIn": ["InCamp", "InBattle"],
+    "id": 114,
+    "information": {
+      "en": "Lights the maze and reveals secret doors for 30 steps.",
+      "jp": "30歩の間3ブロック先まで迷宮を照らし、隠し扉も見える"
+    },
+    "kind": "P",
+    "lv": 1,
+    "name": "milwa",
+    "target": "AllyAll"
+  },
+  {
+    "attrLabels": ["priest"],
+    "effect": {
+      "adParam": {
+        "ac": "-4",
+        "agi": "0",
+        "iq": "0",
+        "luk": "0",
+        "name": "",
+        "pie": "0",
+        "str": "0",
+        "vit": "0"
+      },
+      "kind": "ChangeParam",
+      "message": {
+        "en": "'s AC decreased by 4.",
+        "jp": " のACが4下がった。"
+      },
+      "term": "OnlyInBattle"
+    },
+    "enableIn": ["InBattle"],
+    "id": 115,
+    "information": {
+      "en": "Lowers the caster's AC by 4 in battle.",
+      "jp": "唱えた者のACを4低下させる"
+    },
+    "kind": "P",
+    "lv": 1,
+    "name": "porfic",
+    "target": "AllyOwn"
+  },
+  {
+    "attrLabels": ["priest"],
+    "effect": {
+      "adParam": {
+        "ac": "-2",
+        "agi": "0",
+        "iq": "0",
+        "luk": "0",
+        "name": "",
+        "pie": "0",
+        "str": "0",
+        "vit": "0"
+      },
+      "kind": "ChangeParam",
+      "message": {
+        "en": "'s AC decreased by 2.",
+        "jp": " のACが2下がった。"
+      },
+      "term": "OnlyInBattle"
+    },
+    "enableIn": ["InBattle"],
+    "id": 121,
+    "information": {
+      "en": "Lowers the entire party's AC by 2 in battle.",
+      "jp": "パーティ全員のACを2低下させる"
+    },
+    "kind": "P",
+    "lv": 2,
+    "name": "matu",
+    "target": "AllyAll"
+  },
+  {
+    "attrLabels": ["priest"],
+    "effect": {
+      "formula": "95",
+      "kind": "IdentifyTrap"
+    },
+    "enableIn": [],
+    "id": 122,
+    "information": {
+      "en": "Identifies chest traps with 95% accuracy.",
+      "jp": "宝箱に仕掛けられた罠の種類を95%で見抜く"
+    },
+    "kind": "P",
+    "lv": 2,
+    "name": "calfo",
+    "target": "AllyAll"
+  },
+  {
+    "attrLabels": ["priest", "fear"],
+    "effect": {
+      "entries": [
+        {
+          "message": {
+            "en": "",
+            "jp": ""
+          },
+          "prob": "min(60,(((lv-o.lv)*10)+30))",
+          "status": {
+            "kind": "Fear",
+            "turns": 3
+          }
+        }
+      ],
+      "kind": "AddStatusError"
+    },
+    "enableIn": ["InBattle"],
+    "id": 123,
+    "information": {
+      "en": "Freezes one enemy group in fear.",
+      "jp": "敵1グループの行動を止める(凝固)"
+    },
+    "kind": "P",
+    "lv": 2,
+    "name": "manifo",
+    "target": "OpponentGroup"
+  },
+  {
+    "attrLabels": ["priest", "silent"],
+    "effect": {
+      "entries": [
+        {
+          "message": {
+            "en": "",
+            "jp": ""
+          },
+          "prob": "min(60,(((lv-o.lv)*10)+30))",
+          "status": "Silence"
+        }
+      ],
+      "kind": "AddStatusError"
+    },
+    "enableIn": ["InBattle"],
+    "id": 124,
+    "information": {
+      "en": "Silences one enemy group, blocking spells.",
+      "jp": "敵1グループの呪文を封じる"
+    },
+    "kind": "P",
+    "lv": 2,
+    "name": "montino",
+    "target": "OpponentGroup"
+  },
+  {
+    "attrLabels": ["priest"],
+    "effect": {
+      "kind": "AddLight",
+      "super": false,
+      "time": 100000
+    },
+    "enableIn": ["InCamp", "InBattle"],
+    "id": 131,
+    "information": {
+      "en": "Lights the maze and reveals secret doors until exit.",
+      "jp": "3ブロック先まで迷宮を照らし、隠し扉も見える"
+    },
+    "kind": "P",
+    "lv": 3,
+    "name": "lomilwa",
+    "target": "AllyAll"
+  },
+  {
+    "attrLabels": ["priest"],
+    "effect": {
+      "cureStatuses": ["Paralysis"],
+      "formula": "0",
+      "kind": "Cure"
+    },
+    "enableIn": ["InCamp", "InBattle"],
+    "id": 132,
+    "information": {
+      "en": "Cures one ally's paralysis.",
+      "jp": "味方一人の麻痺を治療する"
+    },
+    "kind": "P",
+    "lv": 3,
+    "name": "dialko",
+    "target": "AllySingle"
+  },
+  {
+    "attrLabels": ["priest"],
+    "effect": {
+      "adParam": {
+        "ac": "0",
+        "agi": "0",
+        "iq": "0",
+        "luk": "0",
+        "name": "identify",
+        "pie": "0",
+        "str": "0",
+        "vit": "0"
+      },
+      "kind": "ChangeParam",
+      "message": {
+        "en": "The party can now identify foes.",
+        "jp": "敵の正体を見抜けるようになった。"
+      },
+      "term": "OnlyInMaze"
+    },
+    "enableIn": ["InCamp", "InBattle"],
+    "id": 133,
+    "information": {
+      "en": "Identifies enemies during the expedition.",
+      "jp": "冒険中敵の正体を確定させる"
+    },
+    "kind": "P",
+    "lv": 3,
+    "name": "latumapic",
+    "target": "Party"
+  },
+  {
+    "attrLabels": ["priest"],
+    "effect": {
+      "adParam": {
+        "ac": "-4",
+        "agi": "0",
+        "iq": "0",
+        "luk": "0",
+        "name": "",
+        "pie": "0",
+        "str": "0",
+        "vit": "0"
+      },
+      "kind": "ChangeParam",
+      "message": {
+        "en": "'s AC decreased by 4.",
+        "jp": " のACが4下がった。"
+      },
+      "term": "OnlyInBattle"
+    },
+    "enableIn": ["InBattle"],
+    "id": 134,
+    "information": {
+      "en": "Lowers the entire party's AC by 4 in battle.",
+      "jp": "パーティ全員のACを4低下させる"
+    },
+    "kind": "P",
+    "lv": 3,
+    "name": "bamatu",
+    "target": "AllyAll"
+  },
+  {
+    "attrLabels": ["priest"],
+    "effect": {
+      "cureStatuses": [],
+      "formula": "(2)d(8)",
+      "kind": "Cure"
+    },
+    "enableIn": ["InCamp", "InBattle"],
+    "id": 141,
+    "information": {
+      "en": "Restores 2-16 HP to one ally.",
+      "jp": "味方一人のHPを2～16回復する"
+    },
+    "kind": "P",
+    "lv": 4,
+    "name": "dial",
+    "target": "AllySingle"
+  },
+  {
+    "attrLabels": ["priest", "holy"],
+    "effect": {
+      "formula": "(2)d(8)",
+      "kind": "Damage"
+    },
+    "enableIn": ["InBattle"],
+    "id": 142,
+    "information": {
+      "en": "Deals 2-16 damage to one enemy.",
+      "jp": "敵1体に2～16ダメージ"
+    },
+    "kind": "P",
+    "lv": 4,
+    "name": "badial",
+    "target": "OpponentSingle"
+  },
+  {
+    "attrLabels": ["priest"],
+    "effect": {
+      "cureStatuses": [
+        {
+          "kind": "Poison",
+          "level": 1
+        },
+        {
+          "kind": "Poison",
+          "level": 2
+        },
+        {
+          "kind": "Poison",
+          "level": 3
+        },
+        {
+          "kind": "Poison",
+          "level": 4
+        },
+        {
+          "kind": "Poison",
+          "level": 5
+        },
+        {
+          "kind": "Poison",
+          "level": 6
+        },
+        {
+          "kind": "Poison",
+          "level": 7
+        },
+        {
+          "kind": "Poison",
+          "level": 8
+        },
+        {
+          "kind": "Poison",
+          "level": 9
+        },
+        {
+          "kind": "Poison",
+          "level": 10
+        },
+        {
+          "kind": "Poison",
+          "level": 11
+        },
+        {
+          "kind": "Poison",
+          "level": 12
+        },
+        {
+          "kind": "Poison",
+          "level": 13
+        },
+        {
+          "kind": "Poison",
+          "level": 14
+        },
+        {
+          "kind": "Poison",
+          "level": 15
+        },
+        {
+          "kind": "Poison",
+          "level": 16
+        },
+        {
+          "kind": "Poison",
+          "level": 17
+        },
+        {
+          "kind": "Poison",
+          "level": 18
+        },
+        {
+          "kind": "Poison",
+          "level": 19
+        },
+        {
+          "kind": "Poison",
+          "level": 20
+        },
+        {
+          "kind": "Poison",
+          "level": 21
+        },
+        {
+          "kind": "Poison",
+          "level": 22
+        },
+        {
+          "kind": "Poison",
+          "level": 23
+        },
+        {
+          "kind": "Poison",
+          "level": 24
+        },
+        {
+          "kind": "Poison",
+          "level": 25
+        },
+        {
+          "kind": "Poison",
+          "level": 26
+        },
+        {
+          "kind": "Poison",
+          "level": 27
+        },
+        {
+          "kind": "Poison",
+          "level": 28
+        },
+        {
+          "kind": "Poison",
+          "level": 29
+        },
+        {
+          "kind": "Poison",
+          "level": 30
+        },
+        {
+          "kind": "Poison",
+          "level": 31
+        },
+        {
+          "kind": "Poison",
+          "level": 32
+        },
+        {
+          "kind": "Poison",
+          "level": 33
+        },
+        {
+          "kind": "Poison",
+          "level": 34
+        },
+        {
+          "kind": "Poison",
+          "level": 35
+        },
+        {
+          "kind": "Poison",
+          "level": 36
+        },
+        {
+          "kind": "Poison",
+          "level": 37
+        },
+        {
+          "kind": "Poison",
+          "level": 38
+        },
+        {
+          "kind": "Poison",
+          "level": 39
+        },
+        {
+          "kind": "Poison",
+          "level": 40
+        },
+        {
+          "kind": "Poison",
+          "level": 41
+        },
+        {
+          "kind": "Poison",
+          "level": 42
+        },
+        {
+          "kind": "Poison",
+          "level": 43
+        },
+        {
+          "kind": "Poison",
+          "level": 44
+        },
+        {
+          "kind": "Poison",
+          "level": 45
+        },
+        {
+          "kind": "Poison",
+          "level": 46
+        },
+        {
+          "kind": "Poison",
+          "level": 47
+        },
+        {
+          "kind": "Poison",
+          "level": 48
+        },
+        {
+          "kind": "Poison",
+          "level": 49
+        },
+        {
+          "kind": "Poison",
+          "level": 50
+        },
+        {
+          "kind": "Poison",
+          "level": 51
+        },
+        {
+          "kind": "Poison",
+          "level": 52
+        },
+        {
+          "kind": "Poison",
+          "level": 53
+        },
+        {
+          "kind": "Poison",
+          "level": 54
+        },
+        {
+          "kind": "Poison",
+          "level": 55
+        },
+        {
+          "kind": "Poison",
+          "level": 56
+        },
+        {
+          "kind": "Poison",
+          "level": 57
+        },
+        {
+          "kind": "Poison",
+          "level": 58
+        },
+        {
+          "kind": "Poison",
+          "level": 59
+        },
+        {
+          "kind": "Poison",
+          "level": 60
+        },
+        {
+          "kind": "Poison",
+          "level": 61
+        },
+        {
+          "kind": "Poison",
+          "level": 62
+        },
+        {
+          "kind": "Poison",
+          "level": 63
+        },
+        {
+          "kind": "Poison",
+          "level": 64
+        },
+        {
+          "kind": "Poison",
+          "level": 65
+        },
+        {
+          "kind": "Poison",
+          "level": 66
+        },
+        {
+          "kind": "Poison",
+          "level": 67
+        },
+        {
+          "kind": "Poison",
+          "level": 68
+        },
+        {
+          "kind": "Poison",
+          "level": 69
+        },
+        {
+          "kind": "Poison",
+          "level": 70
+        },
+        {
+          "kind": "Poison",
+          "level": 71
+        },
+        {
+          "kind": "Poison",
+          "level": 72
+        },
+        {
+          "kind": "Poison",
+          "level": 73
+        },
+        {
+          "kind": "Poison",
+          "level": 74
+        },
+        {
+          "kind": "Poison",
+          "level": 75
+        },
+        {
+          "kind": "Poison",
+          "level": 76
+        },
+        {
+          "kind": "Poison",
+          "level": 77
+        },
+        {
+          "kind": "Poison",
+          "level": 78
+        },
+        {
+          "kind": "Poison",
+          "level": 79
+        },
+        {
+          "kind": "Poison",
+          "level": 80
+        },
+        {
+          "kind": "Poison",
+          "level": 81
+        },
+        {
+          "kind": "Poison",
+          "level": 82
+        },
+        {
+          "kind": "Poison",
+          "level": 83
+        },
+        {
+          "kind": "Poison",
+          "level": 84
+        },
+        {
+          "kind": "Poison",
+          "level": 85
+        },
+        {
+          "kind": "Poison",
+          "level": 86
+        },
+        {
+          "kind": "Poison",
+          "level": 87
+        },
+        {
+          "kind": "Poison",
+          "level": 88
+        },
+        {
+          "kind": "Poison",
+          "level": 89
+        },
+        {
+          "kind": "Poison",
+          "level": 90
+        },
+        {
+          "kind": "Poison",
+          "level": 91
+        },
+        {
+          "kind": "Poison",
+          "level": 92
+        },
+        {
+          "kind": "Poison",
+          "level": 93
+        },
+        {
+          "kind": "Poison",
+          "level": 94
+        },
+        {
+          "kind": "Poison",
+          "level": 95
+        },
+        {
+          "kind": "Poison",
+          "level": 96
+        },
+        {
+          "kind": "Poison",
+          "level": 97
+        },
+        {
+          "kind": "Poison",
+          "level": 98
+        },
+        {
+          "kind": "Poison",
+          "level": 99
+        },
+        {
+          "kind": "Poison",
+          "level": 100
+        }
+      ],
+      "formula": "0",
+      "kind": "Cure"
+    },
+    "enableIn": ["InCamp", "InBattle"],
+    "id": 143,
+    "information": {
+      "en": "Cures one ally's poison.",
+      "jp": "味方一人の毒を治療する"
+    },
+    "kind": "P",
+    "lv": 4,
+    "name": "latumofis",
+    "target": "AllySingle"
+  },
+  {
+    "attrLabels": ["priest"],
+    "effect": {
+      "adParam": {
+        "ac": "-2",
+        "agi": "0",
+        "iq": "0",
+        "luk": "0",
+        "name": "protection",
+        "pie": "0",
+        "str": "0",
+        "vit": "0"
+      },
+      "kind": "ChangeParam",
+      "message": {
+        "en": "The party is protected.",
+        "jp": "パーティは守られた。"
+      },
+      "term": "OnlyInMaze"
+    },
+    "enableIn": ["InCamp", "InBattle"],
+    "id": 144,
+    "information": {
+      "en": "Lowers the party's AC by 2 for the expedition.",
+      "jp": "冒険中パーティ全員のACを2低下させる"
+    },
+    "kind": "P",
+    "lv": 4,
+    "name": "maporfic",
+    "target": "Party"
+  },
+  {
+    "attrLabels": ["priest"],
+    "effect": {
+      "cureStatuses": [],
+      "formula": "(3)d(8)",
+      "kind": "Cure"
+    },
+    "enableIn": ["InCamp", "InBattle"],
+    "id": 151,
+    "information": {
+      "en": "Restores 3-24 HP to one ally.",
+      "jp": "味方一人のHPを3～24回復する"
+    },
+    "kind": "P",
+    "lv": 5,
+    "name": "dialma",
+    "target": "AllySingle"
+  },
+  {
+    "attrLabels": ["priest", "holy"],
+    "effect": {
+      "formula": "(3)d(8)",
+      "kind": "Damage"
+    },
+    "enableIn": ["InBattle"],
+    "id": 152,
+    "information": {
+      "en": "Deals 3-24 damage to one enemy.",
+      "jp": "敵1体に3～24ダメージ"
+    },
+    "kind": "P",
+    "lv": 5,
+    "name": "badialma",
+    "target": "OpponentSingle"
+  },
+  {
+    "attrLabels": ["priest", "fire"],
+    "effect": {
+      "formula": "(3)d(8)",
+      "kind": "Damage"
+    },
+    "enableIn": ["InBattle"],
+    "id": 153,
+    "information": {
+      "en": "Deals 3-24 fire damage to one enemy group.",
+      "jp": "敵1グループに3～24ダメージ(火炎)"
+    },
+    "kind": "P",
+    "lv": 5,
+    "name": "litokan",
+    "target": "OpponentGroup"
+  },
+  {
+    "attrLabels": ["priest"],
+    "effect": {
+      "eventId": 10154,
+      "kind": "Event"
+    },
+    "enableIn": ["InCamp"],
+    "id": 154,
+    "information": {
+      "en": "Roughly locates a fallen adventurer in the maze.",
+      "jp": "行方不明者の迷宮内の位置を大雑把に示す"
+    },
+    "kind": "P",
+    "lv": 5,
+    "name": "kandi",
+    "target": "Party"
+  },
+  {
+    "attrLabels": ["priest"],
+    "effect": {
+      "formula": "1",
+      "kind": "Resurrection",
+      "targets": [
+        {
+          "prob": "((o.vit+1)*4)",
+          "status": "Dead"
+        }
+      ]
+    },
+    "enableIn": ["InCamp"],
+    "id": 155,
+    "information": {
+      "en": "Revives one dead ally with 1 HP.",
+      "jp": "死んだ味方1人をHP1で蘇生させる"
+    },
+    "kind": "P",
+    "lv": 5,
+    "name": "di",
+    "target": "AllySingle"
+  },
+  {
+    "attrLabels": ["priest", "death"],
+    "effect": {
+      "entries": [
+        {
+          "message": {
+            "en": "",
+            "jp": ""
+          },
+          "prob": "min(70,(((lv-o.lv)*10)+30))",
+          "status": "Dead"
+        }
+      ],
+      "kind": "AddStatusError"
+    },
+    "enableIn": ["InBattle"],
+    "id": 156,
+    "information": {
+      "en": "Instantly slays one enemy (ineffective on undead).",
+      "jp": "敵1体を即死させる。ただし不死系や特定の敵には無効"
+    },
+    "kind": "P",
+    "lv": 5,
+    "name": "badi",
+    "target": "OpponentSingle"
+  },
+  {
+    "attrLabels": ["priest", "holy"],
+    "effect": {
+      "formula": "(6)d(6)",
+      "kind": "Damage"
+    },
+    "enableIn": ["InBattle"],
+    "id": 161,
+    "information": {
+      "en": "Deals 6-36 damage to one enemy group.",
+      "jp": "敵1グループに6～36ダメージ"
+    },
+    "kind": "P",
+    "lv": 6,
+    "name": "lorto",
+    "target": "OpponentGroup"
+  },
+  {
+    "attrLabels": ["priest"],
+    "effect": {
+      "cureStatuses": [
+        "Silence",
+        "Paralysis",
+        "Stoned",
+        "Sleep",
+        {
+          "kind": "Poison",
+          "level": 0
+        },
+        {
+          "kind": "Fear",
+          "turns": 0
+        }
+      ],
+      "formula": "9999999",
+      "kind": "Cure"
+    },
+    "enableIn": ["InCamp", "InBattle"],
+    "id": 162,
+    "information": {
+      "en": "Fully heals one ally and cures all non-fatal ailments.",
+      "jp": "味方1人のHPを全回復し、死・灰・ロスト以外を全て治療する"
+    },
+    "kind": "P",
+    "lv": 6,
+    "name": "madi",
+    "target": "AllySingle"
+  },
+  {
+    "attrLabels": ["priest", "special"],
+    "effect": {
+      "formula": "(o.hp-(1)d(8))",
+      "kind": "Damage"
+    },
+    "enableIn": ["InBattle"],
+    "id": 163,
+    "information": {
+      "en": "Reduces one enemy's HP to 1-8.",
+      "jp": "敵1体のHPを1～8残して奪う"
+    },
+    "kind": "P",
+    "lv": 6,
+    "name": "mabadi",
+    "target": "OpponentSingle"
+  },
+  {
+    "attrLabels": ["priest"],
+    "effect": {
+      "eventId": 100164,
+      "kind": "Event"
+    },
+    "enableIn": ["InBattle"],
+    "id": 164,
+    "information": {
+      "en": "Returns to the castle, losing all gear and most gold.",
+      "jp": "全ての装備とほとんどの金を失って城に戻る"
+    },
+    "kind": "P",
+    "lv": 6,
+    "name": "loktofeit",
+    "target": "Party"
+  },
+  {
+    "attrLabels": ["priest"],
+    "effect": {
+      "formula": "(12)d(6)",
+      "kind": "Damage"
+    },
+    "enableIn": ["InBattle"],
+    "id": 171,
+    "information": {
+      "en": "Deals 12-72 damage to all enemies.",
+      "jp": "敵全てに12～72ダメージ"
+    },
+    "kind": "P",
+    "lv": 7,
+    "name": "malikto",
+    "target": "OpponentAll"
+  },
+  {
+    "attrLabels": ["priest"],
+    "effect": {
+      "formula": "o.maxhp",
+      "kind": "Resurrection",
+      "targets": [
+        {
+          "prob": "((o.vit+1)*4)",
+          "status": "Dead"
+        },
+        {
+          "prob": "((o.vit+1)*4)",
+          "status": "Ash"
+        }
+      ]
+    },
+    "enableIn": ["InCamp"],
+    "id": 172,
+    "information": {
+      "en": "Revives one dead or ashed ally with full HP.",
+      "jp": "死または灰の味方1人をHPフルで蘇生させる"
+    },
+    "kind": "P",
+    "lv": 7,
+    "name": "kadorto",
+    "target": "AllySingle"
+  },
+  {
+    "attrLabels": ["priest"],
+    "effect": {
+      "kind": "AddLight",
+      "super": true,
+      "time": 30
+    },
+    "enableIn": ["InCamp", "InBattle"],
+    "id": 201,
+    "information": {
+      "en": "Lights the maze and dispels dark zones for 30 steps.",
+      "jp": "30歩の間3ブロック先まで迷宮を照らし、ダークゾーンをかき消す"
+    },
+    "kind": "P",
+    "lv": 2,
+    "name": "smilwa",
+    "target": "AllyAll"
+  }
+]

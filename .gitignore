@@ -1,5 +1,28 @@
 .stack-work/
 .hizardry-live/
+.hizardry-editor/
+editor/node_modules/
+res_org/
+# User-supplied local spell input alias tables (do not redistribute in git)
+spell_aliases/
+# Local AI-NPC provider config & API keys (do not redistribute in git)
+ai_config.json
+# Locally imported third-party monster/NPC pictures (do not redistribute in git)
+res/pictures/*.png
+res/pictures/*.jpg
+res/pictures/*.jpeg
+res/pictures/*.webp
+!res/pictures/1.png
+!res/pictures/2.png
+!res/pictures/101.jpg
+!res/pictures/102.jpg
+!res/pictures/103.jpg
+!res/pictures/104.jpg
+!res/pictures/105.jpg
+!res/pictures/106.jpg
+!res/pictures/107.jpg
+!res/pictures/108.jpg
 hizardry.cabal
+packages/*/*.cabal
 tags
 *~

@@ -13,38 +13,35 @@ import Control.Concurrent (forkIO)
 import Control.Monad (void, when, unless)
 import Data.IORef
 import System.IO.Unsafe (unsafePerformIO)
-import System.Process (createProcess, proc, terminateProcess, ProcessHandle, waitForProcess, getPid, StdStream(NoStream), CreateProcess(..))
+import System.Process (createProcess, proc, terminateProcess, ProcessHandle, waitForProcess, StdStream(NoStream), CreateProcess(..))
 import System.Directory (findExecutable, doesFileExist)
 import System.IO (Handle, hPutStrLn, hFlush, hGetContents)
-import Data.Maybe (isJust, isNothing)
+import Data.Maybe (isNothing)
 import Control.Exception (SomeException, try)
 
 -- Player Definition
 data PlayerType = FFPLAY | VLC | WMP deriving (Eq, Show)
 data Player = Player { playerType :: PlayerType, playerPath :: FilePath }
 
+data BgmState = BgmState
+    { bsHandle      :: !(Maybe ProcessHandle)
+    , bsGen         :: !Int
+    , bsLooping     :: !Bool
+    , bsReservation :: !(Maybe FilePath)
+    }
+
 activePlayer :: IORef (Maybe Player)
 {-# NOINLINE activePlayer #-}
 activePlayer = unsafePerformIO (newIORef Nothing)
 
-bgmHandle :: IORef (Maybe ProcessHandle)
-{-# NOINLINE bgmHandle #-}
-bgmHandle = unsafePerformIO (newIORef Nothing)
+bgmState :: IORef BgmState
+{-# NOINLINE bgmState #-}
+bgmState = unsafePerformIO (newIORef (BgmState Nothing 0 False Nothing))
 
 -- For sound effects, we keep a player instance running in slave mode
 soundEffectProcess :: IORef (Maybe (ProcessHandle, Handle))
 {-# NOINLINE soundEffectProcess #-}
 soundEffectProcess = unsafePerformIO (newIORef Nothing)
-
-
--- State for tracking looping and reservations
-isLooping :: IORef Bool
-{-# NOINLINE isLooping #-}
-isLooping = unsafePerformIO (newIORef False)
-
-reservation :: IORef (Maybe FilePath)
-{-# NOINLINE reservation #-}
-reservation = unsafePerformIO (newIORef Nothing)
 
 -- | Find an available media player and launch a dedicated slave process for sound effects.
 initAudio :: IO ()
@@ -109,14 +106,12 @@ quitAudio = do
         Just (ph, h) -> terminateProcess ph
         Nothing -> return ()
 
--- | Alias for quitAudio for semantic clarity.
+-- | Stop the current BGM process and clear any pending reservation.
 stopBGM :: IO ()
 stopBGM = do
-    mHandle <- atomicModifyIORef' bgmHandle (\h -> (Nothing, h))
+    mHandle <- atomicModifyIORef' bgmState $ \st ->
+        (BgmState Nothing (bsGen st + 1) False Nothing, bsHandle st)
     maybe (return ()) terminateProcess mHandle
-    writeIORef isLooping False
-    writeIORef reservation Nothing
-
 
 -- | Internal function to play music, handling looping and player differences.
 playMusicInternal :: Bool -> FilePath -> IO ()
@@ -126,29 +121,23 @@ playMusicInternal isLoopingRequested file = do
         Nothing -> return ()
         Just player -> do
             stopBGM -- Stop only the BGM process
-            writeIORef isLooping isLoopingRequested
-            
             let (path, args) = buildMusicArgs player isLoopingRequested file
             let effectiveLooping = isLoopingRequested && playerType player /= WMP
 
             -- BGM doesn't need its output managed as it's not interactive
             (_, _, _, ph) <- createProcess (proc path args) { std_out = NoStream, std_err = NoStream }
-            writeIORef bgmHandle (Just ph)
-            
+            (myGen, mOld) <- atomicModifyIORef' bgmState $ \st ->
+                let nextGen = bsGen st + 1
+                in (BgmState (Just ph) nextGen isLoopingRequested Nothing, (nextGen, bsHandle st))
+            maybe (return ()) terminateProcess mOld
+
             unless effectiveLooping $ void . forkIO $ do
                 _ <- waitForProcess ph
-                mMyPid <- getPid ph
-                mCurrentBgm <- readIORef bgmHandle
-                case mCurrentBgm of
-                    Just currentPh -> do
-                        mCurrentPid <- getPid currentPh
-                        when (mMyPid == mCurrentPid) $ writeIORef bgmHandle Nothing
-                    Nothing -> return ()
-                
-                mReservedFile <- atomicModifyIORef' reservation (\r -> (Nothing, r))
-                case mReservedFile of
-                    Just reservedFile -> playBGM reservedFile
-                    Nothing           -> return ()
+                mReservedFile <- atomicModifyIORef' bgmState $ \st ->
+                    if bsGen st == myGen
+                      then (st { bsHandle = Nothing, bsReservation = Nothing }, bsReservation st)
+                      else (st, Nothing)
+                maybe (return ()) playBGM mReservedFile
   where
     buildMusicArgs player loop f = 
         let pPath = playerPath player
@@ -168,13 +157,17 @@ playMusicOnce = playMusicInternal False
 -- | Play a looping BGM based on the current playback state.
 playBGMIfNoMusic :: FilePath -> IO ()
 playBGMIfNoMusic file = do
-    looping <- readIORef isLooping
-    unless looping $ do
-        mHandle <- readIORef bgmHandle
-        case mHandle of 
-            Nothing -> playBGM file
-            Just _  -> void $ atomicModifyIORef' reservation $ \r -> 
-                if isNothing r then (Just file, ()) else (r, ())
+    shouldPlayNow <- atomicModifyIORef' bgmState $ \st ->
+        if bsLooping st
+          then (st, False)
+          else case bsHandle st of
+            Nothing -> (st, True)
+            Just _  ->
+              let st' = if isNothing (bsReservation st)
+                          then st { bsReservation = Just file }
+                          else st
+              in (st', False)
+    when shouldPlayNow $ playBGM file
 
 -- | Play a sound effect once.
 playSoundEffect :: FilePath -> IO ()

@@ -5,7 +5,7 @@ import Control.Monad (join)
 import Control.Monad.State (modify, put, gets)
 import Control.Monad.Reader (asks)
 import Data.List (sort, sortOn, elemIndex, intersperse)
-import Data.Char (toLower)
+import Data.Char (toLower, toUpper)
 import Data.Maybe (fromJust)
 import Text.Read (readMaybe)
 import qualified Data.Map as Map
@@ -14,6 +14,7 @@ import Engine.GameAuto
 import Engine.Utils
 import Engine.InMaze
 import Engine.CharacterAction (readSpell)
+import Engine.Compendium (itemCompendiumView, enemyCompendiumView)
 import Data.World
 import Data.Maze
 import Data.Primitive
@@ -24,6 +25,24 @@ inEdgeOfTown :: GameMachine
 inEdgeOfTown = with [movePlace InEdgeOfTown] $ autoSaveToSlot0 $ GameAuto $ do
     notnull  <- not . null . party <$> world
     toCastle <- home
+    tn       <- asks (scenarioTownNames . scenarioOption)
+    trName   <- switchL (townTrainingGrounds tn)
+    csName   <- switchL (townCastle tn)
+    let fmtOpt k lbl = case lbl of
+          (c:cs) | toLower c == toLower k -> "^" ++ [toUpper k] ++ ")" ++ cs
+          _                               -> "^" ++ [toUpper k] ++ ")" ++ lbl
+        msgENG = message $ "^M)aze\n"
+                        ++ fmtOpt 'T' trName ++ "\n"
+                        ++ "^R)estart an \"OUT\" Party\n"
+                        ++ "^U)tilities\n"
+                        ++ "^L)eave Game\n"
+                        ++ "Return to the " ++ fmtOpt 'C' csName ++ " `[`E`S`C`]\n"
+        msgJPN = message $ "^M)迷宮\n"
+                        ++ fmtOpt 'T' trName ++ "\n"
+                        ++ "^R)迷宮内パーティの冒険の再開\n"
+                        ++ "^U)ユーティリティ\n"
+                        ++ "^L)ゲームを終える\n"
+                        ++ fmtOpt 'C' csName ++ "に戻る `[`E`S`C`]\n"
     msg      <- switchL (EnJp msgENG msgJPN)
     run $ selectWhenEsc msg [(Key "c", toCastle, True)
                             ,(Key "m", enteringMaze, notnull)
@@ -32,43 +51,39 @@ inEdgeOfTown = with [movePlace InEdgeOfTown] $ autoSaveToSlot0 $ GameAuto $ do
                             ,(Key "l", exitGame, True)
                             ,(Key "u", utilities, True)
                             ]
-  where
-    msgENG = message $ "^M)aze\n"
-                    ++ "^T)raining Grounds\n"
-                    ++ "^R)estart an \"OUT\" Party\n"
-                    ++ "^U)tilities\n"
-                    ++ "^L)eave Game\n"
-                    ++ "Return to the ^C)astle `[`E`S`C`]\n"
-    msgJPN = message $ "^M)迷宮\n"
-                    ++ "^T)訓練場\n"
-                    ++ "^R)迷宮内パーティの冒険の再開\n"
-                    ++ "^U)ユーティリティ\n"
-                    ++ "^L)ゲームを終える\n"
-                    ++ "^C)城下町に戻る `[`E`S`C`]\n"
 
 -- =======================================================================
 
 utilities :: GameMachine
 utilities = GameAuto $ do
+    enItem  <- asks (enableItemCompendium  . scenarioOption)
+    enEnemy <- asks (enableEnemyCompendium . scenarioOption)
+    let msgENG = message $ "^C)onfig\n"
+                        ++ "^S)ave backup\n"
+                        ++ "^R)estore from backup\n"
+                        ++ (if enItem  then "^I)tem Compendium\n" else "")
+                        ++ (if enEnemy then "^E)nemy Compendium\n" else "")
+                        ++ "^L)eave Utilities `[`E`S`C`]\n"
+        msgJPN = message $ "^C)コンフィグ\n"
+                        ++ "^S)バックアップの作成\n"
+                        ++ "^R)バックアップからの復元\n"
+                        ++ (if enItem  then "^I)アイテム図鑑\n" else "")
+                        ++ (if enEnemy then "^E)エネミー図鑑\n" else "")
+                        ++ "^L)戻る `[`E`S`C`]\n"
     msg <- switchL (EnJp msgENG msgJPN)
-    run $ selectEsc msg [(Key "l", inEdgeOfTown)
-                        ,(Key "c", config)
-                        ,(Key "s", selectSaveSlot)
-                        ,(Key "r", selectLoadSlot)
-                        ]
-  where
-    msgENG = message $ "^C)onfig\n"
-                    ++ "^S)ave backup\n"
-                    ++ "^R)estore from backup\n"
-                    ++ "^L)eave Utilities `[`E`S`C`]\n"
-    msgJPN = message $ "^C)コンフィグ\n"
-                    ++ "^S)バックアップの作成\n"
-                    ++ "^R)バックアップからの復元\n"
-                    ++ "^L)戻る `[`E`S`C`]\n"
+    run $ selectWhenEsc msg
+        [ (Key "l", inEdgeOfTown, True)
+        , (Key "c", config, True)
+        , (Key "s", selectSaveSlot, True)
+        , (Key "r", selectLoadSlot, True)
+        , (Key "i", itemCompendiumView  utilities, enItem)
+        , (Key "e", enemyCompendiumView utilities, enEnemy)
+        ]
 
 config :: GameMachine
 config = GameAuto $ do
     w <- world
+    caps <- asks (scenarioCapabilities . scenarioOption)
     let tE = effectDumapic    $ worldOption w
         tM = minimapType      $ worldOption w
         tH = hpHealType       $ worldOption w
@@ -77,6 +92,8 @@ config = GameAuto $ do
         tB = switchBGM        $ worldOption w
         tW = waitTimeInBattle $ worldOption w
         tL = language         $ worldOption w
+        tK = resolveInputMode caps [DirectKey, CursorMenu] (preferredInput $ worldOption w)
+        canToggleInput = length (supportedInputModes caps) > 1
         isENG = tL == ENG
     let eToT Spell.OnlyCoord      = if isENG then "Show coordinate"          else "座標表示"
         eToT Spell.ViewMap        = if isENG then "Show map"                 else "地図表示"
@@ -92,6 +109,10 @@ config = GameAuto $ do
         iToS False                = if isENG then "OFF"                      else "無効"
         iToB True                 = if isENG then "ON"                       else "有効"
         iToB False                = if isENG then "OFF"                      else "無効"
+        kToT DirectKey            = if isENG then "Direct Key"               else "キー直押し"
+        kToT CursorMenu           = if isENG then "Cursor / Key"             else "カーソル選択(↑↓+Enter)"
+    let kLineENG = if canToggleInput then "\n^K)ey / Cursor input mode       : " ++ kToT tK else ""
+        kLineJPN = if canToggleInput then "\n^K)コマンド操作方式             : " ++ kToT tK else ""
     let msgENG = "\n^C)hange language               : " ++ lToT tL
               ++ "\n^E)ffect of dumapic             : " ++ eToT tE
               ++ "\n^M)inimap visible               : " ++ mToT tM
@@ -101,6 +122,7 @@ config = GameAuto $ do
               ++ "\n^B)GM                           : " ++ iToB tB
               ++ "\n^W)ait time of battle message   : " ++ show tW ++ " ms"
               ++ "\n    (* set 0 to disable auto progress)"
+              ++ kLineENG
               ++ "\n                            "
               ++ "\n^L)eave  `[`E`S`C`]         "
     let msgJPN = "\n^C)言語設定                     : " ++ lToT tL
@@ -112,6 +134,7 @@ config = GameAuto $ do
               ++ "\n^B)音楽の有無                   : " ++ iToB tB
               ++ "\n^W)戦闘時のテキスト自動進行時間 : " ++ show tW ++ " ms"
               ++ "\n    (※ 0 を設定すると、自動進行しなくなります)"
+              ++ kLineJPN
               ++ "\n                            "
               ++ "\n^L)離れる  `[`E`S`C`]       "
     msg  <- switchL (EnJp msgENG msgJPN)
@@ -131,21 +154,24 @@ config = GameAuto $ do
         changeI = put $ w { worldOption = (worldOption w) { ignoreAlignment = not tI } }
         changeS = put $ w { worldOption = (worldOption w) { switchSE        = not tS } }
         changeB = put $ w { worldOption = (worldOption w) { switchBGM       = not tB } }
+        changeK = put $ w { worldOption = (worldOption w) { preferredInput  = next (supportedInputModes caps) tK } }
         changeW :: Int -> GameState ()
         changeW t = put $ w { worldOption = (worldOption w) { waitTimeInBattle = abs t } }
         inputW = GameAuto $ return (askFlashAndMessage msg txt1 Nothing
                                    ,\(Key s) -> case readMaybe s of Nothing -> config
                                                                     Just t  -> with [changeW t] config)
-    run $ selectEsc (message msg) [(Key "l", utilities)
-                                  ,(Key "c", with [changeL] config)
-                                  ,(Key "e", with [changeE] config)
-                                  ,(Key "m", with [changeM] config)
-                                  ,(Key "h", with [changeH] config)
-                                  ,(Key "i", with [changeI] config)
-                                  ,(Key "s", with [changeS] config)
-                                  ,(Key "b", with [changeB] config)
-                                  ,(Key "w", inputW)
-                                  ]
+    run $ selectWhenEsc (message msg)
+          [ (Key "l", utilities, True)
+          , (Key "c", with [changeL] config, True)
+          , (Key "e", with [changeE] config, True)
+          , (Key "m", with [changeM] config, True)
+          , (Key "h", with [changeH] config, True)
+          , (Key "i", with [changeI] config, True)
+          , (Key "s", with [changeS] config, True)
+          , (Key "b", with [changeB] config, True)
+          , (Key "w", inputW, True)
+          , (Key "k", with [changeK] config, canToggleInput)
+          ]
   where
     lToT ENG = "English"
     lToT JPN = "日本語"
@@ -289,7 +315,7 @@ selectNewJob h cid = GameAuto $ do
             msgEng = "Select new class for " ++ Character.name c ++ ".\n\n"
                   ++ unlines (map (\(i, name) -> "  ^" ++ i ++ ") " ++ name) jobItems)
                   ++ "\n^L)eave `[`E`S`C`]"
-            msgJpn = Character.name c ++ " の新しいクラスを選択してください。" ++ ".\n\n"
+            msgJpn = Character.name c ++ " の新しいクラスを選択してください。\n\n"
                   ++ unlines (map (\(i, name) -> "  ^" ++ i ++ ") " ++ name) jobItems)
                   ++ "\n^L)離れる `[`E`S`C`]"
         msg' <- message <$> switchL (EnJp msgEng msgJpn)
@@ -348,7 +374,7 @@ existSameName name = do
 
 selectRace :: String -> GameMachine
 selectRace name = GameAuto $ do
-    ks  <- asks racies
+    ks  <- asks races
     txt <- switchL $ EnJp ">Select race.(ESC to cancel)\n\n" ">種族を選択してください。(ESC でキャンセル)\n\n"
     l   <- language . worldOption <$> world
     let ts  = zipWith (++) (("  ^"++) . (++")") . show <$> [1..]) (switchL' l . Character.raceName <$> ks)
@@ -495,6 +521,7 @@ makeCharacter param name k a j = GameAuto $ do
               , Character.spells       = []
               , Character.mp           = (replicate 7 0, replicate 7 0)
               , Character.maxmp        = (replicate 7 0, replicate 7 0)
+              , Character.titles       = []
               }
       hp' <- join $ evalWith <$> formulaMapS (Left c) <*> pure (Character.hpFormula j)
       (sn, maxmp') <- learnSpellsAndMps c

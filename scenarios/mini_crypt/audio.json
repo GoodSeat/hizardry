@@ -1,0 +1,13 @@
+{
+  "bgmDefaults": {},
+  "bgmMazeFloors": {
+    "1": { "file": "res/bgm/inMaze1.mp3", "loop": true, "fadeMs": 500 }
+  },
+  "bgmBattleBoss": {
+    "201": { "file": "res/bgm/inBattle1.mp3", "loop": true, "fadeMs": 150 }
+  },
+  "bgmEvents": {
+    "chime": { "file": "res/se/fanfare1.wav", "loop": false, "fadeMs": 0 }
+  },
+  "se": {}
+}

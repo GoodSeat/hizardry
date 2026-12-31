@@ -22,7 +22,7 @@ data Define = Define {
     , target      :: !TargetType    -- ^ type of target.
     , effect      :: !Effect        -- ^ type of effect.
     , enableIn    :: ![CastPlace]   -- ^ place enable to cast.
-    , information :: !String        -- ^ infomation of spell.
+    , information :: !(LanguageSet String) -- ^ information of spell.
 } deriving (Show, Eq, Read)
 
 data CastPlace = InCamp
@@ -33,8 +33,8 @@ data CastPlace = InCamp
 data Effect = Damage         Formula                          -- ^ damage hp.
             | Cure           Formula [StatusError]            -- ^ heal hp, cure target status error.
             | Resurrection   Formula [(StatusError, Formula)] -- ^ post heal hp, [(target status error, probability)].
-            | ChangeParam    AdParam Term String              -- ^ [optional]message when apply(exp:"is protected.").
-            | AddStatusError [(StatusError, Formula, String)] -- ^ (status error, probability, message when kill exp:"is dead").
+            | ChangeParam    AdParam Term (LanguageSet String)              -- ^ [optional]message when apply(exp:EnJp "'s AC decreased by 2." " のACが2下がった。").
+            | AddStatusError [(StatusError, Formula, LanguageSet String)]   -- ^ (status error, probability, message when apply).
             | AddLight       Int Bool                         -- ^ time, super light or not.
             | CheckLocation  CheckLocationType
             | MoveLocation   CheckLocationType
@@ -62,8 +62,8 @@ findID :: DB -> String -> Maybe SpellID
 findID db n = fmap fst $ find ((== n).name.snd) $ Map.assocs db
 
 
-defToID :: DB -> Define -> SpellID
-defToID db def = fromMaybe undefined (findID db (name def))
+defToID :: DB -> Define -> Maybe SpellID
+defToID db def = findID db (name def)
 
 
 

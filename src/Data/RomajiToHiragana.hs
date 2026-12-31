@@ -1,7 +1,7 @@
 module Data.RomajiToHiragana (romajiToHiragana) where
 
 import PreludeL
-import Data.Char (isAscii, isControl)
+import Data.Char (isAscii, isControl, toLower)
 import Data.Function (on)
 import Data.List (find, isPrefixOf, sortBy)
 import Data.Ord  (comparing)
@@ -17,7 +17,7 @@ romajiToHiraganaMap = sortBy (flip (comparing length) `on` fst) $
     , ("ma", "ま"), ("mi", "み"), ("mu", "む"), ("me", "め"), ("mo", "も")
     , ("ya", "や"), ("yu", "ゆ"), ("yo", "よ")
     , ("ra", "ら"), ("ri", "り"), ("ru", "る"), ("re", "れ"), ("ro", "ろ")
-    , ("wa", "わ"), ("wo", "を"), ("n", "ん"), ("-", "ー")
+    , ("wa", "わ"), ("wo", "を"), ("n'", "ん"), ("n", "ん"), ("-", "ー")
     , ("ga", "が"), ("gi", "ぎ"), ("gu", "ぐ"), ("ge", "げ"), ("go", "ご")
     , ("za", "ざ"), ("ji", "じ"), ("zi", "じ"), ("zu", "ず"), ("ze", "ぜ"), ("zo", "ぞ")
     , ("da", "だ"), ("di", "ぢ"), ("du", "づ"), ("de", "で"), ("do", "ど")
@@ -25,19 +25,36 @@ romajiToHiraganaMap = sortBy (flip (comparing length) `on` fst) $
     , ("pa", "ぱ"), ("pi", "ぴ"), ("pu", "ぷ"), ("pe", "ぺ"), ("po", "ぽ")
     , ("kya", "きゃ"), ("kyu", "きゅ"), ("kyo", "きょ")
     , ("gya", "ぎゃ"), ("gyu", "ぎゅ"), ("gyo", "ぎょ")
-    , ("sha", "しゃ"), ("sya", "しゃ"), ("shu", "しゅ"), ("syu", "しゅ"), ("sho", "しょ"), ("syo", "しょ")
-    , ("ja", "じゃ"), ("ju", "じゅ"), ("jo", "じょ")
-    , ("cha", "ちゃ"), ("tya", "ちゃ"), ("chu", "ちゅ"), ("tyu", "ちゅ"), ("cho", "ちょ"), ("tyo", "ちょ")
+    , ("sha", "しゃ"), ("sya", "しゃ"), ("shu", "しゅ"), ("syu", "しゅ"), ("she", "しぇ"), ("sye", "しぇ"), ("sho", "しょ"), ("syo", "しょ")
+    , ("ja", "じゃ"), ("ju", "じゅ"), ("je", "じぇ"), ("jo", "じょ")
+    , ("jya", "じゃ"), ("jyu", "じゅ"), ("jye", "じぇ"), ("jyo", "じょ")
+    , ("zya", "じゃ"), ("zyu", "じゅ"), ("zye", "じぇ"), ("zyo", "じょ")
+    , ("cha", "ちゃ"), ("tya", "ちゃ"), ("cya", "ちゃ")
+    , ("chu", "ちゅ"), ("tyu", "ちゅ"), ("cyu", "ちゅ")
+    , ("che", "ちぇ"), ("tye", "ちぇ"), ("cye", "ちぇ")
+    , ("cho", "ちょ"), ("tyo", "ちょ"), ("cyo", "ちょ")
     , ("nya", "にゃ"), ("nyu", "にゅ"), ("nyo", "にょ")
     , ("hya", "ひゃ"), ("hyu", "ひゅ"), ("hyo", "ひょ")
     , ("bya", "びゃ"), ("byu", "びゅ"), ("byo", "びょ")
     , ("pya", "ぴゃ"), ("pyu", "ぴゅ"), ("pyo", "ぴょ")
     , ("mya", "みゃ"), ("myu", "みゅ"), ("myo", "みょ")
     , ("rya", "りゃ"), ("ryu", "りゅ"), ("ryo", "りょ")
-    , ("jya", "じゃ"), ("jyu", "じゅ"), ("jyo", "じょ")
-    , ("wi", "ゐ"), ("we", "ゑ")
+    , ("dya", "ぢゃ"), ("dyu", "ぢゅ"), ("dyo", "ぢょ")
+    , ("fa", "ふぁ"), ("fi", "ふぃ"), ("fe", "ふぇ"), ("fo", "ふぉ"), ("fya", "ふゃ"), ("fyu", "ふゅ"), ("fyo", "ふょ")
+    , ("va", "ゔぁ"), ("vi", "ゔぃ"), ("vu", "ゔ"), ("ve", "ゔぇ"), ("vo", "ゔぉ")
+    , ("tha", "てゃ"), ("thi", "てぃ"), ("thu", "てゅ"), ("the", "てぇ"), ("tho", "てょ")
+    , ("dha", "でゃ"), ("dhi", "でぃ"), ("dhu", "でゅ"), ("dhe", "でぇ"), ("dho", "でょ")
+    , ("twu", "とぅ"), ("dwu", "どぅ")
+    , ("tsa", "つぁ"), ("tsi", "つぃ"), ("tse", "つぇ"), ("tso", "つぉ")
+    , ("wha", "うぁ"), ("whi", "うぃ"), ("whe", "うぇ"), ("who", "うぉ")
+    , ("wi", "うぃ"), ("we", "うぇ"), ("wyi", "ゐ"), ("wye", "ゑ")
+    , ("qa", "くぁ"), ("qi", "くぃ"), ("qu", "くぅ"), ("qe", "くぇ"), ("qo", "くぉ"), ("kwa", "くぁ")
+    , ("xa", "ぁ"), ("xi", "ぃ"), ("xu", "ぅ"), ("xe", "ぇ"), ("xo", "ぉ")
+    , ("la", "ぁ"), ("li", "ぃ"), ("lu", "ぅ"), ("le", "ぇ"), ("lo", "ぉ")
     , ("xya", "ゃ"), ("xyu", "ゅ"), ("xyo", "ょ")
     , ("lya", "ゃ"), ("lyu", "ゅ"), ("lyo", "ょ")
+    , ("xtu", "っ"), ("ltu", "っ"), ("xtsu", "っ"), ("ltsu", "っ")
+    , ("xwa", "ゎ"), ("lwa", "ゎ")
     ]
 
 -- | Converts a romaji string to a hiragana string.
@@ -47,8 +64,10 @@ romajiToHiraganaMap = sortBy (flip (comparing length) `on` fst) $
 --
 -- >>> romajiToHiragana "x"
 -- Nothing
+-- >>> romajiToHiragana "ririli"
+-- Just "\12426\12426\12355"
 romajiToHiragana :: String -> Maybe String
-romajiToHiragana = fmap concat . sequence . convert
+romajiToHiragana = fmap concat . sequence . convert . map toLower
   where
     convert :: String -> [Maybe String]
     convert [] = []

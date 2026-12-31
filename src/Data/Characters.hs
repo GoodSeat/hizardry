@@ -37,7 +37,16 @@ data Character = Character {
     , spells       :: ![SpellID]      -- ^ learned spells.
     , mp           :: !([Int], [Int]) -- ^ MP
     , maxmp        :: !([Int], [Int]) -- ^ MaxMP
+    , titles       :: ![String]       -- ^ earned arbitrary-string titles / epithets.
 } deriving (Show, Eq, Read)
+
+addTitle :: String -> Character -> Character
+addTitle t c
+  | null t || t `elem` titles c = c
+  | otherwise                   = c { titles = titles c ++ [t] }
+
+removeTitle :: String -> Character -> Character
+removeTitle t c = c { titles = filter (/= t) (titles c) }
 
 instance Object Character where
   nameOf          = fromString . name
@@ -103,12 +112,12 @@ data Job = Job {
 totalExpToLv :: Job
              -> Int -- ^ target lv.
              -> Int
-totalExpToLv j lv = totalExpToLv' (lvupExps j) (lv - 1)
+totalExpToLv j lv = totalExpToLv' (lvupExps j) (max 0 (lv - 1))
   where
-    totalExpToLv' [] _      = undefined
-    totalExpToLv' _ 0       = 0
-    totalExpToLv' [n] lv    = n + totalExpToLv' [n] (lv - 1)
-    totalExpToLv' (n:ns) lv = n + totalExpToLv' ns (lv - 1)
+    totalExpToLv' [] _              = 0
+    totalExpToLv' _  k | k <= 0     = 0
+    totalExpToLv' [n] k             = n * k
+    totalExpToLv' (n:ns) k          = n + totalExpToLv' ns (k - 1)
 
 
 data ItemPos = ItemA
@@ -173,7 +182,7 @@ equipPoss c = me 0 (items c) (equips c)
             | i `elem` eqs  = toEnum pos : me (pos + 1) is (filter (/=i) eqs)
             | otherwise     = me (pos + 1) is eqs
         me _ _ [] = []
-        me _ [] _ = undefined
+        me _ [] _ = []
 
 -- =================================================================================
 
@@ -182,7 +191,7 @@ data BattleCommand = Fight
                    | Hide
                    | Ambush
                    | Run
-                   | Dispell Formula -- ^ probability succeed.
+                   | Dispel Formula -- ^ probability succeed.
                    | Parry
                    | UseItem
                    | EnableWhen BattleCommand Formula
@@ -231,29 +240,33 @@ knowSpell :: SpellID -> Character -> Bool
 knowSpell id c = id `elem` spells c
 
 knowSpell' :: Spell.DB -> Spell.Define -> Character -> Bool
-knowSpell' db def = knowSpell (Spell.defToID db def)
+knowSpell' db def c = maybe False (`knowSpell` c) (Spell.defToID db def)
 
 canSpell :: Spell.DB -> SpellID -> Character -> Bool
-canSpell db id c = knowSpell id c && (typ (mp c) !! (lv - 1)) > 0
-  where
-    def = (Map.!) db id
-    lv  = Spell.lv def
-    typ = if Spell.kind def == Spell.M then fst else snd
+canSpell db id c = case Map.lookup id db of
+  Nothing  -> False
+  Just def ->
+    let lv  = Spell.lv def
+        typ = if Spell.kind def == Spell.M then fst else snd
+        mps = typ (mp c)
+    in knowSpell id c && lv >= 1 && lv <= length mps && (mps !! (lv - 1)) > 0
 
 canSpell' :: Spell.DB -> Spell.Define -> Character -> Bool
-canSpell' db def = canSpell db (Spell.defToID db def)
+canSpell' db def c = maybe False (\sid -> canSpell db sid c) (Spell.defToID db def)
 
 costSpell :: Spell.DB -> SpellID -> Character -> Character
-costSpell db id c = c { mp = (m', p') }
-  where
-    def = (Map.!) db id
-    lv  = Spell.lv def
-    isM = Spell.kind def == Spell.M
-    cost 1  (n:ns) = n - 1 : ns
-    cost lv (n:ns) = n : cost (lv - 1) ns
-    m' = if isM     then cost lv (fst $ mp c) else fst $ mp c
-    p' = if not isM then cost lv (snd $ mp c) else snd $ mp c
+costSpell db id c = case Map.lookup id db of
+  Nothing  -> c
+  Just def ->
+    let lv  = Spell.lv def
+        isM = Spell.kind def == Spell.M
+        cost _ []     = []
+        cost 1 (n:ns) = max 0 (n - 1) : ns
+        cost k (n:ns) = n : cost (k - 1) ns
+        m' = if isM     then cost lv (fst $ mp c) else fst $ mp c
+        p' = if not isM then cost lv (snd $ mp c) else snd $ mp c
+    in c { mp = (m', p') }
 
 costSpell' :: Spell.DB -> Spell.Define -> Character -> Character
-costSpell' db def = costSpell db (Spell.defToID db def)
+costSpell' db def c = maybe c (\sid -> costSpell db sid c) (Spell.defToID db def)
 

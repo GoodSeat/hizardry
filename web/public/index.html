@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>hizardry — 2D / 3D GUI Modular Dungeon RPG</title>
+  <link rel="stylesheet" href="/styles.css?v=24" />
+</head>
+<body>
+  <div id="app">
+    <!-- Top Header / Control Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-sigil">❖</span>
+        <span class="brand-title">HIZARDRY</span>
+        <span id="scenarioBadge" class="badge badge-scenario">Loading...</span>
+        <span id="capabilityBadge" class="badge badge-cap"></span>
+      </div>
+
+      <div class="controls">
+        <a href="/editor/" class="ctrl-btn" style="text-decoration:none;" title="シナリオエディタを開く">エディタ</a>
+        <button id="btnScenarios" class="ctrl-btn" title="シナリオを選択">シナリオ切替</button>
+
+        <div class="ctrl-group" title="UI表示モード">
+          <label for="selUiMode">UI</label>
+          <select id="selUiMode">
+            <option value="gui3d">3D GUI (WebGL)</option>
+            <option value="gui2d">2D GUI</option>
+            <option value="cui">CUI 端末</option>
+          </select>
+        </div>
+
+        <label id="preview2dWrap" class="ctrl-check hidden" title="CUI専用シナリオを2Dで試験表示">
+          <input type="checkbox" id="chkPreview2d" />
+          <span>2Dプレビュー</span>
+        </label>
+
+        <div class="ctrl-group" title="コマンド操作方式">
+          <label for="selInputMode">操作</label>
+          <select id="selInputMode">
+            <option value="cursor_menu">カーソル / マウス</option>
+            <option value="direct_key">キー直押し</option>
+          </select>
+        </div>
+
+        <div class="ctrl-group" title="表示言語">
+          <label for="selLang">言語</label>
+          <select id="selLang">
+            <option value="JPN">日本語</option>
+            <option value="ENG">English</option>
+          </select>
+        </div>
+
+        <button id="btnMute" class="ctrl-btn" title="音声ミュート切替">🔊</button>
+        <input id="volBgm" type="range" min="0" max="100" value="45" title="BGM音量" class="vol-slider" />
+        <button id="btnSave" class="ctrl-btn" title="城下町または町外れで手動オートセーブ" disabled>保存</button>
+        <button id="btnTitle" class="ctrl-btn" title="タイトル画面に戻る">タイトル</button>
+        <span id="connStatus" class="conn-dot conn-wait" title="接続状態">●</span>
+      </div>
+    </header>
+
+    <!-- Main 2D GUI Workspace -->
+    <main id="guiWorkspace" class="workspace">
+      <!-- Left Column: Viewport (Classic 2D Perspective / Town BG / Battle / Status Sheet) -->
+      <section class="viewport-panel">
+        <div class="viewport-header">
+          <span id="placeLabel" class="place-label">—</span>
+          <span id="floorLabel" class="floor-label"></span>
+        </div>
+
+        <div id="viewportStage" class="viewport-stage">
+          <!-- Aspect-locked 16:10 Scene Frame (auto-maximizes inside viewport-stage with proportional overlays) -->
+          <div class="stage-frame">
+            <!-- Town / Scene Background Image -->
+            <img id="bgImage" class="scene-bg hidden" alt="Scene Background" />
+
+            <!-- Classic 2D First-Person Maze Canvas -->
+            <canvas id="mazeCanvas" width="960" height="600" class="maze-canvas hidden"></canvas>
+
+            <!-- WebGL 3D Smooth First-Person Maze Canvas -->
+            <canvas id="maze3dCanvas" width="960" height="600" class="maze-canvas hidden"></canvas>
+            <div id="hud3dBadges" class="hud3d-badges hidden"></div>
+
+            <!-- Subtle dungeon dimming veil during maze messages/events (below NPC & Enemy sprites!) -->
+            <div id="mazeFocusVeil" class="maze-focus-veil"></div>
+
+            <!-- Battle Enemy Formation Layer (Lead 1 group composited over corridor) -->
+            <div id="battleLayer" class="battle-layer hidden"></div>
+
+            <!-- CUI-Style Multi-Group Enemy Roster Box (all groups + healthy count in parentheses) -->
+            <div id="enemyRosterBox" class="enemy-roster-box hidden"></div>
+
+            <!-- Picture Overlay (NPC / Event composited over corridor) -->
+            <img id="picImgOverlay" class="pic-img hidden" alt="Picture" />
+            <pre id="picAsciiOverlay" class="pic-ascii hidden"></pre>
+
+            <!-- Classic Title Screen Overlay (Resume / Load / New Game) -->
+            <div id="titleOverlay" class="title-overlay hidden">
+              <div class="title-emblem">H I Z A R D R Y</div>
+              <div id="titleScenarioName" class="title-scenario">—</div>
+              <div class="title-welcome">Welcome to the world of Hizardry</div>
+              <div id="titleConfirmBox" class="title-confirm hidden">
+                <div id="titleConfirmText" class="title-confirm-text"></div>
+                <div class="title-confirm-btns">
+                  <button id="btnTitleYes" type="button" class="menu-item menu-selected"><span class="menu-key">Y</span><span class="menu-label">はい</span></button>
+                  <button id="btnTitleNo" type="button" class="menu-item"><span class="menu-key">N</span><span class="menu-label">いいえ</span></button>
+                </div>
+              </div>
+              <div id="titleMenu" class="title-menu"></div>
+            </div>
+          </div>
+
+          <!-- Character Status Sheet Overlay (ShowStatus) -->
+          <div id="statusOverlay" class="overlay-card hidden"></div>
+
+          <!-- Full Automap Overlay (ShowMap / Dumapic) -->
+          <div id="mapOverlay" class="overlay-card hidden">
+            <div class="overlay-title" id="mapOverlayTitle">AUTOMAP</div>
+            <canvas id="fullMapCanvas" width="520" height="330"></canvas>
+          </div>
+
+          <!-- Flash Toast Banner (always on top of main viewport, including Status/Map overlays) -->
+          <div id="flashBanner" class="flash-banner hidden"></div>
+        </div>
+
+        <!-- Classic 6-Row Party Roster (fixed height for 6 rows regardless of member count) -->
+        <div class="party-panel">
+          <div class="party-table-hdr">
+            <span class="col-num">#</span>
+            <span class="col-name">NAME</span>
+            <span class="col-class">CLASS</span>
+            <span class="col-lv">LV</span>
+            <span class="col-ac">AC</span>
+            <span class="col-hp">HP</span>
+            <span class="col-status">STATUS</span>
+          </div>
+          <div id="partyGrid" class="party-rows"></div>
+        </div>
+      </section>
+
+      <!-- Right Column: Mini-Map + Message Log + Structured Command Menu -->
+      <aside class="side-panel">
+        <!-- Mini-Map & Compass Box -->
+        <div id="minimapBox" class="panel-box minimap-box">
+          <div class="panel-title">
+            <span>ミニマップ</span>
+            <span id="compassBadge" class="compass-badge">N</span>
+          </div>
+          <canvas id="minimapCanvas" width="220" height="160"></canvas>
+        </div>
+
+        <!-- Message / Dialogue Box -->
+        <div id="messageBox" class="panel-box message-box">
+          <div class="panel-title">
+            <span>メッセージ</span>
+          </div>
+          <div id="messageContent" class="message-content"></div>
+        </div>
+
+        <!-- Structured Command / Menu / Phrase Input Box -->
+        <div class="panel-box command-box">
+          <div class="panel-title">
+            <span>コマンド</span>
+            <span id="inputHint" class="input-hint">↑↓ + Enter / クリック / キー</span>
+          </div>
+          <div id="commandRawText" class="command-raw hidden"></div>
+          <div id="menuList" class="menu-list"></div>
+
+          <!-- Phrase / Keyword Input (Ask / Spell / Character Name) -->
+          <form id="phraseForm" class="phrase-form hidden">
+            <input id="phraseInput" type="text" autocomplete="off" placeholder="入力して Enter..." />
+            <button type="submit" class="ctrl-btn">送信</button>
+          </form>
+
+          <!-- Continue / Confirm button when waiting for single key -->
+          <div id="confirmBar" class="confirm-bar hidden">
+            <button id="btnConfirm" class="menu-item menu-selected" type="button">
+              <span class="menu-key">SPACE</span>
+              <span class="menu-label">次へ進む / 確認</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- CUI Terminal View (Active when activeUI === "cui" and not previewing 2D) -->
+    <section id="cuiWorkspace" class="cui-workspace hidden">
+      <div id="cuiNoticeBanner" class="cui-notice hidden"></div>
+      <div class="cui-frame-wrap">
+        <pre id="cuiTerminal" class="cui-terminal"></pre>
+      </div>
+      <div class="cui-quickbar">
+        <div id="cuiMenuStrip" class="cui-menu-strip"></div>
+        <form id="cuiPhraseForm" class="phrase-form hidden">
+          <input id="cuiPhraseInput" type="text" autocomplete="off" placeholder="入力して Enter..." />
+          <button type="submit" class="ctrl-btn">送信</button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <!-- Scenario Launcher Modal -->
+  <div id="scenarioModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>シナリオ選択</h2>
+        <button id="btnCloseModal" class="ctrl-btn">✕</button>
+      </div>
+      <p class="modal-desc">プレイするシナリオを選択してください。選択後、そのシナリオのタイトル画面（Resume / Load / New Game）が開きます。</p>
+      <div id="scenarioList" class="scenario-list"></div>
+    </div>
+  </div>
+
+  <script src="/audio.js?v=12"></script>
+  <script src="/maze2d.js?v=13"></script>
+  <script src="/maze3d.js?v=14"></script>
+  <script src="/app.js?v=26"></script>
+</body>
+</html>

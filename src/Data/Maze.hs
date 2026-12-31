@@ -88,30 +88,21 @@ rotatePositionRev newN ((x0, y0), (w, h)) p
 
 rotatePosition :: Direction -> (Coord2D, Size2D) -> Position -> Position
 rotatePosition N _ p = p
-rotatePosition newN ((x0, y0), (w, h)) p
-  | newN == S = let d' = case direction p of N -> S
-                                             E -> W
-                                             W -> E
-                                             S -> N
-                in Position d' (w + 2 * x0 - x p - 1) (h + 2 * y0 - y p - 1) (z p)
-  | newN == E = let d' = case direction p of N -> W
-                                             E -> N
-                                             S -> E
-                                             W -> S
-                in Position d' (h + 2 * y0 - y p - 1) (x p) (z p)
-  | newN == W = let d' = case direction p of N -> E
-                                             E -> S
-                                             S -> W
-                                             W -> N
-                in  Position d' (y p) (w + 2 * x0 - x p - 1) (z p)
-  | otherwise = undefined
+rotatePosition S ((x0, y0), (w, h)) p =
+    let d' = case direction p of N -> S; E -> W; W -> E; S -> N
+    in Position d' (w + 2 * x0 - x p - 1) (h + 2 * y0 - y p - 1) (z p)
+rotatePosition E ((x0, y0), (_, h)) p =
+    let d' = case direction p of N -> W; E -> N; S -> E; W -> S
+    in Position d' (h + 2 * y0 - y p - 1) (x p) (z p)
+rotatePosition W ((x0, y0), (w, _)) p =
+    let d' = case direction p of N -> E; E -> S; S -> W; W -> N
+    in Position d' (y p) (w + 2 * x0 - x p - 1) (z p)
 
 rotateGrid :: Direction -> Grid -> Grid
-rotateGrid newN (Grid (fN, fE, fS, fW) ns)
-  | newN == S = Grid (fS, fW, fN, fE) ns
-  | newN == E = Grid (fE, fS, fW, fN) ns
-  | newN == W = Grid (fW, fN, fE, fS) ns
-  | otherwise = undefined
+rotateGrid N g                      = g
+rotateGrid S (Grid (fN, fE, fS, fW) ns) = Grid (fS, fW, fN, fE) ns
+rotateGrid E (Grid (fN, fE, fS, fW) ns) = Grid (fE, fS, fW, fN) ns
+rotateGrid W (Grid (fN, fE, fS, fW) ns) = Grid (fW, fN, fE, fS) ns
 
 -- ==========================================================================
 
@@ -176,6 +167,7 @@ topWallFromText N (c1, c2)
     | c1 == 'v' && c2 == '-' = Wall
     | c1 == '^' && c2 == '^' = Passage
     | c1 == '^' && c2 == '-' = Door
+    | c1 == 's' && c2 == 's' = SecretDoor
     | c1 == '+' && c2 == '+' = Door
     | c1 == '-' && c2 == '-' = Wall
     | otherwise              = Passage
@@ -184,10 +176,11 @@ topWallFromText S (c1, c2)
     | c1 == '^' && c2 == '-' = Wall
     | c1 == 'v' && c2 == 'v' = Passage
     | c1 == 'v' && c2 == '-' = Door
+    | c1 == 's' && c2 == 's' = SecretDoor
     | c1 == '+' && c2 == '+' = Door
     | c1 == '-' && c2 == '-' = Wall
     | otherwise              = Passage
-topWallFromText _ _ = undefined
+topWallFromText _ _ = Passage
 
 sideWallFromText :: Direction -> Char -> Face
 sideWallFromText E c1
@@ -195,6 +188,7 @@ sideWallFromText E c1
     | c1 == 'K' = Wall
     | c1 == '>' = Passage
     | c1 == 'D' = Door
+    | c1 == 'S' = SecretDoor
     | c1 == '=' = Door
     | c1 == '|' = Wall
     | otherwise = Passage
@@ -203,10 +197,11 @@ sideWallFromText W c1
     | c1 == 'D' = Wall
     | c1 == '<' = Passage
     | c1 == 'K' = Door
+    | c1 == 'S' = SecretDoor
     | c1 == '=' = Door
     | c1 == '|' = Wall
     | otherwise = Passage
-sideWallFromText _ _ = undefined
+sideWallFromText _ _ = Passage
 
 noticeFromText :: [Char] -> [Notice]
 noticeFromText [] = []

@@ -4,8 +4,10 @@ where
 import PreludeL
 import Control.Monad
 import Data.Char
+import Data.List (isInfixOf)
 import Data.Maybe (fromMaybe)
 import System.Console.ANSI
+import System.IO (stdout, hGetEncoding)
 import qualified Data.Map as Map
 import Data.IORef
 
@@ -32,25 +34,56 @@ instance Show Dot where
 newtype Craphic = Craphic { at :: Point -> Dot }
 
 instance Semigroup Craphic where
-    v1 <> v2 = Craphic $ \p -> if at v1 p == Blank then at v2 p else at v1 p
+    v1 <> v2 = Craphic $ \p -> case at v1 p of
+        Blank -> at v2 p
+        d     -> d
 
 instance Monoid Craphic where
     mempty = Craphic $ const Blank
     mappend = (<>)
 
+-- | Check whether stdout currently uses Shift-JIS / CP932 encoding.
+isCp932Stdout :: IO Bool
+isCp932Stdout = do
+    menc <- hGetEncoding stdout
+    return $ case menc of
+      Nothing  -> False
+      Just enc -> let name = map toLower (show enc)
+                  in "932" `isInfixOf` name || "sjis" `isInfixOf` name || "shift" `isInfixOf` name
+
+-- | Replace JIS X 0201 / Unicode characters that CP932 cannot encode directly
+-- with width-preserving CP932 equivalents (e.g. '\\' renders as '¥' on JP cmd.exe).
+sanitizeDot :: Bool -> Dot -> Dot
+sanitizeDot False d = d
+sanitizeDot True  d = case d of
+    Draw c        -> Draw (fix c)
+    DrawSGR c sgr -> DrawSGR (fix c) sgr
+    _             -> d
+  where
+    fix '\x00a5' = '\\' -- ¥ -> \ (1 col; displays as ¥ in CP932 console)
+    fix '\x203e' = '~'  -- ‾ -> ~ (1 col; JIS X 0201 0x7E)
+    fix '\x2014' = '―'  -- em-dash -> horizontal bar (CP932-safe)
+    fix c        = c
+
 -- ========================================================================
 -- | draw Graphic at console.
 draw :: Size -> Craphic -> IO()
-draw (w,h) v = forM_ [1..h] $ \r -> drawRow r [1..w] v
+draw (w,h) v = do
+    cp932 <- isCp932Stdout
+    forM_ [1..h] $ \r -> drawRow cp932 r [1..w] v
   where
-    drawRow :: Int -> [Int] -> Craphic -> IO()
-    drawRow _ [] _ = putStrLn ""
-    drawRow r (c:cs) v = do
-        let dot = at v (c, r)
+    drawRow :: Bool -> Int -> [Int] -> Craphic -> IO()
+    drawRow _ _ [] _ = putStrLn ""
+    drawRow cp932 r (c:cs) v = do
+        let dot1 = at v (c, r)
+            dot2 = at v (c + 1, r)
+            dot  = sanitizeDot cp932 $
+                   if len (show dot1) > 1 && dot2 /= NoDraw then Draw ' '
+                   else dot1
         case dot of DrawSGR _ sgrs -> setSGR (Reset:sgrs)
                     _              -> setSGR [Reset]
         putStr $ show dot
-        drawRow r cs v
+        drawRow cp932 r cs v
 
 type DrawCache = IORef (Map.Map Point Dot)
 
@@ -58,14 +91,17 @@ newDrawCache :: IO DrawCache
 newDrawCache = newIORef Map.empty
 
 drawWithCache :: Size -> DrawCache -> Craphic -> IO()
-drawWithCache (w,h) map v = forM_ [1..h] $ \r -> drawRow False r [1..w] v
+drawWithCache (w,h) map v = do
+    cp932 <- isCp932Stdout
+    forM_ [1..h] $ \r -> drawRow cp932 False r [1..w] v
   where
-    drawRow :: Bool -> Int -> [Int] -> Craphic -> IO()
-    drawRow _ _ [] _ = putStrLn ""
-    drawRow f r (c:cs) v = do
+    drawRow :: Bool -> Bool -> Int -> [Int] -> Craphic -> IO()
+    drawRow _ _ _ [] _ = putStrLn ""
+    drawRow cp932 f r (c:cs) v = do
         let dot1 = at v (c, r)
             dot2 = at v (c + 1, r)
-            dot  = if len (show dot1) > 1 && dot2 /= NoDraw then Draw ' '
+            dot  = sanitizeDot cp932 $
+                   if len (show dot1) > 1 && dot2 /= NoDraw then Draw ' '
                    else dot1
         cacheMap <- readIORef map
         let cache = Map.lookup (c, r) cacheMap
@@ -77,7 +113,7 @@ drawWithCache (w,h) map v = forM_ [1..h] $ \r -> drawRow False r [1..w] v
                 putStr $ show dot
                 return True
         modifyIORef map $ Map.insert (c, r) dot
-        drawRow f' r cs v
+        drawRow cp932 f' r cs v
 
 clearCache :: DrawCache -> IO()
 clearCache = flip writeIORef Map.empty
@@ -147,6 +183,34 @@ toSGR c | c == 'B' = Just [SetColor Foreground Vivid Black]
 
         | otherwise = Nothing
 
+-- | Inverse of toSGR: maps an [SGR] list back to its single-char code ('.' for default/none).
+fromSGR :: [SGR] -> Char
+fromSGR [SetColor Foreground Vivid Black]   = 'B'
+fromSGR [SetColor Foreground Vivid Red]     = 'R'
+fromSGR [SetColor Foreground Vivid Green]   = 'G'
+fromSGR [SetColor Foreground Vivid Yellow]  = 'Y'
+fromSGR [SetColor Foreground Vivid Blue]    = 'L'
+fromSGR [SetColor Foreground Vivid Magenta] = 'M'
+fromSGR [SetColor Foreground Vivid Cyan]    = 'C'
+fromSGR [SetColor Foreground Vivid White]   = 'W'
+fromSGR [SetColor Foreground Dull Black]    = 'b'
+fromSGR [SetColor Foreground Dull Red]      = 'r'
+fromSGR [SetColor Foreground Dull Green]    = 'g'
+fromSGR [SetColor Foreground Dull Yellow]   = 'y'
+fromSGR [SetColor Foreground Dull Blue]     = 'l'
+fromSGR [SetColor Foreground Dull Magenta]  = 'm'
+fromSGR [SetColor Foreground Dull Cyan]     = 'c'
+fromSGR [SetColor Foreground Dull White]    = 'w'
+fromSGR [SetColor Background Vivid Black]   = '0'
+fromSGR [SetColor Background Dull Red]      = '1'
+fromSGR [SetColor Background Dull Green]    = '2'
+fromSGR [SetColor Background Dull Yellow]   = '3'
+fromSGR [SetColor Background Dull Blue]     = '4'
+fromSGR [SetColor Background Dull Magenta]  = '5'
+fromSGR [SetColor Background Dull Cyan, SetColor Foreground Dull Cyan] = '6'
+fromSGR [SetColor Background Dull White]    = '7'
+fromSGR _                                   = '.'
+
 
 -- | initialize Craphic from text lines.
 fromTexts :: Char     -- ^ character that treat as blank.
@@ -169,13 +233,13 @@ fromTextsSGR blank s cs = Craphic $ \(c, r) -> at (lineOf s r) (lineOf cs r) c
   where
     lineOf tl r = if length tl < r || r < 1 then [] else tl !! (r - 1)
     at txt sgrs c = case dotAt (==blank) txt c of
-                      Blank  -> Blank
-                      NoDraw -> NoDraw
-                      Draw t -> case dotAt (==blank) sgrs c of
-                                  Draw s -> case toSGR s of Just ss -> DrawSGR t ss
-                                                            Nothing -> Draw t
-                                  _      -> Draw t
-                      _      -> undefined
+                      Blank       -> Blank
+                      NoDraw      -> NoDraw
+                      Draw t      -> case dotAt (==blank) sgrs c of
+                                       Draw s -> case toSGR s of Just ss -> DrawSGR t ss
+                                                                 Nothing -> Draw t
+                                       _      -> Draw t
+                      DrawSGR t s -> DrawSGR t s
 
 -- | Dot from text at specified index.
 dotAt :: (Char -> Bool) -- ^ judge method that chara is blank.
@@ -272,8 +336,10 @@ lenCut 1 (s:_ ) = if isHalfChar s then [s] else []
 lenCut n (s:ss) = s : lenCut (n - if isHalfChar s then 1 else 2) ss
 
 isHalfChar :: Char -> Bool
---isHalfChar c = 0xff61 <= n && n <= 0xff9f -- utf8
-isHalfChar c = n <= 0xdf -- cp932
+isHalfChar c = n <= 0x7f
+            || n == 0x00a5 -- ¥ (JIS X 0201 0x5C)
+            || n == 0x203e -- ‾ (JIS X 0201 0x7E)
+            || (0xff61 <= n && n <= 0xff9f) -- half-width katakana
   where n = ord c
 
 -- ========================================================================

@@ -1,0 +1,24 @@
+{
+  "bgmBattleBoss": {},
+  "bgmDefaults": {
+    "title": {
+      "fadeMs": 300,
+      "file": "audio/title.mp3",
+      "loop": true
+    }
+  },
+  "bgmEvents": {},
+  "bgmMazeFloors": {
+    "5": {
+      "fadeMs": 500,
+      "file": "res/bgm/inMaze2.mp3",
+      "loop": true
+    },
+    "6": {
+      "fadeMs": 500,
+      "file": "res/bgm/inMaze2.mp3",
+      "loop": true
+    }
+  },
+  "se": {}
+}

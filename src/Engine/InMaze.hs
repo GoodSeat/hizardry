@@ -23,8 +23,6 @@ import qualified Data.Spells as Spell
 import qualified Data.Characters as Chara
 import qualified Data.GameEvent as Ev
 
-import Control.CUI (translate)
-
 -- =======================================================================
 -- depends on Scenario.
 
@@ -73,7 +71,7 @@ enterGrid e probEncount evMoved p = GameAuto $ do
     movePlace $ InMaze p
     resetEffectInOnlyBattle
     -- record visit history.
-    modify $ \w -> w { visitHitory = Map.insert (coordOf p) True (visitHitory w) }
+    modify $ \w -> w { visitHistory = Map.insert (coordOf p) True (visitHistory w) }
     lab <- mazeAt $ z p
     if Stone `elem` noticesInView lab p 0 0 then run enterStone
     else do
@@ -114,21 +112,11 @@ checkEncount c checkRoomBattle = do
 ouch :: Position -> GameMachine
 ouch p = GameAuto $ do
     txt <- switchL (EnJp " Ouch !! " " いてっ !! ")
-    let ouch1 = with [d1] $ select (withSE HitWall $ flashMessage' ( -30) txt) $ (Clock, ouch2) : moves'
-        ouch2 = with [d2] $ select (flashMessage' ( -20) txt) $ (Clock, ouch3) : moves'
-        ouch3 = with [d3] $ select (flashMessage' ( -30) txt) $ (Clock, ouch4) : moves'
-        ouch4 = with [d4] $ select (flashMessage' (-330) txt) $ moves p
+    let ouch1 = select (withVisualEffect (frameShakeEffect ( 0, 1)) $ withSE HitWall $ flashMessage' ( -30) txt) $ (Clock, ouch2) : moves p
+        ouch2 = select (withVisualEffect (frameShakeEffect (-1, 1)) $ flashMessage' ( -20) txt) $ (Clock, ouch3) : moves p
+        ouch3 = select (withVisualEffect (frameShakeEffect ( 1, 0)) $ flashMessage' ( -30) txt) $ (Clock, ouch4) : moves p
+        ouch4 = select (flashMessage' (-330) txt) $ moves p
     run ouch1
-  where
-    moves' = map ((\f (a, b) -> (a, f b)) $ with [d4]) (moves p)
-    d1  = modify $ \w ->  w { frameTrans = frameTrans w . translate ( 0,  1)
-                            , sceneTrans = sceneTrans w . translate ( 0,  1) }
-    d2  = modify $ \w ->  w { frameTrans = frameTrans w . translate (-1,  0)
-                            , sceneTrans = sceneTrans w . translate (-1,  0) }
-    d3  = modify $ \w ->  w { frameTrans = frameTrans w . translate ( 2, -1)
-                            , sceneTrans = sceneTrans w . translate ( 2, -1) }
-    d4  = modify $ \w ->  w { frameTrans = id 
-                            , sceneTrans = id }
 
 
 flashMoveView :: String -> Event
@@ -174,6 +162,7 @@ moves p = [(Key "a", enterMaybeEncount' (withSE TurnLeftOrRight $ flashMoveView 
             -- update party status.
             ps <- party <$> world
             forM_ ps (`updateCharacterWith` whenWalking)
+            forM_ ps applyItemHeal
             let se = case walkForward lab p of Nothing -> KickDoor
                                                _       -> Walk
             sortPartyAuto

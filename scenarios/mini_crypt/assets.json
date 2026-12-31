@@ -1,0 +1,23 @@
+{
+  "backgrounds": {},
+  "dungeonThemes": {
+    "crypt_stone": {
+      "wall": "textures/crypt_wall.png",
+      "floor": "textures/crypt_floor.png",
+      "ceiling": "textures/crypt_ceil.png",
+      "door": "textures/crypt_door.png",
+      "fogColor": "#10131a",
+      "fogNear": 1.5,
+      "fogFar": 6.0
+    },
+    "mist_sanctum": {
+      "wall": "textures/white_pillar.png",
+      "floor": "textures/mist_floor.png",
+      "ceiling": "textures/mist_sky.png",
+      "door": "textures/light_gate.png",
+      "fogColor": "#e8eef5",
+      "fogNear": 1.0,
+      "fogFar": 5.5
+    }
+  }
+}
