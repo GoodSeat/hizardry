@@ -864,7 +864,7 @@
     },
     "picture": {
       "kind": "List",
-      "layers": [101, 51]
+      "layers": [3001, 51]
     },
     "valueInShop": 0
   },
@@ -889,7 +889,7 @@
     },
     "picture": {
       "kind": "List",
-      "layers": [102, 51]
+      "layers": [3002, 51]
     },
     "valueInShop": 0
   },
@@ -914,7 +914,7 @@
     },
     "picture": {
       "kind": "List",
-      "layers": [103, 51]
+      "layers": [3003, 51]
     },
     "valueInShop": 0
   },
@@ -939,7 +939,7 @@
     },
     "picture": {
       "kind": "List",
-      "layers": [101, 102, 103, 51]
+      "layers": [3001, 3002, 3003, 51]
     },
     "valueInShop": 0
   },
@@ -968,7 +968,7 @@
         {
           "base": 1144,
           "kind": "Clip",
-          "mask": 111
+          "mask": 3011
         },
         51
       ]
@@ -1000,7 +1000,7 @@
         {
           "base": 1144,
           "kind": "Clip",
-          "mask": 112
+          "mask": 3012
         },
         51
       ]
@@ -1032,7 +1032,7 @@
         {
           "base": 1144,
           "kind": "Clip",
-          "mask": 113
+          "mask": 3013
         },
         51
       ]
