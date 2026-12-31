@@ -8,7 +8,7 @@ import Test.Hspec
 import qualified Data.Map as Map
 import Data.Manifest (emptyAssetManifest, defaultAudioManifest)
 import Data.Maze (Direction(N), Position(..))
-import Data.PlayEvent (Event(ShowMap), Input(..), battleCommand, enemyHitEffect, frameShakeEffect, message, noVisualEffect, stairsEffect)
+import Data.PlayEvent (Event(ShowMap), Input(..), battleCommand, enemyHitEffect, frameShakeEffect, message, messagePic, noVisualEffect, stairsEffect, withHideScene)
 import Data.Primitive (PictureID(..), PictureInf(..), StatusError(..))
 import Data.SaveSlot (GameStartMode(..))
 import Data.ScenarioLoader (LoadedScenario(..), loadScenarioFromPath)
@@ -300,6 +300,23 @@ spec = describe "Phase 4 UI.Bridge (JSON-RPC UI Frame & Maze Geometry)" $ do
     fChest  <- serializeUiFrame cfg sChest
     (jLookup "visual" fCastle >>= jLookupStr "backgroundPath") `shouldBe` Just "res/pictures/105.jpg"
     jLookupStr "pictureImagePath" fChest `shouldBe` Just "res/pictures/2.png"
+
+  it "hides Edge of Town background when withHideScene is set (compendium art view)" $
+    withTempSaveDir "savedata_bridge_spec_tmp" $ do
+    let cfg = miniCryptBridgeConfig { bcPicOf = BuiltinPictures.pic }
+    s0 <- initBridgeSession cfg [UIGui2D] [CursorMenu] (Just 42) False (Just JPN)
+    let sNormal = s0
+          { bsWorld        = (bsWorld s0) { place = InEdgeOfTown }
+          , bsCurrentEvent = message "図鑑一覧"
+          }
+        sArt = sNormal
+          { bsCurrentEvent = withHideScene (messagePic "図版" (Just (Single (PictureID 1))))
+          }
+    fNormal <- serializeUiFrame cfg sNormal
+    fArt    <- serializeUiFrame cfg sArt
+    (jLookup "visual" fNormal >>= jLookupStr "backgroundPath") `shouldBe` Just "res/pictures/106.jpg"
+    (jLookup "visual" fArt    >>= jLookupStr "backgroundPath") `shouldBe` Nothing
+    jLookupStr "pictureImagePath" fArt `shouldBe` Just "res/pictures/1.png"
 
   it "centers ShowMap localCells on scrolled viewOffset (dx, dy) and preserves visited flags" $
     withTempSaveDir "savedata_bridge_spec_tmp" $ do

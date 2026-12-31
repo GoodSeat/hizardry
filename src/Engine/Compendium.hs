@@ -200,7 +200,7 @@ itemArtView :: GameMachine -> ItemFilter -> Int -> [(ItemID, Item.Define)] -> In
 itemArtView back flt page filtered idx title picInf = GameAuto $ do
     isEn <- switchL (EnJp True False)
     let hdr = title ++ "    " ++ (if isEn then "^L)Back `[`E`S`C`]" else "^L)戻る `[`E`S`C`]")
-    run $ selectEsc (messagePic hdr (Just picInf))
+    run $ selectEsc (withHideScene $ messagePic hdr (Just picInf))
       [ (Key "l", itemDetail back flt page filtered idx)
       , (Key "v", itemDetail back flt page filtered idx)
       ]
@@ -457,7 +457,7 @@ enemyArtView back flt page filtered idx canToggle showDet = GameAuto $ do
         cmds       = [ (Key "l", enemyDetail back flt page filtered idx)
                      , (Key "v", enemyDetail back flt page filtered idx)
                      ] ++ [ (Key "t", enemyArtView back flt page filtered idx canToggle (not showDet)) | canToggle ]
-    run $ selectEsc (messagePic hdr (Just picInf)) cmds
+    run $ selectEsc (withHideScene $ messagePic hdr (Just picInf)) cmds
 
 buildEnemyFullLines :: Bool -> Language -> Spell.DB -> Item.DB
                     -> Map.Map ItemID (Bool, Int) -> EnemyID -> Enemy.Define -> Int -> Int -> [String]

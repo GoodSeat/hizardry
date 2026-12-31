@@ -751,8 +751,14 @@ serializeUiFrame cfg sess = do
               ]
             Nothing -> JNull
         _ -> JNull
+  let hideBg = case ev of
+        General d        -> hideScene d
+        ShowStatus _ _ d -> hideScene d
+        _                -> False
   mazeJ <- buildMazeViewJson mStore (bcScenarioPath cfg) s w am ev
-  bgAsset0 <- resolvePlaceBackgroundUrl mStore (bcScenarioPath cfg) am sp (place w)
+  bgAsset0 <- if hideBg
+                then return Nothing
+                else resolvePlaceBackgroundUrl mStore (bcScenarioPath cfg) am sp (place w)
   picImagePath <- case mEventPic of
     Just pi0 -> resolvePictureImageUrl mStore (bcScenarioPath cfg) pi0
     Nothing  -> case mTreasureOpened of

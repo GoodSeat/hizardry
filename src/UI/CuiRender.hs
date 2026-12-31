@@ -56,19 +56,19 @@ cuiRenderWithCursor rm picOf s mCur (General d) w =
   let mTxt = applyCursor mCur (toT (messageBox d))
       cTxt = applyCursor mCur (toT (commandBox d))
       fTxt = appendCursorHint mCur (toT (flashBox d)) (toT (messageBox d) ++ toT (commandBox d))
-  in rendering rm picOf s mTxt fTxt cTxt Nothing (picture d) (visualEffect d) w
+  in rendering rm picOf s mTxt fTxt cTxt Nothing (picture d) (visualEffect d) (hideScene d) w
 cuiRenderWithCursor rm picOf s mCur (ShowStatus cid his d) w =
   let mTxt = applyCursor mCur (toT (messageBox d))
       cTxt = applyCursor mCur (toT (commandBox d))
       fTxt = appendCursorHint mCur (toT (flashBox d)) (toT (messageBox d) ++ toT (commandBox d))
-  in rendering rm picOf s mTxt fTxt cTxt (Just (cid, his)) (picture d) (visualEffect d) w
+  in rendering rm picOf s mTxt fTxt cTxt (Just (cid, his)) (picture d) (visualEffect d) (hideScene d) w
 cuiRenderWithCursor rm picOf s _ None w = cuiRender rm picOf s (wait 0 Nothing) w
 cuiRenderWithCursor rm _ s _ (ShowMap m trans z mark) w = rm (debugMode w) (mapView (translate (0, -4) (msgBox m) <> frame) (place w) z trans mark (visitHistory w) $ mazeInfZ z s w)
 cuiRenderWithCursor rm _ _ _ (SaveGame _ _) w = rm (debugMode w) (flashMsgBox $ choiceLang w $ EnJp "  ** NOW SAVING ... **  " "  ** セーブ中 ... **  ")
 cuiRenderWithCursor rm _ _ _ (LoadGame _  ) w = rm (debugMode w) (flashMsgBox $ choiceLang w $ EnJp "  ** NOW LOADING... **  " "  ** ロード中 ... **  ")
 cuiRenderWithCursor rm picOf s _ (RequestAiNpc req) w =
   let thinkTxt = choiceLang w $ EnJp (airNpcName req ++ " is thinking...") (airNpcName req ++ "は考えている...")
-  in rendering rm picOf s thinkTxt "" "" Nothing (airPic req) noVisualEffect w
+  in rendering rm picOf s thinkTxt "" "" Nothing (airPic req) noVisualEffect False w
 cuiRenderWithCursor _  _ _ _ Exit       _ = return ()
 cuiRenderWithCursor rm _ _ _ (Resume _) w = rm (debugMode w) mempty
 
@@ -145,9 +145,10 @@ rendering :: RenderMethod
           -> Maybe (CharacterID, Maybe [ItemPos]) -- ^ inspection view target, valid item indecies.
           -> Maybe PictureInf
           -> VisualEffect
+          -> Bool -- ^ hide background scene (e.g. compendium art view)
           -> World
           -> IO()
-rendering rm picOf s mMsg fMsg cMsg cid' picInf ve w = rm (debugMode w) $
+rendering rm picOf s mMsg fMsg cMsg cid' picInf ve hideBg w = rm (debugMode w) $
        t1 (if null locationText         then mempty else location locationText)
     <> t1 (if null fMsg                 then mempty else flashMsgBox fMsg)
     <> t1 (if null mMsg' || isJust cid' then mempty else (msgTrans . msgBox') mMsg')
@@ -162,7 +163,7 @@ rendering rm picOf s mMsg fMsg cMsg cid' picInf ve w = rm (debugMode w) $
     <> t1 (applyOff (veFrameOffset ve) frame)
     <> t1 (applyOff (veEnemyOffset ve) (enemyScene picOf s (place w)))
     <> t1 treasureScene
-    <> t1 (applyOff (veSceneOffset ve) (scene picOf sp (place w) w (partyLight w > 0) (partyLight' w > 0) (thd3 $ mazeInf s w)))
+    <> (if hideBg then mempty else t1 (applyOff (veSceneOffset ve) (scene picOf sp (place w) w (partyLight w > 0) (partyLight' w > 0) (thd3 $ mazeInf s w))))
   where
     applyOff (0, 0) = id
     applyOff off    = translate off

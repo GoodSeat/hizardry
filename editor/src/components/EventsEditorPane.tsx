@@ -46,6 +46,19 @@ function nextEventId(events: EventEntry[]): number {
   return max + 1;
 }
 
+function collectEventKinds(node: unknown, out: Set<string>): void {
+  if (!node || typeof node !== "object") return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectEventKinds(item, out);
+    return;
+  }
+  const rec = node as Record<string, unknown>;
+  if (typeof rec.kind === "string") out.add(rec.kind);
+  for (const v of Object.values(rec)) {
+    if (v && typeof v === "object") collectEventKinds(v, out);
+  }
+}
+
 export const EventsEditorPane: React.FC<EventsEditorPaneProps> = ({
   scenarioPath,
   data,
@@ -65,6 +78,9 @@ export const EventsEditorPane: React.FC<EventsEditorPaneProps> = ({
 }) => {
   const [subTab, setSubTab] = useState<"tree" | "hooks">("tree");
   const [search, setSearch] = useState("");
+  const [hookFilter, setHookFilter] = useState<string>("all");
+  const [floorFilter, setFloorFilter] = useState<string>("all");
+  const [kindFilter, setKindFilter] = useState<string>("all");
   const [selectedId, setSelectedId] = useState<number | null>(initialEventId);
   const [draftId, setDraftId] = useState<number>(1);
   const [draftBody, setDraftBody] = useState<Record<string, unknown> | null>(null);
@@ -156,15 +172,82 @@ export const EventsEditorPane: React.FC<EventsEditorPaneProps> = ({
     [refs, eventIds, pictures, audio]
   );
 
+  const kindsByEventId = useMemo(() => {
+    const map = new Map<number, Set<string>>();
+    for (const e of data.events) {
+      const s = new Set<string>();
+      collectEventKinds(e.body, s);
+      map.set(e.id, s);
+    }
+    return map;
+  }, [data.events]);
+
+  const hasActiveFilter =
+    search.trim() !== "" || hookFilter !== "all" || floorFilter !== "all" || kindFilter !== "all";
+
+  const resetFilters = () => {
+    setSearch("");
+    setHookFilter("all");
+    setFloorFilter("all");
+    setKindFilter("all");
+  };
+
   const filteredEvents = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return data.events;
     return data.events.filter((e) => {
-      const kind = String(e.body.kind || "").toLowerCase();
-      const s = JSON.stringify(e.body).toLowerCase();
-      return String(e.id).includes(q) || kind.includes(q) || s.includes(q);
+      if (q) {
+        const kind = String(e.body.kind || "").toLowerCase();
+        const s = JSON.stringify(e.body).toLowerCase();
+        if (!String(e.id).includes(q) && !kind.includes(q) && !s.includes(q)) return false;
+      }
+
+      const pins = hooksByEventId.get(e.id) || [];
+      const isCastleRet = data.castleReturnEventId === e.id;
+
+      if (hookFilter !== "all") {
+        if (hookFilter === "placed" && pins.length === 0 && !isCastleRet) return false;
+        if (hookFilter === "unplaced" && (pins.length > 0 || isCastleRet)) return false;
+        if (hookFilter === "enter" && !pins.some((p) => p.kind === "enter")) return false;
+        if (hookFilter === "dir" && !pins.some((p) => p.kind === "dir")) return false;
+        if (hookFilter === "inspect" && !pins.some((p) => p.kind === "inspect")) return false;
+        if (hookFilter === "castleReturn" && !isCastleRet) return false;
+      }
+
+      if (floorFilter !== "all") {
+        const zNum = Number(floorFilter);
+        if (!pins.some((p) => p.z === zNum)) return false;
+      }
+
+      if (kindFilter !== "all") {
+        const ks = kindsByEventId.get(e.id) || new Set<string>();
+        if (kindFilter === "talk" && !ks.has("Select") && !ks.has("Ask") && !ks.has("Message")) return false;
+        if (kindFilter === "aitalk" && !ks.has("AiTalk")) return false;
+        if (kindFilter === "battle" && !ks.has("StartBattle")) return false;
+        if (
+          kindFilter === "move" &&
+          !ks.has("StairsToLower") &&
+          !ks.has("StairsToUpper") &&
+          !ks.has("Teleport") &&
+          !ks.has("ReturnToCastle")
+        ) {
+          return false;
+        }
+        if (kindFilter === "switch" && !ks.has("Switch")) return false;
+        if (
+          kindFilter === "flagItem" &&
+          !ks.has("SetFlag") &&
+          !ks.has("GainItem") &&
+          !ks.has("LoseItem") &&
+          !ks.has("GainTitle")
+        ) {
+          return false;
+        }
+        if (kindFilter === "healDmg" && !ks.has("HealParty") && !ks.has("DamageParty")) return false;
+      }
+
+      return true;
     });
-  }, [data.events, search]);
+  }, [data.events, data.castleReturnEventId, hooksByEventId, kindsByEventId, search, hookFilter, floorFilter, kindFilter]);
 
   const createPreset = (preset: "select" | "switch" | "battle" | "stairs" | "aitalk") => {
     const id = nextEventId(data.events);
@@ -254,6 +337,71 @@ export const EventsEditorPane: React.FC<EventsEditorPaneProps> = ({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
+            <div className="db-filter-box">
+              <div className="db-filter-grid">
+                <select
+                  className="select-input db-filter-select"
+                  title="配置状態で絞り込み"
+                  value={hookFilter}
+                  onChange={(e) => setHookFilter(e.target.value)}
+                >
+                  <option value="all">配置: すべて</option>
+                  <option value="placed">配置済のみ</option>
+                  <option value="unplaced">未配置/参照用</option>
+                  <option value="enter">進入 (enter)</option>
+                  <option value="dir">向き (dir)</option>
+                  <option value="inspect">調べる (inspect)</option>
+                  <option value="castleReturn">城帰還イベント</option>
+                </select>
+                <select
+                  className="select-input db-filter-select"
+                  title="配置フロアで絞り込み"
+                  value={floorFilter}
+                  onChange={(e) => setFloorFilter(e.target.value)}
+                >
+                  <option value="all">階層: すべて</option>
+                  {mazes.map((m) => {
+                    const mLabel =
+                      typeof m.name === "string"
+                        ? m.name
+                        : m.name && typeof m.name === "object"
+                          ? m.name.jp || m.name.en || ""
+                          : "";
+                    return (
+                      <option key={m.z} value={String(m.z)}>
+                        B{m.z + 1}F{mLabel ? ` (${mLabel})` : ""}
+                      </option>
+                    );
+                  })}
+                </select>
+                <select
+                  className="select-input db-filter-select"
+                  style={{ gridColumn: "1 / -1" }}
+                  title="含まれるコマンド種別で絞り込み"
+                  value={kindFilter}
+                  onChange={(e) => setKindFilter(e.target.value)}
+                >
+                  <option value="all">内容: すべて</option>
+                  <option value="talk">会話・選択・メッセージ</option>
+                  <option value="aitalk">🤖 AI会話 (AiTalk)</option>
+                  <option value="battle">戦闘 (StartBattle)</option>
+                  <option value="move">階段・ワープ・帰還</option>
+                  <option value="switch">条件分岐 (Switch)</option>
+                  <option value="flagItem">フラグ・アイテム・称号</option>
+                  <option value="healDmg">回復・ダメージ</option>
+                </select>
+              </div>
+              <div className="db-filter-status">
+                <span>
+                  表示: {filteredEvents.length} / {data.events.length} 件
+                </span>
+                {hasActiveFilter && (
+                  <button type="button" className="mini-btn" onClick={resetFilters}>
+                    解除
+                  </button>
+                )}
+              </div>
+            </div>
             <div className="preset-bar">
               <button type="button" className="mini-btn" onClick={() => createPreset("select")}>+ 会話</button>
               <button type="button" className="mini-btn" onClick={() => createPreset("switch")}>+ 分岐</button>

@@ -115,6 +115,7 @@ data Display = Display {
     , visualEffect :: !VisualEffect
     , menuOptions  :: ![MenuOption]
     , promptMode   :: !PromptMode
+    , hideScene    :: !Bool
 } deriving (Show, Eq)
 
 emptyDisplay :: Display
@@ -131,6 +132,7 @@ emptyDisplay = Display {
     , visualEffect = noVisualEffect
     , menuOptions  = []
     , promptMode   = PromptNone
+    , hideScene    = False
 }
 
 data SEType = NoSE
@@ -367,6 +369,13 @@ withPicture pic (ShowStatus cid ipos d) = ShowStatus cid ipos $ d { picture = pi
 withPicture pic None = withPicture pic $ General emptyDisplay
 withPicture pic (Resume c) = Resume (c . withPicture pic)
 withPicture pic e = e
+
+withHideScene :: Event -> Event
+withHideScene (General d) = General $ d { hideScene = True }
+withHideScene (ShowStatus cid ipos d) = ShowStatus cid ipos $ d { hideScene = True }
+withHideScene None = withHideScene $ General emptyDisplay
+withHideScene (Resume c) = Resume (c . withHideScene)
+withHideScene e = e
 
 withSE :: SEType -> Event -> Event
 withSE se (General d) = General $ d { typeSE = se }

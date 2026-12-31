@@ -205,6 +205,19 @@ export const DatabaseEditorPane: React.FC<DatabaseEditorPaneProps> = ({
   onRefreshAssets
 }) => {
   const [search, setSearch] = useState("");
+  // Category-specific sidebar filters
+  const [itemTypeFilter, setItemTypeFilter] = useState<string>("all");
+  const [itemJobFilter, setItemJobFilter] = useState<string>("all");
+  const [itemTraitFilter, setItemTraitFilter] = useState<string>("all");
+  const [itemSort, setItemSort] = useState<string>("id");
+  const [spellKindFilter, setSpellKindFilter] = useState<string>("all");
+  const [spellLvFilter, setSpellLvFilter] = useState<string>("all");
+  const [spellEffectFilter, setSpellEffectFilter] = useState<string>("all");
+  const [spellSceneFilter, setSpellSceneFilter] = useState<string>("all");
+  const [enemyLabelFilter, setEnemyLabelFilter] = useState<string>("all");
+  const [enemyTraitFilter, setEnemyTraitFilter] = useState<string>("all");
+  const [enemyLvFilter, setEnemyLvFilter] = useState<string>("all");
+  const [enemySort, setEnemySort] = useState<string>("id");
   const [selectedKey, setSelectedKey] = useState<string>("");
   const [draft, setDraft] = useState<Record<string, unknown> | null>(null);
   const [origJson, setOrigJson] = useState<string>("");
@@ -272,16 +285,177 @@ export const DatabaseEditorPane: React.FC<DatabaseEditorPaneProps> = ({
     });
   };
 
+  // Reset filters when switching category
+  useEffect(() => {
+    setSearch("");
+    setItemTypeFilter("all");
+    setItemJobFilter("all");
+    setItemTraitFilter("all");
+    setItemSort("id");
+    setSpellKindFilter("all");
+    setSpellLvFilter("all");
+    setSpellEffectFilter("all");
+    setSpellSceneFilter("all");
+    setEnemyLabelFilter("all");
+    setEnemyTraitFilter("all");
+    setEnemyLvFilter("all");
+    setEnemySort("id");
+  }, [category]);
+
+  const enemyLabelOptions = useMemo(() => {
+    if (category !== "enemies") return [];
+    const set = new Set<string>();
+    for (const e of data.entries) {
+      if (Array.isArray(e.attrLabels)) {
+        for (const l of e.attrLabels) {
+          if (typeof l === "string" && l.trim()) set.add(l.trim());
+        }
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [category, data.entries]);
+
+  const hasActiveFilter =
+    search.trim() !== "" ||
+    (category === "items" &&
+      (itemTypeFilter !== "all" || itemJobFilter !== "all" || itemTraitFilter !== "all" || itemSort !== "id")) ||
+    (category === "spells" &&
+      (spellKindFilter !== "all" ||
+        spellLvFilter !== "all" ||
+        spellEffectFilter !== "all" ||
+        spellSceneFilter !== "all")) ||
+    (category === "enemies" &&
+      (enemyLabelFilter !== "all" || enemyTraitFilter !== "all" || enemyLvFilter !== "all" || enemySort !== "id"));
+
+  const resetFilters = () => {
+    setSearch("");
+    setItemTypeFilter("all");
+    setItemJobFilter("all");
+    setItemTraitFilter("all");
+    setItemSort("id");
+    setSpellKindFilter("all");
+    setSpellLvFilter("all");
+    setSpellEffectFilter("all");
+    setSpellSceneFilter("all");
+    setEnemyLabelFilter("all");
+    setEnemyTraitFilter("all");
+    setEnemyLvFilter("all");
+    setEnemySort("id");
+  };
+
   const filteredEntries = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return data.entries;
-    return data.entries.filter((e) => {
-      const idStr = String(e.id ?? "").toLowerCase();
-      const nm = getEntryDisplayName(category, e).toLowerCase();
-      const en = getLang(e.name, "en").toLowerCase();
-      return idStr.includes(q) || nm.includes(q) || en.includes(q);
+    const list = data.entries.filter((e) => {
+      if (q) {
+        const idStr = String(e.id ?? "").toLowerCase();
+        const nm = getEntryDisplayName(category, e).toLowerCase();
+        const en = getLang(e.name, "en").toLowerCase();
+        if (!idStr.includes(q) && !nm.includes(q) && !en.includes(q)) return false;
+      }
+
+      if (category === "items") {
+        const itType = String(e.itemType || "Misc");
+        if (itemTypeFilter !== "all" && itType !== itemTypeFilter) return false;
+        if (itemJobFilter !== "all") {
+          const eq = e.enableToEquip;
+          const isAll = eq === "All" || !eq;
+          if (itemJobFilter === "__All__") {
+            if (!isAll) return false;
+          } else {
+            const jobArr = Array.isArray(eq)
+              ? (eq as string[])
+              : eq && typeof eq === "object" && Array.isArray((eq as Record<string, unknown>).only)
+                ? ((eq as Record<string, unknown>).only as string[])
+                : [];
+            if (!isAll && !jobArr.includes(itemJobFilter)) return false;
+          }
+        }
+        if (itemTraitFilter !== "all") {
+          const attrs = Array.isArray(e.attributes) ? e.attributes : [];
+          const hasAttr = (name: string) =>
+            attrs.some((a) => a === name || (a && typeof a === "object" && (a as Record<string, unknown>).kind === name));
+          if (itemTraitFilter === "cursed" && !hasAttr("Cursed")) return false;
+          if (itemTraitFilter === "cantDrop" && !hasAttr("CantDrop")) return false;
+          if (itemTraitFilter === "use" && !(e.usingEffect && typeof e.usingEffect === "object")) return false;
+          if (itemTraitFilter === "sp" && !(e.spEffect && typeof e.spEffect === "object")) return false;
+          if (itemTraitFilter === "equip" && itType === "Misc") return false;
+        }
+      } else if (category === "spells") {
+        if (spellKindFilter !== "all" && String(e.kind || "M") !== spellKindFilter) return false;
+        if (spellLvFilter !== "all" && String(e.lv ?? 1) !== spellLvFilter) return false;
+        if (spellEffectFilter !== "all") {
+          const effKind =
+            e.effect && typeof e.effect === "object" ? String((e.effect as Record<string, unknown>).kind || "") : "";
+          if (effKind !== spellEffectFilter) return false;
+        }
+        if (spellSceneFilter !== "all") {
+          const sc = Array.isArray(e.enableIn) ? (e.enableIn as string[]) : [];
+          if (!sc.includes(spellSceneFilter)) return false;
+        }
+      } else if (category === "enemies") {
+        if (enemyLabelFilter !== "all") {
+          const lbls = Array.isArray(e.attrLabels) ? (e.attrLabels as string[]) : [];
+          if (!lbls.includes(enemyLabelFilter)) return false;
+        }
+        if (enemyLvFilter !== "all") {
+          const lv = Number(e.lv ?? 1);
+          if (enemyLvFilter === "1-3" && (lv < 1 || lv > 3)) return false;
+          if (enemyLvFilter === "4-6" && (lv < 4 || lv > 6)) return false;
+          if (enemyLvFilter === "7-10" && (lv < 7 || lv > 10)) return false;
+          if (enemyLvFilter === "11+" && lv < 11) return false;
+        }
+        if (enemyTraitFilter !== "all") {
+          const acts = Array.isArray(e.actions) ? (e.actions as Array<Record<string, unknown>>) : [];
+          if (enemyTraitFilter === "noRun" && e.enableRun !== false) return false;
+          if (enemyTraitFilter === "friendly" && !(Number(e.friendlyProb ?? 0) > 0)) return false;
+          if (enemyTraitFilter === "spell" && !acts.some((a) => a.kind === "Spelling")) return false;
+          if (enemyTraitFilter === "breath" && !acts.some((a) => a.kind === "Breath")) return false;
+          if (enemyTraitFilter === "backup" && !acts.some((a) => a.kind === "CallBackup")) return false;
+          if (
+            enemyTraitFilter === "status" &&
+            !acts.some((a) => a.kind === "Fight" && Array.isArray(a.addStatusErrors) && a.addStatusErrors.length > 0)
+          ) {
+            return false;
+          }
+          if (enemyTraitFilter === "drop" && !(Array.isArray(e.dropItem) && e.dropItem.length > 0)) return false;
+        }
+      }
+      return true;
     });
-  }, [data.entries, search, category]);
+
+    if (category === "items" && itemSort !== "id") {
+      return [...list].sort((a, b) => {
+        if (itemSort === "lvAsc") return Number(a.itemLv ?? 0) - Number(b.itemLv ?? 0) || Number(a.id ?? 0) - Number(b.id ?? 0);
+        if (itemSort === "priceDesc") return Number(b.valueInShop ?? 0) - Number(a.valueInShop ?? 0);
+        return Number(a.id ?? 0) - Number(b.id ?? 0);
+      });
+    }
+    if (category === "enemies" && enemySort !== "id") {
+      return [...list].sort((a, b) => {
+        if (enemySort === "lvAsc") return Number(a.lv ?? 0) - Number(b.lv ?? 0) || Number(a.id ?? 0) - Number(b.id ?? 0);
+        if (enemySort === "lvDesc") return Number(b.lv ?? 0) - Number(a.lv ?? 0) || Number(a.id ?? 0) - Number(b.id ?? 0);
+        if (enemySort === "expDesc") return Number(b.exp ?? 0) - Number(a.exp ?? 0);
+        return Number(a.id ?? 0) - Number(b.id ?? 0);
+      });
+    }
+    return list;
+  }, [
+    data.entries,
+    search,
+    category,
+    itemTypeFilter,
+    itemJobFilter,
+    itemTraitFilter,
+    itemSort,
+    spellKindFilter,
+    spellLvFilter,
+    spellEffectFilter,
+    spellSceneFilter,
+    enemyLabelFilter,
+    enemyTraitFilter,
+    enemyLvFilter,
+    enemySort
+  ]);
 
   const dirty = draft !== null && JSON.stringify(draft) !== origJson;
 
@@ -355,6 +529,185 @@ export const DatabaseEditorPane: React.FC<DatabaseEditorPaneProps> = ({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
+          {(category === "items" || category === "spells" || category === "enemies") && (
+            <div className="db-filter-box">
+              {category === "items" && (
+                <div className="db-filter-grid">
+                  <select
+                    className="select-input db-filter-select"
+                    title="アイテム種別で絞り込み"
+                    value={itemTypeFilter}
+                    onChange={(e) => setItemTypeFilter(e.target.value)}
+                  >
+                    <option value="all">種別: すべて</option>
+                    <option value="Weapon">武器 (Weapon)</option>
+                    <option value="Armour">鎧 (Armour)</option>
+                    <option value="Shield">盾 (Shield)</option>
+                    <option value="Helmet">兜 (Helmet)</option>
+                    <option value="Gauntlet">小手 (Gauntlet)</option>
+                    <option value="Accessory">装飾品 (Accessory)</option>
+                    <option value="Misc">道具 (Misc)</option>
+                  </select>
+                  <select
+                    className="select-input db-filter-select"
+                    title="装備可能職業で絞り込み"
+                    value={itemJobFilter}
+                    onChange={(e) => setItemJobFilter(e.target.value)}
+                  >
+                    <option value="all">職業: すべて</option>
+                    <option value="__All__">全職業装備可のみ</option>
+                    {refs.jobs.map((j) => (
+                      <option key={j.id} value={j.id}>
+                        {j.label}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="select-input db-filter-select"
+                    title="特性・効果で絞り込み"
+                    value={itemTraitFilter}
+                    onChange={(e) => setItemTraitFilter(e.target.value)}
+                  >
+                    <option value="all">特性: すべて</option>
+                    <option value="equip">装備品のみ</option>
+                    <option value="use">使用効果あり</option>
+                    <option value="sp">SP解放あり</option>
+                    <option value="cursed">呪い (Cursed)</option>
+                    <option value="cantDrop">破棄不可</option>
+                  </select>
+                  <select
+                    className="select-input db-filter-select"
+                    title="並び順"
+                    value={itemSort}
+                    onChange={(e) => setItemSort(e.target.value)}
+                  >
+                    <option value="id">並び: ID順</option>
+                    <option value="lvAsc">並び: Lv昇順</option>
+                    <option value="priceDesc">並び: 価格降順</option>
+                  </select>
+                </div>
+              )}
+
+              {category === "spells" && (
+                <div className="db-filter-grid">
+                  <select
+                    className="select-input db-filter-select"
+                    title="系統で絞り込み"
+                    value={spellKindFilter}
+                    onChange={(e) => setSpellKindFilter(e.target.value)}
+                  >
+                    <option value="all">系統: すべて</option>
+                    <option value="M">魔術師 (M)</option>
+                    <option value="P">僧侶 (P)</option>
+                  </select>
+                  <select
+                    className="select-input db-filter-select"
+                    title="呪文Lvで絞り込み"
+                    value={spellLvFilter}
+                    onChange={(e) => setSpellLvFilter(e.target.value)}
+                  >
+                    <option value="all">Lv: すべて</option>
+                    {[1, 2, 3, 4, 5, 6, 7].map((lv) => (
+                      <option key={lv} value={String(lv)}>
+                        Lv {lv}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="select-input db-filter-select"
+                    title="効果種別で絞り込み"
+                    value={spellEffectFilter}
+                    onChange={(e) => setSpellEffectFilter(e.target.value)}
+                  >
+                    <option value="all">効果: すべて</option>
+                    {SPELL_EFFECT_KINDS.map((k) => (
+                      <option key={k} value={k}>
+                        {k}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="select-input db-filter-select"
+                    title="使用場面で絞り込み"
+                    value={spellSceneFilter}
+                    onChange={(e) => setSpellSceneFilter(e.target.value)}
+                  >
+                    <option value="all">場面: すべて</option>
+                    <option value="InBattle">戦闘中</option>
+                    <option value="InCamp">キャンプ</option>
+                    <option value="InCastle">城</option>
+                  </select>
+                </div>
+              )}
+
+              {category === "enemies" && (
+                <div className="db-filter-grid">
+                  <select
+                    className="select-input db-filter-select"
+                    title="種族・属性ラベルで絞り込み"
+                    value={enemyLabelFilter}
+                    onChange={(e) => setEnemyLabelFilter(e.target.value)}
+                  >
+                    <option value="all">種族: すべて</option>
+                    {enemyLabelOptions.map((l) => (
+                      <option key={l} value={l}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="select-input db-filter-select"
+                    title="能力・特性で絞り込み"
+                    value={enemyTraitFilter}
+                    onChange={(e) => setEnemyTraitFilter(e.target.value)}
+                  >
+                    <option value="all">特性: すべて</option>
+                    <option value="noRun">逃走不可</option>
+                    <option value="friendly">友好あり</option>
+                    <option value="spell">呪文使用</option>
+                    <option value="breath">ブレス使用</option>
+                    <option value="backup">仲間呼び</option>
+                    <option value="status">状態異常攻撃</option>
+                    <option value="drop">ドロップあり</option>
+                  </select>
+                  <select
+                    className="select-input db-filter-select"
+                    title="Lv帯で絞り込み"
+                    value={enemyLvFilter}
+                    onChange={(e) => setEnemyLvFilter(e.target.value)}
+                  >
+                    <option value="all">Lv: すべて</option>
+                    <option value="1-3">Lv 1〜3</option>
+                    <option value="4-6">Lv 4〜6</option>
+                    <option value="7-10">Lv 7〜10</option>
+                    <option value="11+">Lv 11+</option>
+                  </select>
+                  <select
+                    className="select-input db-filter-select"
+                    title="並び順"
+                    value={enemySort}
+                    onChange={(e) => setEnemySort(e.target.value)}
+                  >
+                    <option value="id">並び: ID順</option>
+                    <option value="lvAsc">並び: Lv昇順</option>
+                    <option value="lvDesc">並び: Lv降順</option>
+                    <option value="expDesc">並び: EXP降順</option>
+                  </select>
+                </div>
+              )}
+
+              <div className="db-filter-status">
+                <span>
+                  表示: {filteredEntries.length} / {data.entries.length} 件
+                </span>
+                {hasActiveFilter && (
+                  <button type="button" className="mini-btn" onClick={resetFilters}>
+                    解除
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           <div className="db-list">
             {filteredEntries.map((e) => {
               const k = String(e.id);
