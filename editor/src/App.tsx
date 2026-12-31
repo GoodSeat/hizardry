@@ -141,8 +141,9 @@ export default function App() {
   } | null>(null);
 
   // Modals
-  const [showNewScenario, setShowNewScenario] = useState(false);
+  const [scenarioModalMode, setScenarioModalMode] = useState<null | "create" | "duplicate">(null);
   const [newSlug, setNewSlug] = useState("");
+  const [newScenarioId, setNewScenarioId] = useState("");
   const [newTitle, setNewTitle] = useState("");
   const [newTemplate, setNewTemplate] = useState("scenarios/mini_crypt");
 
@@ -992,23 +993,55 @@ export default function App() {
     [activeScenarioPath, centerView, loadMazeFile, loadJsonFile, loadMetaFile, refreshDbCategory, pushToast]
   );
 
+  const openCreateScenarioModal = () => {
+    setNewSlug("");
+    setNewScenarioId("");
+    setNewTitle("");
+    setNewTemplate(scenarios.find((s) => s.path === "scenarios/mini_crypt")?.path || activeScenarioPath || "scenarios/mini_crypt");
+    setScenarioModalMode("create");
+  };
+
+  const openDuplicateScenarioModal = () => {
+    if (!activeScenarioPath) return;
+    const cur = scenarios.find((s) => s.path === activeScenarioPath);
+    const baseSlug = activeScenarioPath.split("/").pop() || "scenario";
+    const existingSlugs = new Set(scenarios.map((s) => s.path.split("/").pop() || ""));
+    let candidateSlug = `${baseSlug}_copy`;
+    let n = 2;
+    while (existingSlugs.has(candidateSlug)) {
+      candidateSlug = `${baseSlug}_copy${n}`;
+      n += 1;
+    }
+    const baseId = cur?.id || baseSlug;
+    const suffix = candidateSlug.slice(baseSlug.length);
+    setNewSlug(candidateSlug);
+    setNewScenarioId(`${baseId}${suffix}`);
+    setNewTitle("");
+    setNewTemplate(activeScenarioPath);
+    setScenarioModalMode("duplicate");
+  };
+
   const handleCreateScenario = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newSlug.trim()) return;
+    const isDup = scenarioModalMode === "duplicate";
     setBusy(true);
     try {
+      const slugTrim = newSlug.trim();
+      const idTrim = newScenarioId.trim() || slugTrim;
       const created = await editorClient.createScenario({
-        slug: newSlug.trim(),
-        id: newSlug.trim(),
+        slug: slugTrim,
+        id: idTrim,
         title: newTitle.trim() || undefined,
         templatePath: newTemplate
       });
       await loadScenarioList();
       await loadScenario(created.path);
-      setShowNewScenario(false);
+      setScenarioModalMode(null);
       setNewSlug("");
+      setNewScenarioId("");
       setNewTitle("");
-      pushToast("info", `新規シナリオ ${created.path} を作成しました`);
+      pushToast("info", isDup ? `シナリオを複製しました: ${created.path}` : `新規シナリオ ${created.path} を作成しました`);
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -1114,8 +1147,17 @@ export default function App() {
               </option>
             ))}
           </select>
-          <button type="button" className="btn" onClick={() => setShowNewScenario(true)}>
+          <button type="button" className="btn" onClick={openCreateScenarioModal}>
             + 新規シナリオ
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={!activeScenarioPath || busy}
+            title="現在開いているシナリオを丸ごと複製（迷宮・DB・イベント・素材すべてコピー）"
+            onClick={openDuplicateScenarioModal}
+          >
+            ⎘ 複製
           </button>
         </div>
 
@@ -1834,50 +1876,70 @@ export default function App() {
         </aside>
       </div>
 
-      {/* Modal: New Scenario */}
-      {showNewScenario && (
-        <div className="modal-backdrop" onClick={() => setShowNewScenario(false)}>
+      {/* Modal: New / Duplicate Scenario */}
+      {scenarioModalMode && (
+        <div className="modal-backdrop" onClick={() => setScenarioModalMode(null)}>
           <form className="modal-card" onClick={(e) => e.stopPropagation()} onSubmit={handleCreateScenario}>
-            <h3>新規シナリオ作成</h3>
+            <h3>{scenarioModalMode === "duplicate" ? "シナリオを複製" : "新規シナリオ作成"}</h3>
+            {scenarioModalMode === "duplicate" && (
+              <div className="muted-note" style={{ marginBottom: 8 }}>
+                複製元: <code>{newTemplate}</code>（全 JSON・迷宮・画像・音声アセットをコピーし、履歴は新規初期化します）
+              </div>
+            )}
             <label className="form-field">
               <span>フォルダ名 (ASCII 英数字 / _ / -)</span>
               <input
                 required
-                className="text-input"
+                className="text-input mono-input"
                 placeholder="my_dungeon"
                 value={newSlug}
                 onChange={(e) => setNewSlug(e.target.value)}
               />
             </label>
             <label className="form-field">
-              <span>表示タイトル（任意）</span>
+              <span>シナリオ ID（空欄でフォルダ名と同じ・セーブデータ分離に使用）</span>
+              <input
+                className="text-input mono-input"
+                placeholder={newSlug.trim() || "my_dungeon"}
+                value={newScenarioId}
+                onChange={(e) => setNewScenarioId(e.target.value)}
+              />
+            </label>
+            <label className="form-field">
+              <span>
+                {scenarioModalMode === "duplicate"
+                  ? "迷宮入場タイトルの上書き（空欄で複製元のまま維持）"
+                  : "表示タイトル（任意）"}
+              </span>
               <input
                 className="text-input"
-                placeholder="忘却の試練場"
+                placeholder={scenarioModalMode === "duplicate" ? "変更しない場合は空欄" : "忘却の試練場"}
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
               />
             </label>
-            <label className="form-field">
-              <span>コピー元テンプレート</span>
-              <select
-                className="select-input"
-                value={newTemplate}
-                onChange={(e) => setNewTemplate(e.target.value)}
-              >
-                {scenarios.map((sc) => (
-                  <option key={sc.path} value={sc.path}>
-                    {sc.id} ({sc.path})
-                  </option>
-                ))}
-              </select>
-            </label>
+            {scenarioModalMode === "create" && (
+              <label className="form-field">
+                <span>コピー元テンプレート</span>
+                <select
+                  className="select-input"
+                  value={newTemplate}
+                  onChange={(e) => setNewTemplate(e.target.value)}
+                >
+                  {scenarios.map((sc) => (
+                    <option key={sc.path} value={sc.path}>
+                      {sc.id} ({sc.path})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <div className="modal-actions">
-              <button type="button" className="btn" onClick={() => setShowNewScenario(false)}>
+              <button type="button" className="btn" onClick={() => setScenarioModalMode(null)}>
                 キャンセル
               </button>
               <button type="submit" className="btn btn-primary" disabled={busy}>
-                作成
+                {scenarioModalMode === "duplicate" ? "複製する" : "作成"}
               </button>
             </div>
           </form>
