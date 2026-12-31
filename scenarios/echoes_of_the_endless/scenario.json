@@ -8,7 +8,7 @@
   "encKey": "hizardry-secret-key",
   "enteringMazeMessage": "\n\n  *** 忘却の星鐘 ― Echoes of the Endless *** \n\n\n",
   "formulas": {
-    "changeAlignmentProb": "5",
+    "changeAlignmentProb": "15",
     "fleeSucceedProb": "max(10,55-floor*3+max(0,20-partySize*5)+demoralized*20)",
     "invokeTrapDisarmProb": "100*(20-agi)/20",
     "invokeTrapInspectProb": "100*(19-agi)/20"
@@ -318,6 +318,27 @@
     "itemCompendium": true,
     "minimapModes": ["Disable", "Normal", "AlwaysN"]
   },
+  "shopItems": {
+    "1": 10,
+    "10": 10,
+    "11": 10,
+    "12": 5,
+    "13": 5,
+    "14": 5,
+    "15": 3,
+    "18": 1,
+    "2": 5,
+    "20": 1,
+    "3": 5,
+    "50": 10,
+    "51": 5,
+    "52": 3,
+    "54": 1,
+    "70": 5,
+    "71": 2,
+    "80": 5,
+    "90": 5
+  },
   "townNames": {
     "castle": {
       "en": "Castle",
@@ -347,27 +368,6 @@
       "en": "Training Grounds",
       "jp": "訓練場"
     }
-  },
-  "shopItems": {
-    "1": 10,
-    "10": 10,
-    "11": 10,
-    "12": 5,
-    "13": 5,
-    "14": 5,
-    "15": 3,
-    "18": 1,
-    "2": 5,
-    "20": 1,
-    "3": 5,
-    "50": 10,
-    "51": 5,
-    "52": 3,
-    "54": 1,
-    "70": 5,
-    "71": 2,
-    "80": 5,
-    "90": 5
   },
   "version": [0, 1, 0, 0]
 }
