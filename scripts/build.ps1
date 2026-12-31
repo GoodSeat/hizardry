@@ -94,7 +94,7 @@ try {
         $stackArgs += "hizardry-mcp:exe:hizardry-mcp"
       }
       "editor" {
-        $stackArgs += "hizardry-editor:exe:hizardry-editor"
+        $stackArgs += "hizardry-editor:lib"
       }
       "web" {
         $stackArgs += "hizardry-web:exe:hizardry-web"
@@ -102,7 +102,6 @@ try {
       "all" {
         $stackArgs += "hizardry:exe:hizardry-exe"
         $stackArgs += "hizardry-mcp:exe:hizardry-mcp"
-        $stackArgs += "hizardry-editor:exe:hizardry-editor"
         $stackArgs += "hizardry-web:exe:hizardry-web"
       }
     }

@@ -96,19 +96,23 @@ stack exec -- hizardry-exe -- --scenario scenarios/mini_crypt
 stack exec -- hizardry-exe -- --scenario my_scenario.hizpack
 ```
 
-### 2D / 3D GUI 版の起動（ローカル Web サーバー）
+### 2D / 3D GUI 版・シナリオエディタの起動（ネイティブ Haskell Web サーバー / Windows デスクトップ版）
 
-Node.js 標準ライブラリのみで動作します（`npm install` 不要）。WebGL 3D 描画（滑らかな移動・回転補間＋階層別フォグ）・クラシック 2D パース・CUI 端末ビューを画面右上の `UI` セレクタからリアルタイムに切り替えられます。
+Node.js 不要で単一の Haskell バイナリ（`hizardry-web`）がゲーム GUI とシナリオエディタの両方を配信します。WebGL 3D 描画（滑らかな移動・回転補間＋階層別フォグ）・クラシック 2D パース・CUI 端末ビューを画面右上の `UI` セレクタからリアルタイムに切り替えられます。
 
 ```powershell
-node web/server.js
-# ブラウザで http://127.0.0.1:8780/ を開く
+stack exec -- hizardry-web --port 8780
+# ゲーム画面       : http://127.0.0.1:8780/
+# シナリオエディタ : http://127.0.0.1:8780/editor/
 ```
 
+Windows デスクトップ版（ポータブル ZIP）を生成すると、`dist\Hizardry\Hizardry.exe` をダブルクリックするだけで専用ウィンドウが開きます（Linux / macOS では `hizardry-web` をビルドして任意の Web ブラウザから同じ URL を開いて利用できます）。
+
 オプション：
-- `--port 8780`: 待ち受けポート指定
+- `--port 8780`: 待ち受けポート指定（`0` で空きポート自動割当）
 - `--scenario scenarios/mini_crypt`: 起動時の既定シナリオ指定
 - `--key <secret>`: 独自キーでパック化された `.hizpack` を開く場合
+- `--cui` / `--mcp`: 同一バイナリから CUI 版または MCP サーバーを起動
 
 ### シナリオ制作・配布用 CLI コマンド
 
@@ -612,7 +616,7 @@ stack exec hizardry-exe -- --validate scenarios/my_dungeon
 - **迷宮テクスチャ**: `scenarios/my_dungeon/textures/<テーマ名>/(wall|floor|ceiling|door|secret_door|stairs_up|stairs_down).png`
 - **BGM / SE**: `scenarios/my_dungeon/audio/<曲ID>.ogg`（階層別・ボス別変更は `audio.json` に追記）
 
-`node web/server.js` を起動して `http://127.0.0.1:8780/` の「シナリオ切替」から `my_dungeon` を選び、3D GUI / 2D GUI / CUI のすべてで動作を確認できます。
+`stack exec -- hizardry-web --port 8780` を起動して `http://127.0.0.1:8780/` の「シナリオ切替」から `my_dungeon` を選び、3D GUI / 2D GUI / CUI のすべてで動作を確認できます。
 
 ### Step 6: ネタバレ防止の `.hizpack` にパック化して配布する
 
