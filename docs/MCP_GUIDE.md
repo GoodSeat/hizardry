@@ -49,7 +49,7 @@ Live Viewer も統合コア（`hizardry-core.exe` / `hizardry-web`）に内蔵�
 - **CLI / ブラウザ版（Linux / macOS / 開発環境）**:
   ```powershell
   # 単体起動（既定ポート 8765）
-  stack exec -- hizardry-web -- --live --port 8765
+  stack exec -- hizardry-web --live --port 8765
   # またはポータブル版のコアから直接起動:
   .\bin\hizardry-core.exe --live --port 8765
   # ブラウザで http://127.0.0.1:8765/ を開く

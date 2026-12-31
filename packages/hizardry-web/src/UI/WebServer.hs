@@ -297,7 +297,13 @@ bindLoopbackSocket host port = do
   let addr = head addrs
   sock <- NS.openSocket addr
   NS.setSocketOption sock NS.ReuseAddr 1
-  NS.bind sock (NS.addrAddress addr)
+  NS.bind sock (NS.addrAddress addr) `catch` (\(ex :: SomeException) -> do
+    NS.close sock
+    error $ "ポート " ++ host ++ ":" ++ show port
+      ++ " のバインドに失敗しました（別プロセスが使用中、または Windows 予約ポートの可能性があります）。\n"
+      ++ "既存プロセスを終了するか、`--port <別ポート>`（自動割当なら `--port 0`）を指定してください。\n"
+      ++ "詳細: " ++ show ex
+    )
   NS.listen sock 128
   boundPort <- fromIntegral <$> NS.socketPort sock
   return (sock, boundPort)

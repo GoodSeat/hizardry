@@ -18,7 +18,8 @@ import UI.WebServer (WebServerConfig(..), defaultWebServerConfig, runWebServer)
 
 main :: IO ()
 main = do
-  args <- getArgs
+  rawArgs <- getArgs
+  let args = dropWhile (== "--") rawArgs
   case args of
     ("--help" : _) -> printHelp >> exitSuccess
     ("-h"     : _) -> printHelp >> exitSuccess

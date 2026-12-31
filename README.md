@@ -95,12 +95,12 @@ stack exec -- hizardry-web --port 8780
 #   MCP Live Viewer  : http://127.0.0.1:8780/live/
 
 # MCP Live Viewer 単体起動（既定ポート 8765）
-stack exec -- hizardry-web -- --live --port 8765
+stack exec -- hizardry-web --live --port 8765
 
 # CUI 版の直接起動
 stack exec -- hizardry-exe
 # または統合コア経由:
-stack exec -- hizardry-web -- --cui --scenario scenarios/mini_crypt
+stack exec -- hizardry-web --cui --scenario scenarios/mini_crypt
 ```
 
 ### 4. ポータブル Windows 配布 ZIP の作成
