@@ -1641,6 +1641,7 @@ data PicCatalogAcc = PicCatalogAcc
   { pcaScenarioImg :: !(Maybe String)
   , pcaRtpImg      :: !(Maybe String)
   , pcaHasAA       :: !Bool
+  , pcaHasRtpAA    :: !Bool
   }
 
 listScenarioAssets :: FilePath -> IO (Either EditorError Aeson.Value)
@@ -1652,13 +1653,15 @@ listScenarioAssets rawDir = do
       -- 1. Pictures (scenario pictures/ + RTP res/pictures/)
       scPicFiles  <- safeListDir (scDir ++ "/pictures")
       rtpPicFiles <- safeListDir "res/pictures"
-      let emptyAcc = PicCatalogAcc Nothing Nothing False
+      let emptyAcc = PicCatalogAcc Nothing Nothing False False
           addRtp m fn =
             let (stem, ext) = dropFileExt fn
                 lowExt = map toLower ext
             in if lowExt `elem` assetImgExts
                  then Map.alter (\cur -> Just (fromMaybe emptyAcc cur) { pcaRtpImg = Just ("/res/pictures/" ++ fn) }) stem m
-                 else m
+                 else if lowExt == ".txt"
+                   then Map.alter (\cur -> Just (fromMaybe emptyAcc cur) { pcaHasRtpAA = True }) stem m
+                   else m
           addSc m fn =
             let (stem, ext) = dropFileExt fn
                 lowExt = map toLower ext
@@ -1684,6 +1687,7 @@ listScenarioAssets rawDir = do
                    , "scenarioImage" .= pcaScenarioImg acc
                    , "rtpImage"      .= pcaRtpImg acc
                    , "hasScenarioAA" .= pcaHasAA acc
+                   , "hasRtpAA"      .= pcaHasRtpAA acc
                    , "effectiveUrl"  .= effUrl
                    ])
             | (stem, acc) <- Map.toList picMap
@@ -1753,7 +1757,7 @@ isSafeBaseFileName s =
 
 uploadScenarioAsset
   :: FilePath
-  -> String        -- ^ kind: "picture" | "texture" | "audio"
+  -> String        -- ^ kind: "picture" | "rtp_picture" | "texture" | "audio"
   -> String        -- ^ fileName (e.g. "1332.png", "wall.png", "boss.ogg")
   -> String        -- ^ dataBase64 (raw base64 or data:...;base64,...)
   -> Maybe String  -- ^ optional theme subdir for kind == "texture"
@@ -1770,23 +1774,27 @@ uploadScenarioAsset rawDir kind rawFileName rawB64 mTheme = do
               eTarget = case map toLower kind of
                 "picture" ->
                   if ext `elem` (assetImgExts ++ [".txt"])
-                    then Right ("pictures", "pictures/" ++ rawFileName)
+                    then Right (scDir ++ "/pictures", "pictures/" ++ rawFileName, "/" ++ scDir ++ "/pictures/" ++ rawFileName)
+                    else Left (ErrInvalidInput ("Unsupported picture extension: " ++ ext))
+                "rtp_picture" ->
+                  if ext `elem` (assetImgExts ++ [".txt"])
+                    then Right ("res/pictures", "res/pictures/" ++ rawFileName, "/res/pictures/" ++ rawFileName)
                     else Left (ErrInvalidInput ("Unsupported picture extension: " ++ ext))
                 "texture" ->
                   let th = fromMaybe "default" mTheme
                   in if not (isValidSlug th)
                        then Left (ErrInvalidInput ("Invalid texture theme name: " ++ th))
                        else if ext `elem` assetImgExts
-                         then Right ("textures/" ++ th, "textures/" ++ th ++ "/" ++ rawFileName)
+                         then Right (scDir ++ "/textures/" ++ th, "textures/" ++ th ++ "/" ++ rawFileName, "/" ++ scDir ++ "/textures/" ++ th ++ "/" ++ rawFileName)
                          else Left (ErrInvalidInput ("Unsupported texture extension: " ++ ext))
                 "audio" ->
                   if ext `elem` assetAudioExts
-                    then Right ("audio", "audio/" ++ rawFileName)
+                    then Right (scDir ++ "/audio", "audio/" ++ rawFileName, "/" ++ scDir ++ "/audio/" ++ rawFileName)
                     else Left (ErrInvalidInput ("Unsupported audio extension: " ++ ext))
                 other -> Left (ErrInvalidInput ("Unsupported asset kind: " ++ other))
           case eTarget of
             Left err -> return (Left err)
-            Right (subDir, relPath) ->
+            Right (targetDir, relPath, pubUrl) ->
               let cleanB64 = case dropWhile (/= ',') rawB64 of
                     ',':rest | "data:" `isPrefixOf` rawB64 -> filter (\c -> c /= '\n' && c /= '\r' && c /= ' ') rest
                     _ -> filter (\c -> c /= '\n' && c /= '\r' && c /= ' ') rawB64
@@ -1796,8 +1804,8 @@ uploadScenarioAsset rawDir kind rawFileName rawB64 mTheme = do
                   if BS.length bytes > 8 * 1024 * 1024
                     then return $ Left (ErrInvalidInput "Asset file exceeds 8MB limit.")
                     else do
-                      createDirectoryIfMissing True (scDir ++ "/" ++ subDir)
-                      let full = scDir ++ "/" ++ relPath
+                      createDirectoryIfMissing True targetDir
+                      let full = targetDir ++ "/" ++ rawFileName
                       wRes <- atomicWriteBytes full bytes
                       case wRes of
                         Left err -> return (Left err)
@@ -1805,7 +1813,7 @@ uploadScenarioAsset rawDir kind rawFileName rawB64 mTheme = do
                           [ "ok"        .= True
                           , "kind"      .= map toLower kind
                           , "relPath"   .= relPath
-                          , "url"       .= ("/" ++ scDir ++ "/" ++ relPath)
+                          , "url"       .= pubUrl
                           , "sizeBytes" .= BS.length bytes
                           ]
 
@@ -2219,7 +2227,7 @@ getPictureAaPreview rawDir pid = do
             Left e -> return (Left (ErrIO (show e)))
             Right bs ->
               let txt = case TE.decodeUtf8' bs of
-                    Right t -> T.unpack t
+                    Right t -> craphicToText (75, 40) (BuiltinPictures.parsePictureAaText t)
                     Left _  -> ""
               in return $ Right $ Aeson.object
                    [ "id"     .= pid
@@ -2227,8 +2235,8 @@ getPictureAaPreview rawDir pid = do
                    , "ascii"  .= txt
                    ]
         else do
-          let crap  = BuiltinPictures.pic (Single (PictureID pid))
-              txt   = craphicToText (75, 40) crap
+          mCrap <- BuiltinPictures.loadBuiltinPictureById BuiltinPictures.defaultBuiltinPictureDir pid
+          let txt   = maybe "" (craphicToText (75, 40)) mCrap
               blank = all (\c -> c == ' ' || c == '\n' || c == '\r') txt
           return $ Right $ Aeson.object
             [ "id"     .= pid

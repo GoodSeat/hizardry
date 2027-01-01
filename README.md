@@ -83,7 +83,7 @@ chcp 65001 | stack build --fast --ghc-options="-j" hizardry-web
 chcp 65001 | stack test
 ```
 
-> **補足**: `src/BuiltinPictures/Enemies.hs` などの大規模 AA ファイルには `{-# OPTIONS_GHC -O0 #-}` を付与しており、`-Release`（`-O1`）ビルド時でも不要な最適化時間を抑えています。
+> **補足**: 従来の `src/BuiltinPictures/` にハードコードされていた AA 群は外部リソース（`res/pictures/<id>.txt`）へ完全分離したため、リリース最適化ビルドでも軽量・高速にコンパイルできます。`UI.CuiRender.DungeonView` などの大きな静的テーブルには `{-# OPTIONS_GHC -O0 #-}` を付与しています。
 
 ### 3. 開発時の起動
 

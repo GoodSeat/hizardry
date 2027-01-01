@@ -3,6 +3,7 @@ import { editorClient } from "../api/editorClient";
 import type { MazeHeaderInfo, ScenarioAssetsCatalog } from "../types";
 import type { DbReferenceBundle } from "./DatabaseEditorPane";
 import { AssetsManifestEditor, AudioManifestEditor } from "./ManifestEditors";
+import { BulkPictureImporterModal } from "./BulkPictureImporterModal";
 import { clearPictureAaCache, PictureAaViewer, PictureInspectModal } from "./PictureAaViewer";
 
 interface AssetManagerPaneProps {
@@ -47,6 +48,7 @@ export const AssetManagerPane: React.FC<AssetManagerPaneProps> = ({
   const [picPage, setPicPage] = useState(1);
   const [picDisplayMode, setPicDisplayMode] = useState<"image" | "aa">("image");
   const [inspectPic, setInspectPic] = useState<{ id: number; url?: string | null; title?: string } | null>(null);
+  const [showBulkImporter, setShowBulkImporter] = useState(false);
   const [picSlotId, setPicSlotId] = useState("1900");
   const [themeName, setThemeName] = useState("default");
   const [newTheme, setNewTheme] = useState("");
@@ -276,6 +278,15 @@ export const AssetManagerPane: React.FC<AssetManagerPaneProps> = ({
             >
               ファイルを選択して配置
             </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              title="フォルダまたは複数画像から透過PNGとCUI用AA(.txt)を一括生成"
+              onClick={() => setShowBulkImporter(true)}
+            >
+              📦 一括インポート (PNG+AA自動生成)
+            </button>
           </div>
 
           {(() => {
@@ -342,6 +353,7 @@ export const AssetManagerPane: React.FC<AssetManagerPaneProps> = ({
                         {p.scenarioImage && <span className="mini-tag tag-custom">独自</span>}
                         {!p.scenarioImage && p.rtpImage && <span className="mini-tag">RTP</span>}
                         {p.hasScenarioAA && <span className="mini-tag tag-aa">独自AA</span>}
+                        {!p.hasScenarioAA && p.hasRtpAA && <span className="mini-tag">AA</span>}
                       </div>
                     </div>
                   ))}
@@ -358,6 +370,19 @@ export const AssetManagerPane: React.FC<AssetManagerPaneProps> = ({
               imageUrl={inspectPic.url}
               title={inspectPic.title}
               onClose={() => setInspectPic(null)}
+            />
+          )}
+
+          {showBulkImporter && (
+            <BulkPictureImporterModal
+              scenarioPath={scenarioPath}
+              assets={assets}
+              onClose={() => setShowBulkImporter(false)}
+              onCompleted={async () => {
+                clearPictureAaCache(scenarioPath);
+                await onRefresh();
+              }}
+              onNotify={onNotify}
             />
           )}
         </div>

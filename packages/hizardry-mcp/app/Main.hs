@@ -32,6 +32,7 @@ main :: IO ()
 main = do
   args <- getArgs
   liveDir <- resolveLiveDir args
+  fallbackPic <- BuiltinPictures.loadBuiltinPicFn BuiltinPictures.defaultBuiltinPictureDir
   let scPath  = maybe defaultScenarioPath id (parseArg "--scenario" args)
       packKey = maybe defaultPackKey id (parseArg "--key" args)
   runMcpServer McpConfig
@@ -42,7 +43,7 @@ main = do
           Right ls -> return (loadedScenario ls, loadedInitWorld ls)
     , cfgDefaultScenario = Just scPath
     , cfgDefaultPackKey  = packKey
-    , cfgFallbackPic     = BuiltinPictures.pic
+    , cfgFallbackPic     = fallbackPic
     , cfgServerName      = "hizardry-mcp"
     , cfgServerVer       = showVersion version
     , cfgLiveDir         = liveDir

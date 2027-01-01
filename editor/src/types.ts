@@ -280,6 +280,7 @@ export interface PictureAssetEntry {
   scenarioImage: string | null;
   rtpImage: string | null;
   hasScenarioAA: boolean;
+  hasRtpAA?: boolean;
   effectiveUrl: string | null;
 }
 

@@ -194,13 +194,14 @@ makeBridgeConfig env rawSc mKey =
           Right ls -> do
             let store = loadedPackStore ls
             atomically $ writeTVar (seActivePack env) (Just store)
+            builtinAAs <- BuiltinPictures.loadBuiltinPictureMap BuiltinPictures.defaultBuiltinPictureDir
             return BridgeScenarioData
               { bsdScenario      = loadedScenario ls
               , bsdInitWorld     = loadedInitWorld ls
               , bsdAssetManifest = loadedAssetManifest ls
               , bsdAudioManifest = loadedAudioManifest ls
               , bsdPackStore     = Just store
-              , bsdPictureAAs    = loadedPictureAAs ls
+              , bsdPictureAAs    = Map.union (loadedPictureAAs ls) builtinAAs
               }
     , bcPicOf        = BuiltinPictures.pic
     , bcScenarioPath = Just scPath

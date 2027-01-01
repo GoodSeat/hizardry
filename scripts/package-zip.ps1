@@ -146,9 +146,9 @@ try {
   if ($IncludeAllPictures) {
     Copy-Item (Join-Path $repoRoot "res\pictures\*") $picDst -Force
   } else {
-    # Ship only redistributable engine built-in pictures (1, 2, 101..108)
+    # Ship only redistributable engine built-in pictures & AA (0, 1, 2, 51, 101..108)
     Get-ChildItem (Join-Path $repoRoot "res\pictures") -File | Where-Object {
-      $_.Name -match "^(1|2|10[1-8])\.(png|jpg|jpeg|webp)$"
+      $_.Name -match "^(0|1|2|51|10[1-8])\.(png|jpg|jpeg|webp|txt)$"
     } | ForEach-Object { Copy-Item $_.FullName $picDst -Force }
   }
 

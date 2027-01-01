@@ -27,7 +27,8 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Text.Read (readMaybe)
 
-import Control.CUI (Craphic, clip, diff, fromTextsA, translate, xor)
+import Control.CUI (Craphic, clip, diff, translate, xor)
+import qualified BuiltinPictures
 
 import Data.Formula (Formula, formulaConst, formulaVars, parse', parseStrict)
 import Data.Primitive
@@ -112,10 +113,7 @@ loadConventionPictureAAs store = do
               Left  _  -> Nothing
               Right bs -> case TE.decodeUtf8' bs of
                 Left  _  -> Nothing
-                Right tx ->
-                  let ls = map (filter (/= '\r')) (lines (T.unpack tx))
-                      ls' = (if length ls < 40 then replicate (40 - length ls) "" else []) ++ ls
-                  in Just (PictureID pid, fromTextsA ' ' 'w' ls')
+                Right tx -> Just (PictureID pid, BuiltinPictures.parsePictureAaText tx)
       else return Nothing
   return $ Map.fromList [ kv | Just kv <- entries ]
 

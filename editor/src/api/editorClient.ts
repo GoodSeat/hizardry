@@ -193,7 +193,7 @@ export interface EditorBackend {
   listAssets(scenarioPath: string): Promise<ScenarioAssetsCatalog>;
   uploadAsset(params: {
     scenarioPath: string;
-    kind: "picture" | "texture" | "audio";
+    kind: "picture" | "rtp_picture" | "texture" | "audio";
     fileName: string;
     dataBase64: string;
     theme?: string;
@@ -422,7 +422,7 @@ class WebEditorClient implements EditorBackend {
 
   uploadAsset(params: {
     scenarioPath: string;
-    kind: "picture" | "texture" | "audio";
+    kind: "picture" | "rtp_picture" | "texture" | "audio";
     fileName: string;
     dataBase64: string;
     theme?: string;

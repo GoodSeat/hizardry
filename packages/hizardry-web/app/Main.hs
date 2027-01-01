@@ -84,6 +84,7 @@ runLiveCli args = do
 runMcpCli :: [String] -> IO ()
 runMcpCli args = do
   liveDir <- resolveLiveDir args
+  fallbackPic <- BuiltinPictures.loadBuiltinPicFn BuiltinPictures.defaultBuiltinPictureDir
   let scPath  = fromMaybe defaultScenarioPath (parseFlag "--scenario" args)
       packKey = fromMaybe defaultPackKey (parseFlag "--key" args)
   runMcpServer McpConfig
@@ -94,7 +95,7 @@ runMcpCli args = do
           Right ls -> return (loadedScenario ls, loadedInitWorld ls)
     , cfgDefaultScenario = Just scPath
     , cfgDefaultPackKey  = packKey
-    , cfgFallbackPic     = BuiltinPictures.pic
+    , cfgFallbackPic     = fallbackPic
     , cfgServerName      = "hizardry-mcp"
     , cfgServerVer       = showVersion version
     , cfgLiveDir         = liveDir

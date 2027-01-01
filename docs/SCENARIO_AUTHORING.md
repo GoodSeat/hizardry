@@ -17,7 +17,7 @@
 - **データベースエディタ**: 敵モンスター・アイテム/装備・呪文・職業・種族をフォーム編集（左一覧の検索＋カテゴリ別フィルター付き、数式エディタでは最小/最大/平均と 🎲 試し振り・変数リファレンス付き、敵や素材の画像＋CUI AA プレビュー対応）。
 - **イベント・NPC エディタ**: 全 `GameEvent` ノードと再帰条件（`And` / `Or` 等）および `AiTalk` プロファイルの GUI 編集・座標配置フック管理。
 - **シナリオ基本設定 (`scenario.json`)**: 施設名称（`townNames`）、**城・各施設・宝箱の絵 ID（`pictures`）**、全 16 種の計算式、宿屋プラン（`innPlans`）、初期パーティ・初期キャラクター・初期商店在庫を GUI で完結編集。
-- **素材管理 & Manifest 編集**: 画像/AA 一覧（ページネーション付き）、画像アップロード、`assets.json` / `audio.json` の GUI 編集。
+- **素材管理 & Manifest 編集**: 画像/AA 一覧（ページネーション付き）、画像アップロード、**画像一括インポート（黒背景透過 PNG ＋ 75×40 CUI 用 AA 自動生成）**、`assets.json` / `audio.json` の GUI 編集。
 - **内蔵 AI アシスタント & Live 同期**: `ai_config.json` を使ってエディタ上から AI に修正依頼でき、外部 MCP からの編集も自動リロードされます（全編集に履歴・ロールバック付き）。
 - **`.hizpack` 出力**: 上部バーの **`.hizpack 出力`** ボタンでそのまま配布用パックを書き出せます。
 
@@ -66,9 +66,10 @@ scenarios/<シナリオ名>/
 
 ### 自動解決の優先順位
 - **GUI（2D / 3D）**: `scenarios/<name>/pictures/<id>.(png|webp|jpg|jpeg)` → `res/pictures/<id>.(png|webp|jpg|jpeg)` → CUI AA へフォールバック
-- **CUI**: `scenarios/<name>/pictures/<id>.txt` → エンジン組み込み AA（`src/BuiltinPictures/`）
+- **CUI**: `scenarios/<name>/pictures/<id>.txt` → `res/pictures/<id>.txt`（外部リソースファイル、ソースコードへのハードコードなし）
 
 > 街背景や宝箱の ID 自体をシナリオ独自 ID（例: `3101`）へ差し替えたい場合は、`scenario.json` の `"pictures"` セクション（またはエディタのシナリオ基本設定）で指定できます。
+> また、画像ファイルだけを用意して **素材管理 →「📦 一括インポート (PNG+AA自動生成)」** を使えば、透過 PNG と CUI 用 `.txt` AA をリアルタイムプレビュー付きで同時生成できます。
 
 ---
 

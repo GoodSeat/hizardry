@@ -148,14 +148,16 @@ runBridgeMode args = do
         res <- loadScenarioFromPath inCastle packKey scPath
         case res of
           Left err -> error ("Failed to load scenario '" ++ scPath ++ "': " ++ err)
-          Right ls -> return BridgeScenarioData
-            { bsdScenario      = loadedScenario ls
-            , bsdInitWorld     = loadedInitWorld ls
-            , bsdAssetManifest = loadedAssetManifest ls
-            , bsdAudioManifest = loadedAudioManifest ls
-            , bsdPackStore     = Just (loadedPackStore ls)
-            , bsdPictureAAs    = loadedPictureAAs ls
-            }
+          Right ls -> do
+            builtinAAs <- BuiltinPictures.loadBuiltinPictureMap BuiltinPictures.defaultBuiltinPictureDir
+            return BridgeScenarioData
+              { bsdScenario      = loadedScenario ls
+              , bsdInitWorld     = loadedInitWorld ls
+              , bsdAssetManifest = loadedAssetManifest ls
+              , bsdAudioManifest = loadedAudioManifest ls
+              , bsdPackStore     = Just (loadedPackStore ls)
+              , bsdPictureAAs    = Map.union (loadedPictureAAs ls) builtinAAs
+              }
     , bcPicOf        = BuiltinPictures.pic
     , bcScenarioPath = Just scPath
     , bcSaveDir      = backupDirectory
@@ -182,17 +184,19 @@ runApp args =
   where
     loadScenarioBundle packKey scPath = do
       res <- loadScenarioFromPath inCastle packKey scPath
-      return $ case res of
-        Left err -> Left err
-        Right ls -> Right
-          ( loadedScenario ls
-          , loadedInitWorld ls
-          , resolveScenarioPic (loadedPictureAAs ls) BuiltinPictures.pic
-          , resolveAudioSe  (loadedAudioManifest ls) defaultAudioManifest
-          , resolveAudioBgm (loadedAudioManifest ls) defaultAudioManifest
-          , loadedAudioManifest ls
-          , loadedPackStore ls
-          )
+      case res of
+        Left err -> return (Left err)
+        Right ls -> do
+          builtinPicFn <- BuiltinPictures.loadBuiltinPicFn BuiltinPictures.defaultBuiltinPictureDir
+          return $ Right
+            ( loadedScenario ls
+            , loadedInitWorld ls
+            , resolveScenarioPic (loadedPictureAAs ls) builtinPicFn
+            , resolveAudioSe  (loadedAudioManifest ls) defaultAudioManifest
+            , resolveAudioBgm (loadedAudioManifest ls) defaultAudioManifest
+            , loadedAudioManifest ls
+            , loadedPackStore ls
+            )
 
     titleLoop packKey currentVersion scPath = do
       eBundle <- loadScenarioBundle packKey scPath
