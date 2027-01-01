@@ -43,13 +43,14 @@ export const AssetManagerPane: React.FC<AssetManagerPaneProps> = ({
   onNotify
 }) => {
   const [tab, setTab] = useState<"pictures" | "textures" | "audio" | "assets_json" | "audio_json">("pictures");
-  const [picFilter, setPicFilter] = useState<"all" | "scenario" | "enemy" | "undetermined" | "general">("all");
+  const [picScopeFilter, setPicScopeFilter] = useState<"all" | "scenario" | "rtp">("all");
+  const [picMinId, setPicMinId] = useState("");
+  const [picMaxId, setPicMaxId] = useState("");
   const [picQuery, setPicQuery] = useState("");
   const [picPage, setPicPage] = useState(1);
   const [picDisplayMode, setPicDisplayMode] = useState<"image" | "aa">("image");
   const [inspectPic, setInspectPic] = useState<{ id: number; url?: string | null; title?: string } | null>(null);
   const [showBulkImporter, setShowBulkImporter] = useState(false);
-  const [picSlotId, setPicSlotId] = useState("1900");
   const [themeName, setThemeName] = useState("default");
   const [newTheme, setNewTheme] = useState("");
   const [busy, setBusy] = useState(false);
@@ -58,21 +59,28 @@ export const AssetManagerPane: React.FC<AssetManagerPaneProps> = ({
 
   useEffect(() => {
     setPicPage(1);
-  }, [picFilter, picQuery, scenarioPath]);
+  }, [picScopeFilter, picMinId, picMaxId, picQuery, scenarioPath]);
 
-  const picFileRef = useRef<HTMLInputElement | null>(null);
   const audioFileRef = useRef<HTMLInputElement | null>(null);
 
   const filteredPics = useMemo(() => {
     const list = assets?.pictures || [];
     const q = picQuery.trim().toLowerCase();
+    const minVal = picMinId.trim() !== "" ? Number(picMinId.trim()) : null;
+    const maxVal = picMaxId.trim() !== "" ? Number(picMaxId.trim()) : null;
     return list.filter((p) => {
-      if (picFilter === "scenario" && !p.scenarioImage && !p.hasScenarioAA) return false;
-      if (picFilter !== "all" && picFilter !== "scenario" && p.category !== picFilter) return false;
+      if (picScopeFilter === "scenario" && !p.scenarioImage && !p.hasScenarioAA) return false;
+      if (picScopeFilter === "rtp" && !p.rtpImage && !p.hasRtpAA) return false;
+      if (minVal !== null && Number.isFinite(minVal)) {
+        if (p.numericId === null || p.numericId < minVal) return false;
+      }
+      if (maxVal !== null && Number.isFinite(maxVal)) {
+        if (p.numericId === null || p.numericId > maxVal) return false;
+      }
       if (q && !p.slot.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [assets, picFilter, picQuery]);
+  }, [assets, picScopeFilter, picMinId, picMaxId, picQuery]);
 
   const themeNames = useMemo(() => {
     const keys = Object.keys(assets?.textures || {});
@@ -81,25 +89,74 @@ export const AssetManagerPane: React.FC<AssetManagerPaneProps> = ({
     return keys;
   }, [assets, themeName]);
 
-  const uploadPicture = async (file: File) => {
-    const slot = picSlotId.trim();
-    if (!slot) {
-      onNotify("warn", "PictureID / スロット名を入力してください");
+  const deletePictureAsset = async (
+    slot: string,
+    hasScenario: boolean,
+    hasRtp: boolean
+  ) => {
+    const kind = hasScenario ? "picture" : "rtp_picture";
+    const scopeLabel = hasScenario ? `シナリオ独自 (${scenarioPath}/pictures/)` : "共通 RTP (res/pictures/)";
+    if (!hasScenario && !hasRtp) return;
+    if (!window.confirm(`PictureID #${slot} の ${scopeLabel} の画像および AA (.txt) を削除しますか？`)) {
       return;
     }
-    const ext = file.name.includes(".") ? file.name.slice(file.name.lastIndexOf(".")).toLowerCase() : ".png";
     setBusy(true);
     try {
-      const dataBase64 = await fileToBase64(file);
-      const r = await editorClient.uploadAsset({
+      const r = await editorClient.deleteAsset({
         scenarioPath,
-        kind: "picture",
-        fileName: `${slot}${ext}`,
-        dataBase64
+        kind,
+        fileName: slot,
+        target: "both"
       });
       clearPictureAaCache(scenarioPath);
       await onRefresh();
-      onNotify("info", `画像を登録しました: ${r.relPath}`);
+      onNotify("info", `素材を削除しました (#${slot}: ${r.deletedCount} ファイル)`);
+    } catch (err) {
+      onNotify("error", err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteTextureSlot = async (slot: string, isScenario: boolean) => {
+    const scopeLabel = isScenario
+      ? `シナリオ独自 (${scenarioPath}/textures/${themeName}/)`
+      : `共通 RTP (res/textures/${themeName}/)`;
+    if (!window.confirm(`テクスチャ "${slot}" (${scopeLabel}) を削除しますか？`)) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await editorClient.deleteAsset({
+        scenarioPath,
+        kind: isScenario ? "texture" : "rtp_texture",
+        theme: themeName,
+        fileName: slot
+      });
+      await onRefresh();
+      onNotify("info", `テクスチャを削除しました: ${themeName}/${slot}`);
+    } catch (err) {
+      onNotify("error", err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteAudioFile = async (a: { file: string; name: string; scope: string; kind: string }) => {
+    const kind =
+      a.scope === "scenario" ? "audio" : a.kind === "bgm" ? "rtp_bgm" : "rtp_se";
+    if (!window.confirm(`音声ファイル "${a.file}" を削除しますか？`)) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await editorClient.deleteAsset({
+        scenarioPath,
+        kind,
+        fileName: a.name
+      });
+      await onRefresh();
+      onNotify("info", `音声ファイルを削除しました: ${a.file}`);
     } catch (err) {
       onNotify("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -193,20 +250,48 @@ export const AssetManagerPane: React.FC<AssetManagerPaneProps> = ({
                 [
                   ["all", "すべて"],
                   ["scenario", "シナリオ独自"],
-                  ["enemy", "敵 (1000~)"],
-                  ["undetermined", "不確定 (2000~)"],
-                  ["general", "汎用 (~999)"]
+                  ["rtp", "共通 RTP"]
                 ] as const
               ).map(([k, label]) => (
                 <button
                   key={k}
                   type="button"
-                  className={`seg-btn ${picFilter === k ? "active" : ""}`}
-                  onClick={() => setPicFilter(k)}
+                  className={`seg-btn ${picScopeFilter === k ? "active" : ""}`}
+                  onClick={() => setPicScopeFilter(k)}
                 >
                   {label}
                 </button>
               ))}
+            </div>
+            <div className="id-range-filter">
+              <input
+                type="number"
+                className="text-input id-range-input"
+                placeholder="最小ID"
+                value={picMinId}
+                onChange={(e) => setPicMinId(e.target.value)}
+              />
+              <span className="muted-note">〜</span>
+              <input
+                type="number"
+                className="text-input id-range-input"
+                placeholder="最大ID"
+                value={picMaxId}
+                onChange={(e) => setPicMaxId(e.target.value)}
+              />
+              {(picMinId !== "" || picMaxId !== "" || picQuery !== "") && (
+                <button
+                  type="button"
+                  className="mini-btn"
+                  onClick={() => {
+                    setPicMinId("");
+                    setPicMaxId("");
+                    setPicQuery("");
+                  }}
+                >
+                  クリア
+                </button>
+              )}
             </div>
             <input
               type="text"
@@ -234,59 +319,18 @@ export const AssetManagerPane: React.FC<AssetManagerPaneProps> = ({
           </div>
 
           <div className="picker-upload-bar">
-            <span>シナリオ独自画像 / AA を登録 (`pictures/&lt;ID&gt;.png` / `.txt`):</span>
-            <input
-              type="text"
-              className="text-input"
-              style={{ width: 110 }}
-              value={picSlotId}
-              onChange={(e) => setPicSlotId(e.target.value)}
-              placeholder="例: 1332"
-            />
-            <button
-              type="button"
-              className="mini-btn"
-              title="入力したIDの画像とCUI AA（組み込み含む）を確認"
-              onClick={() => {
-                const n = Number(picSlotId.trim());
-                if (!Number.isInteger(n)) {
-                  onNotify("warn", "AA確認には数値の PictureID を入力してください");
-                  return;
-                }
-                const hit = (assets?.pictures || []).find((p) => p.numericId === n);
-                setInspectPic({ id: n, url: hit?.effectiveUrl ?? null, title: `PictureID #${n}` });
-              }}
-            >
-              🔍 IDのAA確認
-            </button>
-            <input
-              ref={picFileRef}
-              type="file"
-              accept=".png,.webp,.jpg,.jpeg,.svg,.txt"
-              style={{ display: "none" }}
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void uploadPicture(f);
-                e.target.value = "";
-              }}
-            />
             <button
               type="button"
               className="btn btn-primary"
-              disabled={busy}
-              onClick={() => picFileRef.current?.click()}
-            >
-              ファイルを選択して配置
-            </button>
-            <button
-              type="button"
-              className="btn"
               disabled={busy}
               title="フォルダまたは複数画像から透過PNGとCUI用AA(.txt)を一括生成"
               onClick={() => setShowBulkImporter(true)}
             >
               📦 一括インポート (PNG+AA自動生成)
             </button>
+            <span className="muted-note">
+              各タイルをクリックすると画像と AA を並べて確認できます。右下の 🗑 から削除できます。
+            </span>
           </div>
 
           {(() => {
@@ -354,6 +398,26 @@ export const AssetManagerPane: React.FC<AssetManagerPaneProps> = ({
                         {!p.scenarioImage && p.rtpImage && <span className="mini-tag">RTP</span>}
                         {p.hasScenarioAA && <span className="mini-tag tag-aa">独自AA</span>}
                         {!p.hasScenarioAA && p.hasRtpAA && <span className="mini-tag">AA</span>}
+                        <button
+                          type="button"
+                          className="pic-del-btn"
+                          disabled={busy}
+                          title={
+                            p.scenarioImage || p.hasScenarioAA
+                              ? "このシナリオ独自の画像 / AA を削除"
+                              : "この共通 RTP の画像 / AA を削除"
+                          }
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void deletePictureAsset(
+                              p.slot,
+                              Boolean(p.scenarioImage || p.hasScenarioAA),
+                              Boolean(p.rtpImage || p.hasRtpAA)
+                            );
+                          }}
+                        >
+                          🗑
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -449,20 +513,33 @@ export const AssetManagerPane: React.FC<AssetManagerPaneProps> = ({
                   <div className="texture-preview-box">
                     {eff ? <img src={eff} alt={sl.key} /> : <span className="muted-note">標準プロシージャル描画</span>}
                   </div>
-                  <label className="btn btn-upload-label">
-                    <span>画像を差し替え</span>
-                    <input
-                      type="file"
-                      accept=".png,.webp,.jpg,.jpeg"
-                      disabled={busy}
-                      style={{ display: "none" }}
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) void uploadTextureSlot(sl.key, f);
-                        e.target.value = "";
-                      }}
-                    />
-                  </label>
+                  <div className="texture-card-actions">
+                    <label className="btn btn-upload-label">
+                      <span>画像を差し替え</span>
+                      <input
+                        type="file"
+                        accept=".png,.webp,.jpg,.jpeg"
+                        disabled={busy}
+                        style={{ display: "none" }}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) void uploadTextureSlot(sl.key, f);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                    {(scUrl || rtpUrl) && (
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        disabled={busy}
+                        title={scUrl ? "シナリオ独自テクスチャを削除" : "共通 RTP テクスチャを削除"}
+                        onClick={() => void deleteTextureSlot(sl.key, Boolean(scUrl))}
+                      >
+                        削除
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -505,6 +582,15 @@ export const AssetManagerPane: React.FC<AssetManagerPaneProps> = ({
                   <code className="audio-path">{a.file}</code>
                 </div>
                 <audio controls preload="none" src={a.url} className="audio-player" />
+                <button
+                  type="button"
+                  className="mini-btn btn-danger"
+                  disabled={busy}
+                  title={`${a.file} を削除`}
+                  onClick={() => void deleteAudioFile(a)}
+                >
+                  🗑 削除
+                </button>
               </div>
             ))}
           </div>

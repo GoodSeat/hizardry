@@ -248,6 +248,15 @@ handleEditorRpc req = do
           return $ either (errResponse reqId) (rpcOk reqId) res
         _ -> return $ rpcErr reqId (-32602) "Missing required parameters: scenarioPath, kind, fileName, dataBase64" JNull
 
+    Just "editor/delete_asset" ->
+      case (jLookupStr "scenarioPath" params, jLookupStr "kind" params, jLookupStr "fileName" params) of
+        (Just scPath, Just kind, Just fileName) -> do
+          let mTheme  = jLookupStr "theme" params
+              mTarget = jLookupStr "target" params
+          res <- deleteScenarioAsset scPath kind fileName mTheme mTarget
+          return $ either (errResponse reqId) (rpcOk reqId) res
+        _ -> return $ rpcErr reqId (-32602) "Missing required parameters: scenarioPath, kind, fileName" JNull
+
     Just "editor/get_events" ->
       case jLookupStr "scenarioPath" params of
         Nothing -> return $ rpcErr reqId (-32602) "Missing required parameter: scenarioPath" JNull

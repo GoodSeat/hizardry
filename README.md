@@ -23,7 +23,7 @@ CUI（端末アスキーアート）・2D GUI（クラシック 2D パース）�
 - **マルチ UI・マルチ入力**: CUI 端末版・2D GUI 版・WebGL 3D GUI 版を単一の Haskell コア（`GameAuto Input Event`）で駆動。キー直押し・カーソル選択・マウスクリックに対応。
 - **Node.js 不要のネイティブ統合サーバー＋極小デスクトップアプリ**: 単一の Haskell バイナリ（`hizardry-web` / `hizardry-core.exe`）にゲーム GUI サーバー・エディタサーバー・MCP Live Viewer・CUI 版・MCP サーバーを集約。Windows では約 800 KB の極小 WebView2 殻（`Hizardry.exe` / `Hizardry-Editor.exe` / `Hizardry-LiveViewer.exe`）でネイティブウィンドウ動作し、Linux / macOS では任意のブラウザから利用可能。
 - **GUI シナリオエディタ内蔵（Hizardry Studio）**: 迷宮 2D/3D/CUI プレビュー＆即テストプレイ、敵/アイテム/呪文/職業/種族/イベント/計算式の GUI 編集、内蔵 AI アシスタント、MCP とのリアルタイム Live 同期に対応。
-- **1-ID 共通の素材配置規約**: `PictureID`（宝箱 `1`〜`2`・街背景 `101`〜`108`・敵 `1001`〜`2999`・シナリオ独自 `3000+`）を 1 か所指定するだけで、CUI の AA と GUI の画像を統一管理。
+- **1-ID 共通の素材配置規約 ＆ 一括 PNG/AA 自動生成**: 任意の数値 `PictureID`（宝箱既定 `1`〜`2`・街背景既定 `101`〜`108` ほか自由割当）を 1 か所指定するだけで、CUI の AA（`.txt`）と GUI の画像（`.png`）を統一管理。エディタ上で画像フォルダから透過 PNG と CUI AA を一括自動生成可能。
 - **ネタバレ防止の `.hizpack` 配布 ＆ 後方互換 JSON セーブ**: アセット一式を 1 ファイルに難読化梱包可能。セーブデータは ID 参照＋スキーマバージョン管理＋アトミック保存に対応。
 
 ---

@@ -24,6 +24,7 @@ module Data.ScenarioEditor
   , evalFormulaPreviewWithSeed
   , listScenarioAssets
   , uploadScenarioAsset
+  , deleteScenarioAsset
   , getEventsData
   , upsertEventDef
   , deleteEventDef
@@ -1816,6 +1817,89 @@ uploadScenarioAsset rawDir kind rawFileName rawB64 mTheme = do
                           , "url"       .= pubUrl
                           , "sizeBytes" .= BS.length bytes
                           ]
+
+deleteScenarioAsset
+  :: FilePath
+  -> String        -- ^ kind: "picture" | "rtp_picture" | "texture" | "rtp_texture" | "audio" | "rtp_bgm" | "rtp_se"
+  -> String        -- ^ slotOrFile (e.g. "3001", "wall", "boss.ogg")
+  -> Maybe String  -- ^ optional theme subdir for texture kinds
+  -> Maybe String  -- ^ optional target for picture kinds: "image" | "aa" | "both" (default "both")
+  -> IO (Either EditorError Aeson.Value)
+deleteScenarioAsset rawDir kind rawSlot mTheme mTarget = do
+  eDir <- validateScenarioDir rawDir
+  case eDir of
+    Left err -> return (Left err)
+    Right scDir ->
+      if not (isSafeBaseFileName rawSlot)
+        then return $ Left (ErrInvalidInput ("Invalid asset slot/fileName: " ++ rawSlot))
+        else do
+          let lowKind = map toLower kind
+              tgtMode = map toLower (fromMaybe "both" mTarget)
+              ePlan = case lowKind of
+                "picture" ->
+                  Right (scDir ++ "/pictures", True, pictureExtsFor tgtMode)
+                "rtp_picture" ->
+                  Right ("res/pictures", True, pictureExtsFor tgtMode)
+                "texture" ->
+                  let th = fromMaybe "default" mTheme
+                  in if isValidSlug th
+                       then Right (scDir ++ "/textures/" ++ th, True, assetImgExts)
+                       else Left (ErrInvalidInput ("Invalid texture theme name: " ++ th))
+                "rtp_texture" ->
+                  let th = fromMaybe "default" mTheme
+                  in if isValidSlug th
+                       then Right ("res/textures/" ++ th, True, assetImgExts)
+                       else Left (ErrInvalidInput ("Invalid texture theme name: " ++ th))
+                "audio" ->
+                  if map toLower (snd (dropFileExt rawSlot)) `elem` assetAudioExts
+                    then Right (scDir ++ "/audio", False, [])
+                    else Left (ErrInvalidInput ("Unsupported audio fileName: " ++ rawSlot))
+                "rtp_bgm" ->
+                  if map toLower (snd (dropFileExt rawSlot)) `elem` assetAudioExts
+                    then Right ("res/bgm", False, [])
+                    else Left (ErrInvalidInput ("Unsupported audio fileName: " ++ rawSlot))
+                "rtp_se" ->
+                  if map toLower (snd (dropFileExt rawSlot)) `elem` assetAudioExts
+                    then Right ("res/se", False, [])
+                    else Left (ErrInvalidInput ("Unsupported audio fileName: " ++ rawSlot))
+                other -> Left (ErrInvalidInput ("Unsupported asset kind: " ++ other))
+          case ePlan of
+            Left err -> return (Left err)
+            Right (dir, byStem, allowedExts) -> do
+              exDir <- doesDirectoryExist dir
+              if not exDir
+                then return $ Left (ErrNotFound ("Asset directory not found: " ++ dir))
+                else do
+                  targets <- if byStem
+                    then do
+                      fs <- filter (not . isPrefixOf ".") <$> listDirectory dir
+                      let rawStem = fst (dropFileExt rawSlot)
+                          matches fn =
+                            let (st, ext) = dropFileExt fn
+                            in (fn == rawSlot || st == rawSlot || st == rawStem)
+                               && map toLower ext `elem` allowedExts
+                      return (sort (filter matches fs))
+                    else do
+                      exFile <- doesFileExist (dir ++ "/" ++ rawSlot)
+                      return [rawSlot | exFile]
+                  if null targets
+                    then return $ Left (ErrNotFound ("Asset not found: " ++ dir ++ "/" ++ rawSlot))
+                    else do
+                      deleted <- fmap catMaybes $ forM targets $ \fn -> do
+                        res <- tryIOError (removeFile (dir ++ "/" ++ fn))
+                        return $ case res of
+                          Right () -> Just (dir ++ "/" ++ fn)
+                          Left _   -> Nothing
+                      return $ Right $ Aeson.object
+                        [ "ok"           .= True
+                        , "kind"         .= lowKind
+                        , "deleted"      .= deleted
+                        , "deletedCount" .= length deleted
+                        ]
+  where
+    pictureExtsFor "image" = assetImgExts
+    pictureExtsFor "aa"    = [".txt"]
+    pictureExtsFor _       = assetImgExts ++ [".txt"]
 
 -- ==========================================================================
 -- Phase 3: Events CRUD (events.json) & Live AiTalk Test Sandbox

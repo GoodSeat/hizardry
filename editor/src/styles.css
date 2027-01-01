@@ -2264,3 +2264,41 @@ body,
   background: var(--accent, #3b82f6);
   transition: width 0.12s linear;
 }
+
+.id-range-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.id-range-input {
+  width: 82px;
+}
+
+.pic-del-btn {
+  margin-left: auto;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+  border-radius: 4px;
+  padding: 0 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.pic-del-btn:hover:not(:disabled) {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.5);
+  background: rgba(248, 113, 113, 0.12);
+}
+
+.texture-card-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.texture-card-actions .btn-upload-label {
+  flex: 1;
+}

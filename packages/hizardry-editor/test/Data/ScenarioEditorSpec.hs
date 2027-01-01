@@ -276,6 +276,20 @@ spec = describe "ScenarioEditor shared sync core & EditorBridge" $ do
             any (\p -> lookupStr "slot" p == Just "9999") (toList arr) `shouldBe` True
           _ -> expectationFailure "Expected pictures array in listScenarioAssets"
 
+      -- 7. Delete uploaded custom picture asset and verify it disappears
+      eDelAsset <- deleteScenarioAsset scDir "picture" "9999" Nothing Nothing
+      case eDelAsset of
+        Left err -> expectationFailure ("deleteScenarioAsset failed: " ++ show err)
+        Right d  -> lookupVal "deletedCount" d `shouldBe` Just (Aeson.toJSON (1 :: Int))
+
+      eAssetsAfter <- listScenarioAssets scDir
+      case eAssetsAfter of
+        Left err -> expectationFailure ("listScenarioAssets after delete failed: " ++ show err)
+        Right a -> case lookupVal "pictures" a of
+          Just (Aeson.Array arr) ->
+            any (\p -> lookupStr "slot" p == Just "9999") (toList arr) `shouldBe` False
+          _ -> expectationFailure "Expected pictures array in listScenarioAssets"
+
   it "upserts & deletes events, updates event hooks, cleans hooks on delete, and enforces ETag conflicts" $
     withTmpRoot $ do
       miniCrypt <- resolveMiniCryptPath

@@ -6,7 +6,7 @@ interface PicturePickerModalProps {
   scenarioPath: string;
   pictures: PictureAssetEntry[];
   currentId: number | null;
-  defaultFilter?: "all" | "enemy" | "undetermined" | "general" | "scenario";
+  defaultFilter?: string;
   onSelect: (id: number) => void;
   onAssetUploaded: () => Promise<void>;
   onClose: () => void;
@@ -21,25 +21,31 @@ export const PicturePickerModal: React.FC<PicturePickerModalProps> = ({
   onAssetUploaded,
   onClose
 }) => {
-  const [filter, setFilter] = useState<"all" | "enemy" | "undetermined" | "general" | "scenario">(
-    defaultFilter
+  const [filter, setFilter] = useState<"all" | "scenario" | "rtp">(
+    defaultFilter === "scenario" ? "scenario" : defaultFilter === "rtp" ? "rtp" : "all"
   );
+  const [minId, setMinId] = useState("");
+  const [maxId, setMaxId] = useState("");
   const [query, setQuery] = useState("");
-  const [uploadId, setUploadId] = useState(currentId != null ? String(currentId) : "1900");
+  const [uploadId, setUploadId] = useState(currentId != null ? String(currentId) : "3000");
   const [uploading, setUploading] = useState(false);
   const [uploadMsg, setUploadMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const minVal = minId.trim() !== "" ? Number(minId.trim()) : null;
+    const maxVal = maxId.trim() !== "" ? Number(maxId.trim()) : null;
     return pictures.filter((p) => {
       if (p.numericId === null) return false;
       if (filter === "scenario" && !p.scenarioImage && !p.hasScenarioAA) return false;
-      if (filter !== "all" && filter !== "scenario" && p.category !== filter) return false;
+      if (filter === "rtp" && !p.rtpImage && !p.hasRtpAA) return false;
+      if (minVal !== null && Number.isFinite(minVal) && p.numericId < minVal) return false;
+      if (maxVal !== null && Number.isFinite(maxVal) && p.numericId > maxVal) return false;
       if (q && !p.slot.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [pictures, filter, query]);
+  }, [pictures, filter, minId, maxId, query]);
 
   const handleFileUpload = async (file: File) => {
     const idNum = Number(uploadId.trim());
@@ -88,10 +94,8 @@ export const PicturePickerModal: React.FC<PicturePickerModalProps> = ({
             {(
               [
                 ["all", "すべて"],
-                ["enemy", "敵 (1000~)"],
-                ["undetermined", "不確定 (2000~)"],
-                ["general", "汎用 (~999)"],
-                ["scenario", "シナリオ独自"]
+                ["scenario", "シナリオ独自"],
+                ["rtp", "共通 RTP"]
               ] as const
             ).map(([k, label]) => (
               <button
@@ -103,6 +107,24 @@ export const PicturePickerModal: React.FC<PicturePickerModalProps> = ({
                 {label}
               </button>
             ))}
+          </div>
+
+          <div className="id-range-filter">
+            <input
+              type="number"
+              className="text-input id-range-input"
+              placeholder="最小ID"
+              value={minId}
+              onChange={(e) => setMinId(e.target.value)}
+            />
+            <span className="muted-note">〜</span>
+            <input
+              type="number"
+              className="text-input id-range-input"
+              placeholder="最大ID"
+              value={maxId}
+              onChange={(e) => setMaxId(e.target.value)}
+            />
           </div>
 
           <input

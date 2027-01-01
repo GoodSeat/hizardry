@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { editorClient } from "../api/editorClient";
-import torioPictureMap from "../data/torioPictureMap.json";
 import type { ScenarioAssetsCatalog } from "../types";
 import {
   AA_PALETTES,
@@ -15,7 +14,7 @@ import {
   type PngProcessOptions
 } from "../utils/imageToAssets";
 
-type MappingMode = "torio" | "filename" | "sequential" | "custom_map";
+type MappingMode = "filename" | "sequential" | "custom_map";
 type TargetScope = "scenario" | "rtp";
 
 interface BulkPictureImporterModalProps {
@@ -119,11 +118,8 @@ export const BulkPictureImporterModal: React.FC<BulkPictureImporterModalProps> =
     const result: MatchedItem[] = [];
     const seenIds = new Set<number>();
 
-    if (mappingMode === "torio" || mappingMode === "custom_map") {
-      const activeMap: Record<string, string> =
-        mappingMode === "torio"
-          ? (torioPictureMap as Record<string, string>)
-          : customMap || {};
+    if (mappingMode === "custom_map") {
+      const activeMap: Record<string, string> = customMap || {};
 
       const fileIndex = new Map<string, File>();
       for (const f of imgs) {
@@ -241,20 +237,14 @@ export const BulkPictureImporterModal: React.FC<BulkPictureImporterModalProps> =
     if (!list || list.length === 0) return;
     const arr = Array.from(list).filter(isImageFile);
     setFiles(arr);
-    // Smart default: if many files match Torio map, auto-suggest Torio mode!
-    if (arr.length > 0) {
-      const torioNames = new Set(Object.values(torioPictureMap as Record<string, string>).map((v) => v.toLowerCase()));
-      let torioHits = 0;
+    // Auto-select filename ID mode if >= 50% of selected files start with a numeric ID
+    if (arr.length > 0 && mappingMode !== "custom_map") {
       let numericHits = 0;
       for (const f of arr) {
         const stem = fileStem(f.name).toLowerCase();
-        if (torioNames.has(stem) || torioNames.has(f.name.toLowerCase())) torioHits++;
         if (/^\d+(?:$|[_\-\s])/.test(stem)) numericHits++;
       }
-      if (torioHits >= 5 && torioHits >= numericHits) {
-        setMappingMode("torio");
-        setScope("rtp");
-      } else if (numericHits >= Math.ceil(arr.length * 0.5)) {
+      if (numericHits >= Math.ceil(arr.length * 0.5)) {
         setMappingMode("filename");
       } else {
         setMappingMode("sequential");
@@ -360,7 +350,7 @@ export const BulkPictureImporterModal: React.FC<BulkPictureImporterModalProps> =
           <div>
             <strong>📦 画像一括インポート（透過 PNG ＋ CUI 用 AA 自動生成）</strong>
             <div className="muted-note">
-              ローカル画像フォルダを読み込み、ブラウザ上で黒背景透過 PNG と 75×40 CUI アスキーアート（.txt）を一括生成します（外部ツール不要）。
+              ローカル画像フォルダを読み込み、ブラウザ上で黒背景透過 PNG と 75×40 CUI アスキーアート（.txt）を一括生成します。
             </div>
           </div>
           <button type="button" className="mini-btn" disabled={running} onClick={onClose}>
@@ -439,7 +429,7 @@ export const BulkPictureImporterModal: React.FC<BulkPictureImporterModalProps> =
                 value={scope}
                 onChange={(e) => setScope(e.target.value as TargetScope)}
               >
-                <option value="scenario">シナリオ独自 ({scenarioPath}/pictures/) — .hizpack 同梱</option>
+                <option value="scenario">シナリオ独自 ({scenarioPath}/pictures/)</option>
                 <option value="rtp">共通 RTP (res/pictures/) — 全シナリオ共通のローカル素材</option>
               </select>
             </label>
@@ -454,7 +444,6 @@ export const BulkPictureImporterModal: React.FC<BulkPictureImporterModalProps> =
               >
                 <option value="filename">ファイル名から数値 ID 自動認識（例: 3001.png / 1001_goblin.jpg）</option>
                 <option value="sequential">連番自動割当（ファイル名昇順で開始 ID から連番）</option>
-                <option value="torio">とり夫氏フリー素材パック自動対応表（標準 608 種: 1001〜2999）</option>
                 <option value="custom_map">カスタム JSON 対応表（&#123;&quot;1001&quot;: &quot;画像名&quot;&#125;）</option>
               </select>
             </label>

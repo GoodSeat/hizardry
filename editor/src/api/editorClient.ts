@@ -198,6 +198,13 @@ export interface EditorBackend {
     dataBase64: string;
     theme?: string;
   }): Promise<AssetUploadResult>;
+  deleteAsset(params: {
+    scenarioPath: string;
+    kind: "picture" | "rtp_picture" | "texture" | "rtp_texture" | "audio" | "rtp_bgm" | "rtp_se";
+    fileName: string;
+    theme?: string;
+    target?: "image" | "aa" | "both";
+  }): Promise<{ ok: boolean; kind: string; deleted: string[]; deletedCount: number }>;
   getEvents(scenarioPath: string): Promise<EventsFileData>;
   upsertEvent(params: {
     scenarioPath: string;
@@ -428,6 +435,19 @@ class WebEditorClient implements EditorBackend {
     theme?: string;
   }): Promise<AssetUploadResult> {
     return this.rpc<AssetUploadResult>("editor/upload_asset", params);
+  }
+
+  deleteAsset(params: {
+    scenarioPath: string;
+    kind: "picture" | "rtp_picture" | "texture" | "rtp_texture" | "audio" | "rtp_bgm" | "rtp_se";
+    fileName: string;
+    theme?: string;
+    target?: "image" | "aa" | "both";
+  }): Promise<{ ok: boolean; kind: string; deleted: string[]; deletedCount: number }> {
+    return this.rpc<{ ok: boolean; kind: string; deleted: string[]; deletedCount: number }>(
+      "editor/delete_asset",
+      params
+    );
   }
 
   getEvents(scenarioPath: string): Promise<EventsFileData> {
