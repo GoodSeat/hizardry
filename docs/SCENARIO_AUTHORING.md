@@ -67,7 +67,7 @@ scenarios/<シナリオ名>/
 - **CUI**: `scenarios/<name>/pictures/<id>.txt` → `res/pictures/<id>.txt`（外部リソースファイル、ソースコードへのハードコードなし）
 
 > - 街背景や宝箱の ID 自体を変更したい場合は、`scenario.json` の `"pictures"` セクション（またはエディタのシナリオ基本設定）で任意の ID を指定できます。
-> - `.hizpack` 出力時は **`scenarios/<name>/` 配下の素材のみ** がアーカイブに同梱されます（`res/pictures/` は全シナリオ共通のローカル RTP フォルダです）。配布用シナリオに画像・AA を同梱する場合は、保存先に「シナリオ独自」を選んでください。
+> - `.hizpack` 出力時は、シナリオ内で参照されている画像・AA・迷宮テクスチャ・BGM・SE を静的解析して自動収集し、シナリオフォルダに無い素材は共通リソース（`res/`）から自動補完して**単体完結型の `.hizpack`** を生成します（未使用ファイルも含めるオプションも利用可能）。
 > - 画像ファイルだけを用意して **素材管理 →「📦 一括インポート (PNG+AA自動生成)」** を使えば、透過 PNG と CUI 用 `.txt` AA をリアルタイムプレビュー付きで同時生成できます。
 
 ---
@@ -244,11 +244,13 @@ scenarios/<シナリオ名>/
 # 整合性チェック（ID 参照漏れ・数式構文・ASCII 寸法・BFS 到達不能・玄室チェック）
 .\bin\hizardry-core.exe --validate scenarios/my_dungeon
 
-# ネタバレ防止の軽量難読化アーカイブ (.hizpack) へ一括梱包
+# ネタバレ防止の単体完結アーカイブ (.hizpack) へ一括梱包
+# （既定: 使用中の全アセットを自動収集し、シナリオ直下に無いものは res/ から自動補完）
 .\bin\hizardry-core.exe --pack scenarios/my_dungeon scenarios/my_dungeon.hizpack
 
-# 独自キーを指定する場合
+# 独自キーや未使用ファイルの同梱オプションを指定する場合
 .\bin\hizardry-core.exe --pack scenarios/my_dungeon scenarios/my_dungeon.hizpack my-custom-key
+.\bin\hizardry-core.exe --pack scenarios/my_dungeon scenarios/my_dungeon.hizpack --include-unused-scenario --include-unused-rtp
 ```
 
 ※ GUI エディタ右上の **`.hizpack 出力`** ボタンでも同じ処理を実行できます。`.hizpack` は通常のテキスト閲覧等によるネタバレ防止を目的とした軽量難読化フォーマット（破損・鍵違い検知チェックサム付き）です。

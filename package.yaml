@@ -6,10 +6,6 @@ author:              "GoodSeat"
 maintainer:          "GoodSeat@hotmail.co.jp"
 copyright:           "2019-2026 GoodSeat"
 
-extra-source-files:
-- README.md
-- ChangeLog.md
-
 default-extensions:
 - NoImplicitPrelude
 

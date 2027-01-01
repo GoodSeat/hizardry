@@ -1,20 +1,20 @@
 ﻿<#
 .SYNOPSIS
-  hizardry 3段構成ビルド・テスト用ラッパースクリプト
+  hizardry レイヤー別ビルド・テスト用ラッパースクリプト
 
 .DESCRIPTION
-  開発時のコンパイル時間を短縮するため、既定で --fast (-O0) + 並列ビルド (-j) を使用し、
-  必要なレイヤー（ゲーム本体のみ / ゲーム+MCP / エディタのみ / すべて）だけを選択してビルドできます。
+  最適化フラグ不一致による全再ビルドやテスト実行遅延を防ぐため、既定で -O1（通常最適化）＋
+  控えめな並列度（-j2）に統一し、必要なレイヤーだけを選択してビルド・テストできます。
 
 .EXAMPLE
   .\scripts\build.ps1 game
   .\scripts\build.ps1 mcp
   .\scripts\build.ps1 editor
+  .\scripts\build.ps1 web
   .\scripts\build.ps1 all
   .\scripts\build.ps1 game -Test
   .\scripts\build.ps1 game -Test -Match "Formula"
   .\scripts\build.ps1 editor -Test -Frontend
-  .\scripts\build.ps1 all -Release
 #>
 [CmdletBinding()]
 param(
@@ -22,10 +22,12 @@ param(
   [ValidateSet("game", "mcp", "editor", "web", "all")]
   [string]$Target = "game",
 
+  [switch]$Fast,
   [switch]$Release,
   [switch]$Test,
   [switch]$Doctest,
   [switch]$Frontend,
+  [int]$Jobs = 2,
   [string]$Match = ""
 )
 
@@ -56,10 +58,10 @@ try {
     $stackArgs += "build"
   }
 
-  if (-not $Release) {
+  if ($Fast -and (-not $Release)) {
     $stackArgs += "--fast"
   }
-  $stackArgs += "--ghc-options=-j"
+  $stackArgs += ("--ghc-options=-j{0}" -f [Math]::Max(1, $Jobs))
 
   if ($Test) {
     switch ($Target) {
@@ -107,9 +109,9 @@ try {
     }
   }
 
-  $modeLabel = if ($Release) { "Release (-O1)" } else { "Fast Dev (-O0)" }
+  $modeLabel = if ($Fast -and (-not $Release)) { "Fast (-O0)" } else { "Optimized (-O1)" }
   $actionLabel = if ($Test) { "Test" } else { "Build" }
-  Write-Host "[hizardry] $actionLabel target='$Target' ($modeLabel)" -ForegroundColor Cyan
+  Write-Host "[hizardry] $actionLabel target='$Target' ($modeLabel, -j$Jobs)" -ForegroundColor Cyan
   Write-Host "  > stack $($stackArgs -join ' ')" -ForegroundColor DarkGray
 
   & stack @stackArgs

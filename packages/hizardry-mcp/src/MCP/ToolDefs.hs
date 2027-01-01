@@ -64,10 +64,12 @@ toolDefinitions = JArr
       ]
       ["path"]
   , toolDef HintDiskWrite "pack_scenario"
-      "Package a plain external scenario directory (JSON, ASCII art, images, textures, audio) into a spoiler-free encrypted .hizpack archive."
-      [ prop "sourceDir"  "string" "Source scenario directory (e.g. 'scenarios/my_dungeon')."
-      , prop "outputPath" "string" "Destination .hizpack file path (e.g. 'scenarios/my_dungeon.hizpack')."
-      , prop "key"        "string" "Optional custom encryption key (defaults to engine standard pack key)."
+      "Package a plain external scenario directory into a self-contained encrypted .hizpack archive. By default bundles all scenario JSON plus only referenced assets (automatically supplementing missing pictures/AA/textures/audio from shared res/)."
+      [ prop "sourceDir"             "string"  "Source scenario directory (e.g. 'scenarios/my_dungeon')."
+      , prop "outputPath"            "string"  "Destination .hizpack file path (e.g. 'scenarios/my_dungeon.hizpack')."
+      , prop "key"                   "string"  "Optional custom encryption key (defaults to engine standard pack key)."
+      , prop "includeUnusedScenario" "boolean" "If true, also include unreferenced asset files under sourceDir (default false)."
+      , prop "includeUnusedRtp"      "boolean" "If true, also include unreferenced asset files under res/ (default false)."
       ]
       ["sourceDir", "outputPath"]
   , toolDef HintDiskWrite "create_scenario"

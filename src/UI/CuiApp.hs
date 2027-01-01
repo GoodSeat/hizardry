@@ -20,7 +20,7 @@ import Control.Concurrent.Async (race)
 import Control.Monad (void, when)
 import qualified Data.Map as Map
 import Data.Maybe (maybe)
-import Data.List (isInfixOf, intersperse, findIndex)
+import Data.List (isInfixOf, isPrefixOf, intersperse, findIndex)
 import Data.Char (chr, toLower, digitToInt, isDigit)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 
@@ -42,7 +42,8 @@ import Data.SaveSlot
   , updateBackUpList
   )
 import Data.Manifest (defaultAudioManifest, lookupScenarioTitleBgm, resolveAudioBgm, resolveAudioSe, resolveTitleBgm)
-import Data.ScenarioPack (defaultPackKey, packDirectoryToHizpack)
+import Data.ScenarioPack (defaultPackKey)
+import Data.ScenarioBundler (PackOptions(..), PackReport(..), defaultPackOptions, packScenarioToHizpack)
 import Data.ScenarioLoader (LoadedScenario(..), defaultScenarioPath, loadScenarioFromPath, resolveScenarioPic)
 import Data.PlayEvent
 
@@ -78,16 +79,31 @@ runCuiCli :: [String] -> IO ()
 runCuiCli args = do
   initConsoleEncoding
   case args of
-    ["--pack", srcDir, dstPath] -> do
-      res <- packDirectoryToHizpack defaultPackKey srcDir dstPath
+    ("--pack" : srcDir : dstPath : rest) -> do
+      let incSc  = "--include-unused-scenario" `elem` rest
+          incRtp = "--include-unused-rtp" `elem` rest
+          posArgs = filter (not . ("--" `isPrefixOf`)) rest
+          key = case posArgs of
+            (k : _) -> k
+            []      -> defaultPackKey
+          opts = defaultPackOptions
+            { poIncludeUnusedScenario = incSc
+            , poIncludeUnusedRtp      = incRtp
+            }
+      res <- packScenarioToHizpack key srcDir dstPath opts
       case res of
         Left err -> putStrLn ("Pack failed: " ++ err) >> exitFailure
-        Right n  -> putStrLn ("Packed " ++ show n ++ " files into " ++ dstPath) >> exitSuccess
-    ["--pack", srcDir, dstPath, key] -> do
-      res <- packDirectoryToHizpack key srcDir dstPath
-      case res of
-        Left err -> putStrLn ("Pack failed: " ++ err) >> exitFailure
-        Right n  -> putStrLn ("Packed " ++ show n ++ " files into " ++ dstPath) >> exitSuccess
+        Right r  -> do
+          putStrLn $ "Packed " ++ show (prTotalFiles r) ++ " files ("
+                  ++ show (prOutputSizeBytes r) ++ " bytes) into " ++ dstPath
+                  ++ " [scenario=" ++ show (prScenarioFiles r)
+                  ++ ", rtp=" ++ show (prRtpSupplemented r)
+                  ++ ", skippedUnused=" ++ show (length (prSkippedScenario r)) ++ "]"
+          when (not (null (prMissingPictureIds r))) $
+            putStrLn ("  WARNING: missing PictureIDs: " ++ show (prMissingPictureIds r))
+          when (not (null (prMissingAssetPaths r))) $
+            putStrLn ("  WARNING: missing asset paths: " ++ show (prMissingAssetPaths r))
+          exitSuccess
     ["--validate", scPath] -> do
       res <- loadScenarioFromPath inCastle defaultPackKey scPath
       case res of

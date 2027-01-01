@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { editorClient, EditorRpcError } from "./api/editorClient";
+import { editorClient, EditorRpcError, type PackScenarioResult } from "./api/editorClient";
 import type {
   ConflictErrorData,
   DbCategory,
@@ -1089,14 +1089,41 @@ export default function App() {
     }
   };
 
-  const handlePack = async () => {
+  const [showPackModal, setShowPackModal] = useState(false);
+  const [packOutPath, setPackOutPath] = useState("");
+  const [packKey, setPackKey] = useState("");
+  const [packIncludeUnusedScenario, setPackIncludeUnusedScenario] = useState(false);
+  const [packIncludeUnusedRtp, setPackIncludeUnusedRtp] = useState(false);
+  const [packReport, setPackReport] = useState<PackScenarioResult | null>(null);
+
+  const openPackModal = () => {
     if (!activeScenarioPath) return;
     const slug = activeScenarioPath.split("/").pop() || "scenario";
-    const outPath = `scenarios/${slug}.hizpack`;
+    setPackOutPath(`scenarios/${slug}.hizpack`);
+    setPackKey("");
+    setPackIncludeUnusedScenario(false);
+    setPackIncludeUnusedRtp(false);
+    setPackReport(null);
+    setShowPackModal(true);
+  };
+
+  const handlePackSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeScenarioPath || !packOutPath.trim()) return;
     setBusy(true);
     try {
-      const res = await editorClient.pack(activeScenarioPath, outPath);
-      pushToast("info", `${res.outputPath} を出力しました（${res.packedFiles} ファイル梱包）`);
+      const res = await editorClient.pack({
+        scenarioPath: activeScenarioPath,
+        outputPath: packOutPath.trim(),
+        key: packKey.trim() || undefined,
+        includeUnusedScenario: packIncludeUnusedScenario,
+        includeUnusedRtp: packIncludeUnusedRtp
+      });
+      setPackReport(res);
+      pushToast(
+        "info",
+        `${res.outputPath} を出力しました（${res.packedFiles} ファイル / RTP自動補完 ${res.rtpSupplemented ?? 0} 件）`
+      );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -1196,7 +1223,7 @@ export default function App() {
           >
             🤖 AIチャット
           </button>
-          <button type="button" className="btn" disabled={busy || !activeScenarioPath} onClick={handlePack}>
+          <button type="button" className="btn" disabled={busy || !activeScenarioPath} onClick={openPackModal}>
             .hizpack 出力
           </button>
           <a
@@ -2033,6 +2060,117 @@ export default function App() {
               </button>
               <button type="submit" className="btn btn-primary" disabled={busy}>
                 フロア作成
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {showPackModal && (
+        <div className="modal-backdrop" onClick={() => !busy && setShowPackModal(false)}>
+          <form className="modal-card" style={{ width: "min(620px, 94vw)", maxWidth: 620 }} onClick={(e) => e.stopPropagation()} onSubmit={handlePackSubmit}>
+            <div className="panel-header-row" style={{ marginBottom: 8 }}>
+              <strong>📦 .hizpack アーカイブ出力</strong>
+              <button type="button" className="mini-btn" disabled={busy} onClick={() => setShowPackModal(false)}>
+                ✕ 閉じる
+              </button>
+            </div>
+            <div className="muted-note" style={{ marginBottom: 10 }}>
+              既定では、シナリオ内で参照されている画像・AA・迷宮テクスチャ・BGM・SE を自動抽出し、シナリオフォルダに無い素材は共通リソース（<code>res/</code>）から自動補完して単体完結型の <code>.hizpack</code> を出力します。
+            </div>
+            <label className="form-field">
+              <span>出力先ファイルパス</span>
+              <input
+                className="text-input"
+                value={packOutPath}
+                disabled={busy}
+                onChange={(e) => setPackOutPath(e.target.value)}
+                required
+              />
+            </label>
+            <label className="form-field" style={{ marginTop: 8 }}>
+              <span>カスタム暗号鍵（任意・空欄で標準鍵）</span>
+              <input
+                className="text-input"
+                placeholder="空欄で標準キーを使用"
+                value={packKey}
+                disabled={busy}
+                onChange={(e) => setPackKey(e.target.value)}
+              />
+            </label>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 10 }}>
+              <label className="chk-label">
+                <input
+                  type="checkbox"
+                  disabled={busy}
+                  checked={packIncludeUnusedScenario}
+                  onChange={(e) => setPackIncludeUnusedScenario(e.target.checked)}
+                />
+                <span>未使用のシナリオ独自ファイルも含めてすべて同梱する</span>
+              </label>
+              <label className="chk-label">
+                <input
+                  type="checkbox"
+                  disabled={busy}
+                  checked={packIncludeUnusedRtp}
+                  onChange={(e) => setPackIncludeUnusedRtp(e.target.checked)}
+                />
+                <span>未使用の共通リソース (res/) も含めてすべて同梱する</span>
+              </label>
+            </div>
+
+            {packReport && (
+              <div className="bulk-section" style={{ marginTop: 12 }}>
+                <div className="sub-title">出力レポート</div>
+                <div className="muted-note">
+                  出力先: <code>{packReport.outputPath}</code>（
+                  {packReport.outputSizeBytes != null
+                    ? `${(packReport.outputSizeBytes / (1024 * 1024)).toFixed(2)} MB`
+                    : ""}
+                  ）
+                </div>
+                <div className="muted-note">
+                  同梱ファイル数: <strong>{packReport.packedFiles}</strong> 件（シナリオ直下:{" "}
+                  <strong>{packReport.scenarioFiles ?? 0}</strong> 件 ／ 共通リソース自動補完:{" "}
+                  <strong>{packReport.rtpSupplemented ?? 0}</strong> 件）
+                </div>
+                {(packReport.skippedUnusedScenario?.length ?? 0) > 0 && (
+                  <details style={{ marginTop: 4 }}>
+                    <summary className="muted-note" style={{ cursor: "pointer" }}>
+                      未使用のため除外されたシナリオ直下ファイル ({packReport.skippedUnusedScenario!.length} 件)
+                    </summary>
+                    <div className="mono-text" style={{ maxHeight: 110, overflowY: "auto", fontSize: 11, marginTop: 4 }}>
+                      {packReport.skippedUnusedScenario!.map((f) => (
+                        <div key={f}>{f}</div>
+                      ))}
+                    </div>
+                  </details>
+                )}
+                {((packReport.missingPictureIds?.length ?? 0) > 0 ||
+                  (packReport.missingAssetPaths?.length ?? 0) > 0) && (
+                  <div className="error-strip" style={{ marginTop: 6 }}>
+                    {(packReport.missingPictureIds?.length ?? 0) > 0 && (
+                      <div>
+                        ⚠ 画像も AA も見つからなかった参照 PictureID:{" "}
+                        {packReport.missingPictureIds!.join(", ")}
+                      </div>
+                    )}
+                    {(packReport.missingAssetPaths?.length ?? 0) > 0 && (
+                      <div>
+                        ⚠ 見つからなかった参照アセットパス: {packReport.missingAssetPaths!.join(", ")}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="modal-actions" style={{ marginTop: 12 }}>
+              <button type="button" className="btn" disabled={busy} onClick={() => setShowPackModal(false)}>
+                閉じる
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={busy}>
+                {busy ? "出力中..." : "📦 .hizpack を出力する"}
               </button>
             </div>
           </form>

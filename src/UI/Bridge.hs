@@ -913,7 +913,7 @@ findFirstExisting (p:ps) = do
 resolveAssetUrl :: Maybe PackStore -> Maybe FilePath -> FilePath -> IO FilePath
 resolveAssetUrl mStore mScPath fp =
   let norm = normalizeRelPath fp
-  in if "res/" `isPrefixOf` norm || "http://" `isPrefixOf` fp || "https://" `isPrefixOf` fp
+  in if "http://" `isPrefixOf` fp || "https://" `isPrefixOf` fp
        then return norm
        else case mStore of
          Nothing -> return norm
@@ -1006,13 +1006,16 @@ resolveConventionAudio mStore mScPath fp = do
   if hasExt
     then resolveAssetUrl mStore mScPath norm
     else do
-      -- Convention lookup: scenarios/<name>/audio/<key>.(ogg|mp3|wav) -> res/(bgm|se)/<key>.(ogg|mp3|wav)
+      -- Convention lookup: PackStore (audio/ -> res/bgm/ -> res/se/) -> disk res/
       fromPack <- case mStore of
         Nothing -> return Nothing
         Just store -> do
-          listed <- packListFiles store "audio/"
+          listed <- packListFiles store ""
           let lowerMap = Map.fromList [(map toLower f, f) | f <- listed]
-              cands = [ "audio/" ++ map toLower bareKey ++ ext | ext <- audioExts ]
+              cands = [ dir ++ map toLower bareKey ++ ext
+                      | dir <- ["audio/", "res/bgm/", "res/se/", "res/"]
+                      , ext <- audioExts
+                      ]
               hit = find (`Map.member` lowerMap) cands
           return $ case hit >>= (`Map.lookup` lowerMap) of
             Just realRel -> Just (packRelToUrl store mScPath realRel)
@@ -1044,7 +1047,7 @@ resolveBridgeTitleBgm mStore mScPath audM =
             Nothing      -> Nothing
       case fromPack of
         Just url -> return url
-        Nothing  -> return (resolveTitleBgm audM defaultAudioManifest)
+        Nothing  -> resolveConventionAudio mStore mScPath (resolveTitleBgm audM defaultAudioManifest)
 
 resolveAudioFrame :: Maybe PackStore -> Maybe FilePath -> AudioManifest -> Place -> Event -> IO (JValue, JValue)
 resolveAudioFrame mStore mScPath audM pl ev = do
@@ -1125,13 +1128,13 @@ resolveThemeTextureUrl mStore mScPath themeName slot explicitPath =
       let norm = normalizeRelPath fp
       in if "http://" `isPrefixOf` fp || "https://" `isPrefixOf` fp
            then return True
-           else if "res/" `isPrefixOf` norm
-             then doesFileExist norm
-             else case mSt of
-               Just st -> do
-                 listed <- packListFiles st ""
-                 return (norm `elem` listed)
-               Nothing -> doesFileExist norm
+           else case mSt of
+             Just st -> do
+               listed <- packListFiles st ""
+               if norm `elem` listed
+                 then return True
+                 else doesFileExist norm
+             Nothing -> doesFileExist norm
 
 findInPackStore :: Maybe PackStore -> Maybe FilePath -> [FilePath] -> IO (Maybe String)
 findInPackStore Nothing      _       _          = return Nothing

@@ -29,6 +29,7 @@ import qualified Data.Spells as Spell
 import Data.SaveSlot (ScenarioEntry(..), discoverScenarios)
 import Data.ScenarioExporter (encodePrettyJson)
 import Data.ScenarioPack
+import Data.ScenarioBundler
 import Data.ScenarioLoader
 import Data.SpellAliases (loadSpellAliasesFromDir, parseSpellAliasText, scenarioDirStem)
 import Engine.GameAuto
@@ -256,6 +257,48 @@ spec = describe "Phase 3 External Scenario Loader & Encrypted .hizpack" $ do
           scenarioName (loadedScenario ls) `shouldBe` "EchoesOfTheEndless"
           loadedWarnings ls `shouldBe` []
           Map.size (enemies (loadedScenario ls)) `shouldBe` 115
+
+    it "smart-bundles referenced RTP pictures/AA/textures/audio into .hizpack and honors unused-file toggles" $ do
+      let tmpPack1 = "mini_smart_1.spec.hizpack"
+          tmpPack2 = "mini_smart_2.spec.hizpack"
+          unusedPath = "scenarios/mini_crypt/pictures/99999.txt"
+      createDirectoryIfMissing True "scenarios/mini_crypt/pictures"
+      BS.writeFile unusedPath (BS8.pack "unused test aa\n")
+      res1 <- packScenarioToHizpack defaultPackKey "scenarios/mini_crypt" tmpPack1 defaultPackOptions
+      res2 <- packScenarioToHizpack defaultPackKey "scenarios/mini_crypt" tmpPack2
+                defaultPackOptions { poIncludeUnusedScenario = True }
+      exUnused <- doesFileExist unusedPath
+      if exUnused then removeFile unusedPath else return ()
+      case res1 of
+        Left err -> expectationFailure err
+        Right r1 -> do
+          prRtpSupplemented r1 `shouldSatisfy` (> 0)
+          prSkippedScenario r1 `shouldContain` ["pictures/99999.txt"]
+          eSt <- openHizpackStore defaultPackKey tmpPack1
+          case eSt of
+            Left err -> expectationFailure err
+            Right st -> do
+              allKeys <- packListFiles st ""
+              -- Standard town bg & chest & BGM supplemented from res/ into .hizpack
+              allKeys `shouldContain` ["pictures/101.jpg"]
+              allKeys `shouldContain` ["pictures/101.txt"]
+              allKeys `shouldContain` ["pictures/1.png"]
+              allKeys `shouldContain` ["res/bgm/inCastle.mp3"]
+              allKeys `shouldNotContain` ["pictures/99999.txt"]
+      case res2 of
+        Left err -> expectationFailure err
+        Right r2 -> do
+          prSkippedScenario r2 `shouldBe` []
+          eSt <- openHizpackStore defaultPackKey tmpPack2
+          case eSt of
+            Left err -> expectationFailure err
+            Right st -> do
+              allKeys <- packListFiles st ""
+              allKeys `shouldContain` ["pictures/99999.txt"]
+      mapM_ (\fp -> do
+        ex <- doesFileExist fp
+        if ex then removeFile fp else return ()
+        ) [tmpPack1, tmpPack2]
 
   describe "Enhanced Scenario Validator (formulas, spell constraints, all ID refs)" $ do
     it "accepts unified 'luk' variable and detects unknown variables (e.g. 'luc') and out-of-range evf in ScenarioFormulas" $ do

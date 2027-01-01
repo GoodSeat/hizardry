@@ -24,7 +24,8 @@ import System.IO
 
 import Data.ScenarioAiAssistant
 import Data.ScenarioEditor
-import Data.ScenarioPack (defaultPackKey, packDirectoryToHizpack)
+import Data.ScenarioBundler (PackOptions(..), PackReport(..), defaultPackOptions, packScenarioToHizpack)
+import Data.ScenarioPack (defaultPackKey)
 import MCP.Json
 
 -- ==========================================================================
@@ -345,15 +346,27 @@ handleEditorRpc req = do
     Just "editor/pack" ->
       case (jLookupStr "scenarioPath" params, jLookupStr "outputPath" params) of
         (Just scPath, Just outPath) -> do
-          let key = fromMaybe defaultPackKey (jLookupStr "key" params)
-          res <- packDirectoryToHizpack key scPath outPath
+          let key    = fromMaybe defaultPackKey (jLookupStr "key" params)
+              incSc  = fromMaybe False (jLookupBool "includeUnusedScenario" params)
+              incRtp = fromMaybe False (jLookupBool "includeUnusedRtp" params)
+              opts   = defaultPackOptions
+                { poIncludeUnusedScenario = incSc
+                , poIncludeUnusedRtp      = incRtp
+                }
+          res <- packScenarioToHizpack key scPath outPath opts
           case res of
             Left err -> return $ rpcErr reqId (-32000) ("Pack failed: " ++ err) JNull
-            Right n  -> return $ rpcOk reqId (Aeson.object
-              [ "ok"          Aeson..= True
-              , "sourceDir"   Aeson..= scPath
-              , "outputPath"  Aeson..= outPath
-              , "packedFiles" Aeson..= n
+            Right r  -> return $ rpcOk reqId (Aeson.object
+              [ "ok"                    Aeson..= True
+              , "sourceDir"             Aeson..= scPath
+              , "outputPath"            Aeson..= outPath
+              , "packedFiles"           Aeson..= prTotalFiles r
+              , "scenarioFiles"         Aeson..= prScenarioFiles r
+              , "rtpSupplemented"       Aeson..= prRtpSupplemented r
+              , "skippedUnusedScenario" Aeson..= prSkippedScenario r
+              , "missingPictureIds"     Aeson..= prMissingPictureIds r
+              , "missingAssetPaths"     Aeson..= prMissingAssetPaths r
+              , "outputSizeBytes"       Aeson..= prOutputSizeBytes r
               ])
         _ -> return $ rpcErr reqId (-32602) "Missing required parameters: scenarioPath and outputPath" JNull
 

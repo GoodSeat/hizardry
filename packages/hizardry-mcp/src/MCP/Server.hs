@@ -56,7 +56,8 @@ import Data.ScenarioEditor
   , writeScenarioJson
   )
 import Data.ScenarioLoader (LoadedScenario(..), MazeFloorSummary(..), defaultScenarioPath, loadScenarioFromPath)
-import Data.ScenarioPack (defaultPackKey, packDirectoryToHizpack)
+import Data.ScenarioBundler (PackOptions(..), PackReport(..), defaultPackOptions, packScenarioToHizpack)
+import Data.ScenarioPack (defaultPackKey)
 import Data.World
 import Engine.GameAuto (Scenario (..))
 import qualified Engine.GameAuto as GA
@@ -330,15 +331,27 @@ dispatchTool stRef name args = case name of
   "pack_scenario" ->
     case (jLookupStr "sourceDir" args, jLookupStr "outputPath" args) of
       (Just srcDir, Just outPath) -> do
-        let key = fromMaybe defaultPackKey (jLookupStr "key" args)
-        res <- packDirectoryToHizpack key srcDir outPath
+        let key    = fromMaybe defaultPackKey (jLookupStr "key" args)
+            incSc  = fromMaybe False (jLookupBool "includeUnusedScenario" args)
+            incRtp = fromMaybe False (jLookupBool "includeUnusedRtp" args)
+            opts   = defaultPackOptions
+              { poIncludeUnusedScenario = incSc
+              , poIncludeUnusedRtp      = incRtp
+              }
+        res <- packScenarioToHizpack key srcDir outPath opts
         case res of
           Left err -> return (toolErr ("Pack failed: " ++ err))
-          Right n  -> return $ toolOk $ JObj
-            [ "ok"          .= JBool True
-            , "sourceDir"   .= JStr srcDir
-            , "outputPath"  .= JStr outPath
-            , "packedFiles" .= jIntVal n
+          Right r  -> return $ toolOk $ JObj
+            [ "ok"                    .= JBool True
+            , "sourceDir"             .= JStr srcDir
+            , "outputPath"            .= JStr outPath
+            , "packedFiles"           .= jIntVal (prTotalFiles r)
+            , "scenarioFiles"         .= jIntVal (prScenarioFiles r)
+            , "rtpSupplemented"       .= jIntVal (prRtpSupplemented r)
+            , "skippedUnusedScenario" .= JArr (map JStr (prSkippedScenario r))
+            , "missingPictureIds"     .= JArr (map jIntVal (prMissingPictureIds r))
+            , "missingAssetPaths"     .= JArr (map JStr (prMissingAssetPaths r))
+            , "outputSizeBytes"       .= jIntVal (prOutputSizeBytes r)
             ]
       _ -> return (toolErr "Missing required parameters: sourceDir and outputPath")
 

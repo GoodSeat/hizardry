@@ -50,7 +50,7 @@ try {
   # 2. Unified Haskell core binary (hizardry-web) — ALWAYS Release (-O1) for smooth runtime speed!
   if (-not $SkipHaskellBuild) {
     Write-Host "[2/5] Building Haskell unified core (hizardry-web, Release -O1)..." -ForegroundColor Cyan
-    & stack build --ghc-options=-j hizardry-web:exe:hizardry-web
+    & stack build --ghc-options=-j2 hizardry-web:exe:hizardry-web
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   }
 

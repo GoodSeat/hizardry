@@ -48,7 +48,7 @@ CUI（端末アスキーアート）・2D GUI（クラシック 2D パース）�
 
 ### 2. 高速ビルド・テスト（Windows PowerShell）
 
-[`scripts/build.ps1`](./scripts/build.ps1) は既定で **`--fast`（`-O0`）＋ 並列コンパイル（`-j`）** と UTF-8 設定（`chcp 65001`）を自動適用します。
+[`scripts/build.ps1`](./scripts/build.ps1) は最適化フラグ不一致による全再ビルドやテスト遅延を防ぐため、既定で **`-O1`（通常最適化）＋ 控えめな並列度（`-j2`）** と UTF-8 設定（`chcp 65001`）を自動適用します。
 
 ```powershell
 # ゲーム本体のみ（MCP・エディタ・Web を完全スキップ）
@@ -64,9 +64,8 @@ CUI（端末アスキーアート）・2D GUI（クラシック 2D パース）�
 # ネイティブ Haskell 統合 Web/WS サーバー（ゲーム GUI + エディタ + --cui + --mcp）
 .\scripts\build.ps1 web
 
-# すべてビルド / リリース最適化ビルド (-O1)
+# すべてビルド
 .\scripts\build.ps1 all
-.\scripts\build.ps1 all -Release
 
 # レイヤー別テスト実行（-Match で絞り込み、-Doctest で doctest 追加）
 .\scripts\build.ps1 game -Test
@@ -79,8 +78,8 @@ CUI（端末アスキーアート）・2D GUI（クラシック 2D パース）�
 `stack` を直接使う場合：
 
 ```powershell
-chcp 65001 | stack build --fast --ghc-options="-j" hizardry-web
-chcp 65001 | stack test
+chcp 65001; stack build --ghc-options="-j2" hizardry-web
+chcp 65001; stack test --ghc-options="-j2"
 ```
 
 > **補足**: 従来の `src/BuiltinPictures/` にハードコードされていた AA 群は外部リソース（`res/pictures/<id>.txt`）へ完全分離したため、リリース最適化ビルドでも軽量・高速にコンパイルできます。`UI.CuiRender.DungeonView` などの大きな静的テーブルには `{-# OPTIONS_GHC -O0 #-}` を付与しています。

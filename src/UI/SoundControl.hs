@@ -80,10 +80,8 @@ resolveWithStore _ _ "" = return Nothing
 resolveWithStore mStore cacheRef rawPath = do
   let norm = normalizeRelPath rawPath
   fromPack <- case mStore of
-    Nothing -> return Nothing
-    Just store
-      | "res/" `isPrefixOf` norm -> return Nothing
-      | otherwise -> lookupInStore store cacheRef norm
+    Nothing    -> return Nothing
+    Just store -> lookupInStore store cacheRef norm
   case fromPack of
     Just resolved -> return (Just resolved)
     Nothing       -> resolveAudioPath norm
@@ -97,6 +95,7 @@ lookupInStore store cacheRef norm = do
         | otherwise =
             [norm ++ ext | ext <- audioExts]
             ++ (if "audio/" `isPrefixOf` norm then [] else ["audio/" ++ norm ++ ext | ext <- audioExts])
+            ++ (if "res/"   `isPrefixOf` norm then [] else [dir ++ norm ++ ext | dir <- ["res/bgm/", "res/se/", "res/"], ext <- audioExts])
       mHit = find (`Map.member` lowerMap) (map (map toLower) cands) >>= (`Map.lookup` lowerMap)
   case mHit of
     Nothing -> return Nothing

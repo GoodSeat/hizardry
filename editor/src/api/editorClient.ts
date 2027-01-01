@@ -131,6 +131,19 @@ export interface AssetUploadResult {
  * Transport-agnostic backend interface so the same React Studio UI works over
  * web/server.js (HTTP + WS) today and Tauri IPC + native file watcher later.
  */
+export interface PackScenarioResult {
+  ok: boolean;
+  sourceDir?: string;
+  outputPath: string;
+  packedFiles: number;
+  scenarioFiles?: number;
+  rtpSupplemented?: number;
+  skippedUnusedScenario?: string[];
+  missingPictureIds?: number[];
+  missingAssetPaths?: string[];
+  outputSizeBytes?: number;
+}
+
 export interface EditorBackend {
   listScenarios(): Promise<EditableScenarioInfo[]>;
   createScenario(params: {
@@ -171,7 +184,13 @@ export interface EditorBackend {
   getHistory(scenarioPath: string, limit?: number): Promise<{ total: number; entries: HistoryEntry[] }>;
   rollback(scenarioPath: string, historyId: string, actor?: string): Promise<RollbackResult>;
   validate(scenarioPath: string): Promise<ValidationResult>;
-  pack(scenarioPath: string, outputPath: string, key?: string): Promise<{ ok: boolean; packedFiles: number; outputPath: string }>;
+  pack(params: {
+    scenarioPath: string;
+    outputPath: string;
+    key?: string;
+    includeUnusedScenario?: boolean;
+    includeUnusedRtp?: boolean;
+  }): Promise<PackScenarioResult>;
   getDb(scenarioPath: string, category: DbCategory): Promise<DbCategoryData>;
   upsertDb(params: {
     scenarioPath: string;
@@ -375,10 +394,21 @@ class WebEditorClient implements EditorBackend {
     return this.rpc<ValidationResult>("editor/validate", { scenarioPath });
   }
 
-  pack(scenarioPath: string, outputPath: string, key?: string): Promise<{ ok: boolean; packedFiles: number; outputPath: string }> {
-    const params: Record<string, unknown> = { scenarioPath, outputPath };
-    if (key) params.key = key;
-    return this.rpc("editor/pack", params);
+  pack(params: {
+    scenarioPath: string;
+    outputPath: string;
+    key?: string;
+    includeUnusedScenario?: boolean;
+    includeUnusedRtp?: boolean;
+  }): Promise<PackScenarioResult> {
+    const rpcParams: Record<string, unknown> = {
+      scenarioPath: params.scenarioPath,
+      outputPath: params.outputPath,
+      includeUnusedScenario: Boolean(params.includeUnusedScenario),
+      includeUnusedRtp: Boolean(params.includeUnusedRtp)
+    };
+    if (params.key) rpcParams.key = params.key;
+    return this.rpc<PackScenarioResult>("editor/pack", rpcParams);
   }
 
   getDb(scenarioPath: string, category: DbCategory): Promise<DbCategoryData> {

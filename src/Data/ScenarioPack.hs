@@ -1,3 +1,4 @@
+{-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE OverloadedStrings #-}
 module Data.ScenarioPack
   ( PackStore(..)
@@ -6,6 +7,9 @@ module Data.ScenarioPack
   , openHizpackStore
   , openScenarioStore
   , packDirectoryToHizpack
+  , packFileMapToHizpack
+  , collectRelativeFiles
+  , isPackableFile
   , encodeHizpack
   , decodeHizpack
   , encryptBlob
@@ -26,7 +30,9 @@ import Data.Bits (xor, shiftR, shiftL, (.&.), (.|.))
 import Data.Char (toLower)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BS8
+import qualified Data.ByteString.Internal as BSI
 import qualified Data.ByteString.Lazy as LBS
+import Foreign.Storable (pokeByteOff)
 import Data.List (isPrefixOf, isSuffixOf, sort)
 import qualified Data.Map as Map
 import qualified Data.Text as T
@@ -129,7 +135,7 @@ openScenarioStore key path = do
 -- Directory -> Encrypted .hizpack Packager
 -- ==========================================================================
 
--- | Bundle all UTF-8 text/JSON/map files in a directory into an encrypted .hizpack.
+-- | Bundle all packable files in a directory into an encrypted .hizpack.
 packDirectoryToHizpack :: String -> FilePath -> FilePath -> IO (Either String Int)
 packDirectoryToHizpack key srcDir dstPath = do
   isDir <- doesDirectoryExist srcDir
@@ -138,32 +144,39 @@ packDirectoryToHizpack key srcDir dstPath = do
     else do
       rels <- collectRelativeFiles srcDir ""
       let validRels = sort [ normalizeRelPath r | r <- rels, isPackableFile r ]
-      readRes <- forM validRels $ \r -> do
-        let full = srcDir ++ "/" ++ r
-        bsRes <- tryIOError (BS.readFile full)
-        return $ case bsRes of
-          Left  e  -> Left ("Failed to read " ++ full ++ ": " ++ show e)
-          Right bs ->
-            if isBinaryAssetFile r
-              then Right (r, T.pack (b64Prefix ++ encodeBase64 bs))
-              else case TE.decodeUtf8' bs of
-                Left  _  -> Right (r, T.pack (b64Prefix ++ encodeBase64 bs))
-                Right tx -> Right (r, tx)
-      case sequence readRes of
-        Left  err   -> return $ Left err
-        Right pairs -> do
-          salt <- randomIO :: IO Word64
-          let blob = encodeHizpack key salt (Map.fromList pairs)
-              tmp  = dstPath ++ ".tmp"
-          BS.writeFile tmp blob
-          ren <- tryIOError (renameFile tmp dstPath)
-          case ren of
-            Right () -> return ()
-            Left  _  -> do
-              ex <- doesFileExist dstPath
-              if ex then removeFile dstPath else return ()
-              renameFile tmp dstPath
-          return $ Right (length pairs)
+          filePairs = [ (r, srcDir ++ "/" ++ r) | r <- validRels ]
+      fmap fst <$> packFileMapToHizpack key dstPath filePairs
+
+-- | Bundle an explicit list of @(archiveRelKey, diskSourcePath)@ pairs into
+--   an encrypted .hizpack file, returning @(fileCount, outputBytes)@.
+packFileMapToHizpack :: String -> FilePath -> [(FilePath, FilePath)] -> IO (Either String (Int, Int))
+packFileMapToHizpack key dstPath filePairs = do
+  let normPairs = Map.toList (Map.fromList [(normalizeRelPath k, src) | (k, src) <- filePairs])
+  readRes <- forM normPairs $ \(r, full) -> do
+    bsRes <- tryIOError (BS.readFile full)
+    return $ case bsRes of
+      Left  e  -> Left ("Failed to read " ++ full ++ ": " ++ show e)
+      Right bs ->
+        if isBinaryAssetFile r
+          then Right (r, TE.decodeLatin1 (b64PrefixBS <> encodeBase64BS bs))
+          else case TE.decodeUtf8' bs of
+            Left  _  -> Right (r, TE.decodeLatin1 (b64PrefixBS <> encodeBase64BS bs))
+            Right tx -> Right (r, tx)
+  case sequence readRes of
+    Left  err   -> return $ Left err
+    Right pairs -> do
+      salt <- randomIO :: IO Word64
+      let blob = encodeHizpack key salt (Map.fromList pairs)
+          tmp  = dstPath ++ ".tmp"
+      BS.writeFile tmp blob
+      ren <- tryIOError (renameFile tmp dstPath)
+      case ren of
+        Right () -> return ()
+        Left  _  -> do
+          ex <- doesFileExist dstPath
+          if ex then removeFile dstPath else return ()
+          renameFile tmp dstPath
+      return $ Right (length pairs, BS.length blob)
 
 isPackableFile :: FilePath -> Bool
 isPackableFile f =
@@ -179,76 +192,132 @@ isBinaryAssetFile f =
   let lf = map toLower f
   in any (`isSuffixOf` lf) [".png", ".jpg", ".jpeg", ".webp", ".ogg", ".mp3", ".wav"]
 
-b64Prefix :: String
-b64Prefix = "__HIZ_B64__:"
+b64PrefixBS :: BS.ByteString
+b64PrefixBS = BS8.pack "__HIZ_B64__:"
+
+b64PrefixText :: T.Text
+b64PrefixText = T.pack "__HIZ_B64__:"
 
 decodeStoredValue :: T.Text -> BS.ByteString
 decodeStoredValue tx =
-  let s = T.unpack tx
-  in if b64Prefix `isPrefixOf` s
-       then either (const BS.empty) id (decodeBase64 (drop (length b64Prefix) s))
-       else TE.encodeUtf8 tx
+  case T.stripPrefix b64PrefixText tx of
+    Just rest -> either (const BS.empty) id (decodeBase64BS (TE.encodeUtf8 rest))
+    Nothing   -> TE.encodeUtf8 tx
 
-b64Alphabet :: String
-b64Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+b64Table :: BS.ByteString
+b64Table = BS8.pack "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+encodeBase64BS :: BS.ByteString -> BS.ByteString
+encodeBase64BS bs
+  | len == 0  = BS.empty
+  | otherwise = BSI.unsafeCreate outLen $ \ptr -> go ptr 0 0
+  where
+    len    = BS.length bs
+    outLen = ((len + 2) `div` 3) * 4
+    at6 :: Int -> Word8
+    at6 idx = BS.index b64Table idx
+    eqByte :: Word8
+    eqByte = 61 -- '='
+    go !ptr !i !o
+      | i + 3 <= len = do
+          let a = fromIntegral (BS.index bs i)       :: Int
+              b = fromIntegral (BS.index bs (i + 1)) :: Int
+              c = fromIntegral (BS.index bs (i + 2)) :: Int
+              n = (a `shiftL` 16) .|. (b `shiftL` 8) .|. c
+          pokeByteOff ptr o       (at6 ((n `shiftR` 18) .&. 63))
+          pokeByteOff ptr (o + 1) (at6 ((n `shiftR` 12) .&. 63))
+          pokeByteOff ptr (o + 2) (at6 ((n `shiftR`  6) .&. 63))
+          pokeByteOff ptr (o + 3) (at6 (n .&. 63))
+          go ptr (i + 3) (o + 4)
+      | i + 2 == len = do
+          let a = fromIntegral (BS.index bs i)       :: Int
+              b = fromIntegral (BS.index bs (i + 1)) :: Int
+              n = (a `shiftL` 16) .|. (b `shiftL` 8)
+          pokeByteOff ptr o       (at6 ((n `shiftR` 18) .&. 63))
+          pokeByteOff ptr (o + 1) (at6 ((n `shiftR` 12) .&. 63))
+          pokeByteOff ptr (o + 2) (at6 ((n `shiftR`  6) .&. 63))
+          pokeByteOff ptr (o + 3) eqByte
+      | i + 1 == len = do
+          let a = fromIntegral (BS.index bs i) :: Int
+              n = a `shiftL` 16
+          pokeByteOff ptr o       (at6 ((n `shiftR` 18) .&. 63))
+          pokeByteOff ptr (o + 1) (at6 ((n `shiftR` 12) .&. 63))
+          pokeByteOff ptr (o + 2) eqByte
+          pokeByteOff ptr (o + 3) eqByte
+      | otherwise = return ()
 
 encodeBase64 :: BS.ByteString -> String
-encodeBase64 = go . BS.unpack
+encodeBase64 = BS8.unpack . encodeBase64BS
+
+decodeBase64BS :: BS.ByteString -> Either String BS.ByteString
+decodeBase64BS raw
+  | len == 0           = Right BS.empty
+  | len `mod` 4 /= 0   = Left "Invalid base64 length"
+  | otherwise          =
+      case validateAndLen 0 0 of
+        Left err     -> Left err
+        Right outLen -> Right $ BSI.unsafeCreate outLen $ \ptr -> writeAll ptr 0 0
   where
-    atIdx i = b64Alphabet !! fromIntegral i
-    go [] = []
-    go [a] =
-      let n = fromIntegral a `shiftL` 16 :: Int
-      in [ atIdx ((n `shiftR` 18) .&. 63)
-         , atIdx ((n `shiftR` 12) .&. 63)
-         , '='
-         , '='
-         ]
-    go [a, b] =
-      let n = (fromIntegral a `shiftL` 16) .|. (fromIntegral b `shiftL` 8) :: Int
-      in [ atIdx ((n `shiftR` 18) .&. 63)
-         , atIdx ((n `shiftR` 12) .&. 63)
-         , atIdx ((n `shiftR`  6) .&. 63)
-         , '='
-         ]
-    go (a:b:c:rest) =
-      let n = (fromIntegral a `shiftL` 16) .|. (fromIntegral b `shiftL` 8) .|. fromIntegral c :: Int
-      in atIdx ((n `shiftR` 18) .&. 63)
-       : atIdx ((n `shiftR` 12) .&. 63)
-       : atIdx ((n `shiftR`  6) .&. 63)
-       : atIdx (n .&. 63)
-       : go rest
+    clean = BS.filter (\w -> w /= 10 && w /= 13 && w /= 32) raw
+    len   = BS.length clean
+    valW :: Word8 -> Int
+    valW w
+      | w >= 65 && w <= 90  = fromIntegral (w - 65)      -- A..Z
+      | w >= 97 && w <= 122 = fromIntegral (w - 97 + 26) -- a..z
+      | w >= 48 && w <= 57  = fromIntegral (w - 48 + 52) -- 0..9
+      | w == 43             = 62                         -- '+'
+      | w == 47             = 63                         -- '/'
+      | otherwise           = -1
+    validateAndLen !i !acc
+      | i >= len = Right acc
+      | otherwise =
+          let c1 = BS.index clean i
+              c2 = BS.index clean (i + 1)
+              c3 = BS.index clean (i + 2)
+              c4 = BS.index clean (i + 3)
+              v1 = valW c1
+              v2 = valW c2
+          in if v1 < 0 || v2 < 0
+               then Left "Invalid base64 character"
+               else if c3 == 61 && c4 == 61
+                 then validateAndLen (i + 4) (acc + 1)
+                 else if c4 == 61
+                   then if valW c3 < 0
+                          then Left "Invalid base64 character"
+                          else validateAndLen (i + 4) (acc + 2)
+                   else if valW c3 < 0 || valW c4 < 0
+                     then Left "Invalid base64 character"
+                     else validateAndLen (i + 4) (acc + 3)
+    writeAll !ptr !i !o
+      | i >= len = return ()
+      | otherwise = do
+          let v1 = valW (BS.index clean i)
+              v2 = valW (BS.index clean (i + 1))
+              c3 = BS.index clean (i + 2)
+              c4 = BS.index clean (i + 3)
+          if c3 == 61 && c4 == 61
+            then do
+              let n = (v1 `shiftL` 18) .|. (v2 `shiftL` 12)
+              pokeByteOff ptr o (fromIntegral ((n `shiftR` 16) .&. 0xff) :: Word8)
+              writeAll ptr (i + 4) (o + 1)
+            else if c4 == 61
+              then do
+                let v3 = valW c3
+                    n  = (v1 `shiftL` 18) .|. (v2 `shiftL` 12) .|. (v3 `shiftL` 6)
+                pokeByteOff ptr o       (fromIntegral ((n `shiftR` 16) .&. 0xff) :: Word8)
+                pokeByteOff ptr (o + 1) (fromIntegral ((n `shiftR`  8) .&. 0xff) :: Word8)
+                writeAll ptr (i + 4) (o + 2)
+              else do
+                let v3 = valW c3
+                    v4 = valW c4
+                    n  = (v1 `shiftL` 18) .|. (v2 `shiftL` 12) .|. (v3 `shiftL` 6) .|. v4
+                pokeByteOff ptr o       (fromIntegral ((n `shiftR` 16) .&. 0xff) :: Word8)
+                pokeByteOff ptr (o + 1) (fromIntegral ((n `shiftR`  8) .&. 0xff) :: Word8)
+                pokeByteOff ptr (o + 2) (fromIntegral (n .&. 0xff) :: Word8)
+                writeAll ptr (i + 4) (o + 3)
 
 decodeBase64 :: String -> Either String BS.ByteString
-decodeBase64 raw = BS.pack <$> go (filter (\c -> c /= '\n' && c /= '\r' && c /= ' ') raw)
-  where
-    valOf c
-      | c >= 'A' && c <= 'Z' = Just (fromEnum c - fromEnum 'A')
-      | c >= 'a' && c <= 'z' = Just (fromEnum c - fromEnum 'a' + 26)
-      | c >= '0' && c <= '9' = Just (fromEnum c - fromEnum '0' + 52)
-      | c == '+'             = Just 62
-      | c == '/'             = Just 63
-      | otherwise            = Nothing
-    go [] = Right []
-    go (c1:c2:'=':'=':rest) = case (valOf c1, valOf c2) of
-      (Just v1, Just v2) ->
-        let n = (v1 `shiftL` 18) .|. (v2 `shiftL` 12)
-        in (fromIntegral ((n `shiftR` 16) .&. 0xff) :) <$> go rest
-      _ -> Left "Invalid base64 character"
-    go (c1:c2:c3:'=':rest) = case (valOf c1, valOf c2, valOf c3) of
-      (Just v1, Just v2, Just v3) ->
-        let n = (v1 `shiftL` 18) .|. (v2 `shiftL` 12) .|. (v3 `shiftL` 6)
-        in (\xs -> fromIntegral ((n `shiftR` 16) .&. 0xff)
-                 : fromIntegral ((n `shiftR`  8) .&. 0xff) : xs) <$> go rest
-      _ -> Left "Invalid base64 character"
-    go (c1:c2:c3:c4:rest) = case (valOf c1, valOf c2, valOf c3, valOf c4) of
-      (Just v1, Just v2, Just v3, Just v4) ->
-        let n = (v1 `shiftL` 18) .|. (v2 `shiftL` 12) .|. (v3 `shiftL` 6) .|. v4
-        in (\xs -> fromIntegral ((n `shiftR` 16) .&. 0xff)
-                 : fromIntegral ((n `shiftR`  8) .&. 0xff)
-                 : fromIntegral (n .&. 0xff) : xs) <$> go rest
-      _ -> Left "Invalid base64 character"
-    go _ = Left "Invalid base64 length"
+decodeBase64 = decodeBase64BS . BS8.pack
 
 collectRelativeFiles :: FilePath -> FilePath -> IO [FilePath]
 collectRelativeFiles root rel = do
@@ -360,17 +429,24 @@ computeMac key salt plain =
   in m2
 
 xorKeystream :: Word64 -> BS.ByteString -> BS.ByteString
-xorKeystream seed0 bs = BS.pack (go seed0 0 0 (BS.unpack bs))
+xorKeystream seed0 bs
+  | len == 0  = BS.empty
+  | otherwise = BSI.unsafeCreate len $ \ptr -> go ptr 0 seed0 0 0
   where
-    go _ _ _ [] = []
-    go s buf remBytes (b:rest)
-      | remBytes <= 0 =
+    len = BS.length bs
+    go !ptr !i !s !buf !remBytes
+      | i >= len = return ()
+      | remBytes <= 0 = do
           let (w, s') = splitMix64 s
               kb = fromIntegral (w .&. 0xff) :: Word8
-          in (b `xor` kb) : go s' (w `shiftR` 8) 7 rest
-      | otherwise =
+              b  = BS.index bs i
+          pokeByteOff ptr i (b `xor` kb)
+          go ptr (i + 1) s' (w `shiftR` 8) (7 :: Int)
+      | otherwise = do
           let kb = fromIntegral (buf .&. 0xff) :: Word8
-          in (b `xor` kb) : go s (buf `shiftR` 8) (remBytes - 1) rest
+              b  = BS.index bs i
+          pokeByteOff ptr i (b `xor` kb)
+          go ptr (i + 1) s (buf `shiftR` 8) (remBytes - 1)
 
 encodeWord64BE :: Word64 -> BS.ByteString
 encodeWord64BE w = BS.pack
